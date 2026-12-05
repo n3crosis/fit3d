@@ -9,12 +9,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <script type="module" crossorigin src="./assets/index-BWr0b013.js"></script>
+  <script type="module" crossorigin src="./assets/index-D9au0tLB.js"></script>
   <link rel="modulepreload" crossorigin href="./assets/vendor-ui-sdk-CZ7FEr1n.js">
-  <link rel="modulepreload" crossorigin href="./assets/vendor-three-Cez7i4X2.js">
+  <link rel="modulepreload" crossorigin href="./assets/vendor-three-CviqhmXF.js">
   <link rel="modulepreload" crossorigin href="./assets/vendor-physics-gB2Gp-uS.js">
   <link rel="stylesheet" crossorigin href="./assets/vendor-ui-sdk-Tx0iUnAy.css">
-  <link rel="stylesheet" crossorigin href="./assets/index-P7iTOto4.css">
+  <link rel="stylesheet" crossorigin href="./assets/index-EC3j2s2C.css">
 </head>
 <body>
   <div id="app" class="studio-shell">
@@ -150,7 +150,7 @@
         <ui-tabs-panel value="animations" class="tab-pane" id="pane-animations">
           <div class="section-row">
             <div class="section-label">Featured Workouts</div>
-            <span class="section-pill" id="featured-count">41 moves</span>
+            <span class="section-pill" id="featured-count">Featured</span>
           </div>
           <div class="filter-pills" id="featured-category-filters"></div>
           <div class="exercise-list" id="animated-exercise-list"></div>
@@ -173,14 +173,21 @@
           </ui-collapsible>
         </ui-tabs-panel>
 
-        <!-- TAB 2: Consolidated Commercial Gym Library -->
+        <!-- TAB 2: Full & Curated Gym Exercise Library -->
         <ui-tabs-panel value="dataset" class="tab-pane" id="pane-dataset">
+          <div class="library-scope-row">
+            <ui-segmented-control id="library-scope" class="library-scope-segmented" value="all" aria-label="Library scope">
+              <ui-segmented-control-indicator></ui-segmented-control-indicator>
+              <ui-segmented-control-item value="curated" id="scope-curated-item">Curated</ui-segmented-control-item>
+              <ui-segmented-control-item value="all" id="scope-all-item">All 1,324</ui-segmented-control-item>
+            </ui-segmented-control>
+          </div>
           <ui-input class="search-box">
-            <input type="search" id="dataset-search" placeholder="Search exercises (bench, squat, row)…" />
+            <input type="search" id="dataset-search" placeholder="Search all exercises (smith, cable, squat, bike)…" />
           </ui-input>
           <div class="filter-pills" id="bodypart-filters"></div>
           <div class="filter-pills equipment-pills" id="equipment-filters"></div>
-          <div class="dataset-count" id="dataset-count">87 gym exercises</div>
+          <div class="dataset-count" id="dataset-count">Loading library…</div>
           <div class="dataset-list" id="dataset-list"></div>
         </ui-tabs-panel>
       </ui-tabs>
