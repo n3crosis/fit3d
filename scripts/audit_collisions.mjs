@@ -131,6 +131,7 @@ function auditRunner(
     evalFn(phase);
     dummyScene.updateMatrixWorld(true);
     const res = physics.resolveAndAudit(rig, equipment, kind, { enforce: true, audit: true });
+    equipment.syncDynamicProps(rig, kind);
     if (res.minClearanceMm < minClr) minClr = res.minClearanceMm;
     for (const c of res.collisions) {
       const prev = worst.get(c.pair);
@@ -168,7 +169,12 @@ function auditRunner(
     }
 
     // Dumbbell socket attachment check (0.0mm detachment!)
-    if (kind === 'dumbbells' || kind === 'benchDumbbells') {
+    if (
+      kind === 'dumbbells' ||
+      kind === 'benchDumbbells' ||
+      kind === 'benchInclineDumbbells' ||
+      kind === 'benchDeclineDumbbells'
+    ) {
       const gL = rig.getGripWorldPosition('L', new THREE.Vector3());
       const dbErr = gL.distanceTo(equipment.dumbbells.left.position) * 1000;
       if (dbErr > 2.0) {

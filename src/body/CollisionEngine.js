@@ -161,6 +161,24 @@ export function buildEquipmentColliders(equipment, kind) {
   const boxes = [];
   const capsules = [];
 
+  const isFlatBench =
+    kind === 'benchPress' ||
+    kind === 'benchDumbbells' ||
+    kind === 'benchOnly' ||
+    kind === 'legExtensionMachine' ||
+    kind === 'legCurlMachine' ||
+    kind === 'legPressMachine' ||
+    kind === 'cableRow';
+  const isAngledBench =
+    kind === 'benchInclinePress' ||
+    kind === 'benchInclineDumbbells' ||
+    kind === 'benchDeclinePress' ||
+    kind === 'benchDeclineDumbbells';
+  const isBenchBar =
+    kind === 'benchPress' || kind === 'benchInclinePress' || kind === 'benchDeclinePress';
+  const isBenchDB =
+    kind === 'benchDumbbells' || kind === 'benchInclineDumbbells' || kind === 'benchDeclineDumbbells';
+
   if (kind === 'dipTower') {
     // Minimal floating parallel dip handles (X = ±0.30, Y = 1.08, Z = -0.12..+0.28, r = 15.5 mm)
     capsules.push(
@@ -174,13 +192,15 @@ export function buildEquipmentColliders(equipment, kind) {
       b: new THREE.Vector3(0.70, 2.18, 0.16),
       r: 0.021,
     });
-  } else if (kind === 'benchPress' || kind === 'benchDumbbells' || kind === 'benchOnly') {
-    boxes.push({
-      name: 'benchPad',
-      min: new THREE.Vector3(-0.155, 0.392, -0.73),
-      max: new THREE.Vector3(0.155, 0.46, 0.45),
-    });
-    if (kind === 'benchPress') {
+  } else if (isFlatBench || isAngledBench) {
+    if (isFlatBench) {
+      boxes.push({
+        name: 'benchPad',
+        min: new THREE.Vector3(-0.155, 0.392, -0.73),
+        max: new THREE.Vector3(0.155, 0.46, 0.45),
+      });
+    }
+    if (isBenchBar) {
       const bp = equipment.benchRig.barbell.position;
       capsules.push({
         name: 'barbellShaft',
@@ -188,7 +208,7 @@ export function buildEquipmentColliders(equipment, kind) {
         b: new THREE.Vector3(0.70, bp.y, bp.z),
         r: 0.015,
       });
-    } else if (kind === 'benchDumbbells') {
+    } else if (isBenchDB) {
       for (const [side, db] of [['L', equipment.dumbbells.left], ['R', equipment.dumbbells.right]]) {
         db.updateWorldMatrix(true, false);
         const headA = new THREE.Vector3(0, 0, 0.105).applyMatrix4(db.matrixWorld);
@@ -310,7 +330,19 @@ export function auditCollisions(rig, equipment, kind = 'none', toleranceM = -0.0
       check('neck vs pullupBar', capsuleCapsuleClearance(body.neck, bar));
       check('chest vs pullupBar', capsuleCapsuleClearance(body.chest, bar));
     }
-  } else if (kind === 'benchPress' || kind === 'benchDumbbells' || kind === 'benchOnly') {
+  } else if (
+    kind === 'benchPress' ||
+    kind === 'benchDumbbells' ||
+    kind === 'benchOnly' ||
+    kind === 'legExtensionMachine' ||
+    kind === 'legCurlMachine' ||
+    kind === 'legPressMachine' ||
+    kind === 'cableRow' ||
+    kind === 'benchInclinePress' ||
+    kind === 'benchInclineDumbbells' ||
+    kind === 'benchDeclinePress' ||
+    kind === 'benchDeclineDumbbells'
+  ) {
     const pad = eq.boxes[0];
     if (pad) {
       for (const k of ['head', 'chest', 'midTorso', 'pelvis']) {
@@ -319,7 +351,7 @@ export function auditCollisions(rig, equipment, kind = 'none', toleranceM = -0.0
         check(`${cap.name} vs benchPad`, lowY - (pad.max.y - 0.014));
       }
     }
-    if (kind === 'benchPress') {
+    if (kind === 'benchPress' || kind === 'benchInclinePress' || kind === 'benchDeclinePress') {
       const bar = eq.capsules[0];
       if (bar) {
         check('head vs barbell', capsuleCapsuleClearance(body.head, bar));
@@ -327,7 +359,11 @@ export function auditCollisions(rig, equipment, kind = 'none', toleranceM = -0.0
         check('chest vs barbell', capsuleCapsuleClearance(body.chest, bar));
         check('midTorso vs barbell', capsuleCapsuleClearance(body.midTorso, bar));
       }
-    } else if (kind === 'benchDumbbells') {
+    } else if (
+      kind === 'benchDumbbells' ||
+      kind === 'benchInclineDumbbells' ||
+      kind === 'benchDeclineDumbbells'
+    ) {
       for (const headCap of eq.capsules) {
         for (const k of ['head', 'neck', 'chest', 'midTorso', 'pelvis', 'thighL', 'thighR']) {
           check(`${headCap.name} vs ${body[k].name}`, capsuleCapsuleClearance(headCap, body[k]));

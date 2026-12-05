@@ -49,7 +49,8 @@ export const ATHLETIC_ARCHETYPES = {
     defaultCamera: { pos: [2.05, 1.32, 2.38], target: [0.0, 0.84, 0.06] },
     evaluate(rig, equip, cycle01, params = {}) {
       const c = ((cycle01 % 1) + 1) % 1;
-      const isDB = params.equipmentKind !== 'none';
+      const isKB = params.equipmentKind === 'kettlebellSingle';
+      const isDB = params.equipmentKind === 'dumbbells';
 
       // Smooth C-infinity cyclic hip-hinge & ballistic upswing wave:
       // c = 0.0 -> full standing lockout (swing = 1, hinge = 0)
@@ -66,15 +67,17 @@ export const ATHLETIC_ARCHETYPES = {
       // Arms stay long and athletic, sweeping cleanly in front of thighs/pelvis at bottom
       // up to chest/shoulder lockout height at full hip extension.
       const armFlex = lerp(52, 92, swing);
-      const armAbd = isDB ? lerp(17, 13, swing) : lerp(12, 10, swing);
+      const armAbd = isKB ? lerp(7, 5, swing) : isDB ? lerp(17, 13, swing) : lerp(12, 10, swing);
       const elbowFlex = lerp(12, 16, swing);
 
-      rig.applyPose({
+      const pose = {
         pelvis: { x: 0, y: hipDrop, z: hipBack, pitch: torsoPitch },
         spine: { flexion: lerp(1, 5, hinge), lateral: 0, twist: 0 },
         neck: { nod: lerp(-2, -26, hinge), turn: 0, tilt: 0 },
         head: { nod: lerp(-1, -14, hinge), turn: 0, tilt: 0 },
-        armL: {
+      };
+      if (!isKB) {
+        pose.armL = {
           flexion: armFlex,
           abduction: armAbd,
           elbowFlex,
@@ -83,8 +86,8 @@ export const ATHLETIC_ARCHETYPES = {
           clavicleElevate: lerp(0, 14, swing),
           clavicleProtract: lerp(6, 4, swing),
           grip: isDB ? 1.0 : 0.65,
-        },
-        armR: {
+        };
+        pose.armR = {
           flexion: armFlex,
           abduction: armAbd,
           elbowFlex,
@@ -93,8 +96,9 @@ export const ATHLETIC_ARCHETYPES = {
           clavicleElevate: lerp(0, 14, swing),
           clavicleProtract: lerp(6, 4, swing),
           grip: isDB ? 1.0 : 0.65,
-        },
-      });
+        };
+      }
+      rig.applyPose(pose);
 
       for (const side of ['L', 'R']) {
         const sgn = side === 'L' ? 1 : -1;
@@ -106,7 +110,37 @@ export const ATHLETIC_ARCHETYPES = {
         );
       }
 
-      if (isDB) {
+      if (isKB) {
+        // Two-hand competition kettlebell swing: both hands grip side-by-side at X = ±0.064 m on the handle!
+        const shL = rig.getBoneWorldPosition('upperarm.L');
+        const shR = rig.getBoneWorldPosition('upperarm.R');
+        const shY = (shL.y + shR.y) * 0.5;
+        const shZ = (shL.z + shR.z) * 0.5;
+        const swingAng = lerp(0.18, 1.48, swing); // 0 = straight down, 1.48 rad = chest height forward!
+        const armLen = 0.525;
+        const kbY = shY - Math.cos(swingAng) * armLen;
+        const kbZ = Math.max(0.24, shZ + Math.sin(swingAng) * armLen);
+        const palmDir = new THREE.Vector3(0, -Math.sin(swingAng), -Math.cos(swingAng)).normalize();
+
+        for (const side of ['L', 'R']) {
+          const sgn = side === 'L' ? 1 : -1;
+          const handQ = HumanBodyRig.makeHandAnchorQuat(side, new THREE.Vector3(-sgn, 0, 0), palmDir);
+          rig.solveAnchoredHandIK(
+            side,
+            new THREE.Vector3(sgn * 0.064, kbY, kbZ),
+            handQ,
+            new THREE.Vector3(sgn * 0.26, kbY - 0.14, kbZ - 0.24),
+            {
+              clavicleElevate: lerp(0, 12, swing),
+              clavicleProtract: lerp(6, 10, swing),
+              grip: 1.0,
+              maxBendDeg: 92,
+              maxTwistDeg: 44,
+              fixedInWorld: false,
+            }
+          );
+        }
+      } else if (isDB) {
         syncDumbbellToHand(rig, 'L', equip.dumbbells.left);
         syncDumbbellToHand(rig, 'R', equip.dumbbells.right);
       }
@@ -118,13 +152,14 @@ export const ATHLETIC_ARCHETYPES = {
     },
   },
 
-  // 2. Clean & Press / Thruster / Snatch (Barbell or Dumbbell Compound Full-Body Lift)
+  // 2. Clean & Press / Thruster / Snatch (Barbell, Dumbbell, or Double Kettlebell)
   clean_and_press: {
     defaultEquipment: 'freeBarbell',
     defaultCamera: { pos: [2.08, 1.50, 2.95], target: [0.0, 1.08, 0.02] },
     evaluate(rig, equip, cycle01, params = {}) {
       const c = ((cycle01 % 1) + 1) % 1;
-      const isDB = params.equipmentKind === 'dumbbells';
+      const isKB = params.equipmentKind === 'kettlebellDouble';
+      const isDB = params.equipmentKind === 'dumbbells' || isKB;
       const variant = params.variant || 'clean_press';
       const isThruster = variant === 'thruster';
       const isSnatch = variant === 'snatch';
@@ -262,7 +297,7 @@ export const ATHLETIC_ARCHETYPES = {
         );
       }
 
-      if (isDB) {
+      if (params.equipmentKind === 'dumbbells') {
         syncDumbbellToHand(rig, 'L', equip.dumbbells.left);
         syncDumbbellToHand(rig, 'R', equip.dumbbells.right);
       }

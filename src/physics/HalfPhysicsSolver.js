@@ -125,7 +125,18 @@ export class HalfPhysicsSolver {
       }
 
       // 2. Bench pad support projection
-      if (kind === 'benchPress' || kind === 'benchDumbbells' || kind === 'benchOnly') {
+      const isFlatBench =
+        kind === 'benchPress' ||
+        kind === 'benchDumbbells' ||
+        kind === 'benchOnly' ||
+        kind === 'legExtensionMachine' ||
+        kind === 'legCurlMachine' ||
+        kind === 'legPressMachine' ||
+        kind === 'cableRow';
+      const isBenchBar =
+        kind === 'benchPress' || kind === 'benchInclinePress' || kind === 'benchDeclinePress';
+
+      if (isFlatBench) {
         const caps = buildBodyCapsules(rig);
         let maxSink = 0;
         for (const k of ['head', 'chest', 'midTorso', 'pelvis']) {
@@ -143,34 +154,34 @@ export class HalfPhysicsSolver {
             corrections++;
           }
         }
-        if (kind === 'benchPress') {
-          const bp = equipment.benchRig.barbell.position;
-          const barR = 0.0145;
-          let minBarY = bp.y;
-          // 2a. Exact skinned-surface chest/pec clearance projection
-          if (rig.surfaceProbes?.frontChest?.length) {
-            rig.sampleSurfaceProbes('frontChest', (wx, wy, wz) => {
-              if (Math.abs(wx) > 0.30) return;
-              const dz = wz - bp.z;
-              const clearanceR = barR + 0.003;
-              if (Math.abs(dz) < clearanceR) {
-                const reqY = wy + Math.sqrt(clearanceR * clearanceR - dz * dz);
-                if (reqY > minBarY) minBarY = reqY;
-              }
-            });
-          } else {
-            const barCap = { a: new THREE.Vector3(-0.7, bp.y, bp.z), b: new THREE.Vector3(0.7, bp.y, bp.z), r: 0.015 };
-            const capsAfter = buildBodyCapsules(rig);
-            for (const k of ['chest', 'midTorso', 'neck', 'head']) {
-              const clr = capsuleCapsuleClearance(capsAfter[k], barCap);
-              if (clr < 0.004) minBarY = Math.max(minBarY, bp.y - clr + 0.004);
+      }
+      if (isBenchBar) {
+        const bp = equipment.benchRig.barbell.position;
+        const barR = 0.0145;
+        let minBarY = bp.y;
+        // 2a. Exact skinned-surface chest/pec clearance projection
+        if (rig.surfaceProbes?.frontChest?.length) {
+          rig.sampleSurfaceProbes('frontChest', (wx, wy, wz) => {
+            if (Math.abs(wx) > 0.30) return;
+            const dz = wz - bp.z;
+            const clearanceR = barR + 0.003;
+            if (Math.abs(dz) < clearanceR) {
+              const reqY = wy + Math.sqrt(clearanceR * clearanceR - dz * dz);
+              if (reqY > minBarY) minBarY = reqY;
             }
+          });
+        } else {
+          const barCap = { a: new THREE.Vector3(-0.7, bp.y, bp.z), b: new THREE.Vector3(0.7, bp.y, bp.z), r: 0.015 };
+          const capsAfter = buildBodyCapsules(rig);
+          for (const k of ['chest', 'midTorso', 'neck', 'head']) {
+            const clr = capsuleCapsuleClearance(capsAfter[k], barCap);
+            if (clr < 0.004) minBarY = Math.max(minBarY, bp.y - clr + 0.004);
           }
-          if (minBarY > bp.y + 0.0005) {
-            bp.y = minBarY;
-            this._relockAnchors(rig, { barPos: bp });
-            corrections++;
-          }
+        }
+        if (minBarY > bp.y + 0.0005) {
+          bp.y = minBarY;
+          this._relockAnchors(rig, { barPos: bp });
+          corrections++;
         }
       }
 
@@ -269,7 +280,12 @@ export class HalfPhysicsSolver {
       }
 
       // 4. Dumbbell head collision avoidance
-      if (kind === 'dumbbells' || kind === 'benchDumbbells') {
+      if (
+        kind === 'dumbbells' ||
+        kind === 'benchDumbbells' ||
+        kind === 'benchInclineDumbbells' ||
+        kind === 'benchDeclineDumbbells'
+      ) {
         const caps = buildBodyCapsules(rig);
         for (const [side, db] of [['L', equipment.dumbbells.left], ['R', equipment.dumbbells.right]]) {
           const sgn = side === 'L' ? 1 : -1;

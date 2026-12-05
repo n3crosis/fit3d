@@ -177,9 +177,10 @@ export const UPPER_BODY_ARCHETYPES = {
             ? lerp(92, 85, w.t)
             : lerp(126, 95, w.t);
 
+        const isCableBar = params.equipmentKind === 'cablePushdown';
         pose[key] = {
-          flexion: isDB ? lerp(18, 12, w.t) : lerp(14, 10, w.t),
-          abduction: isDB ? lerp(20, 24, w.t) : lerp(14, 18, w.t),
+          flexion: isDB ? lerp(18, 12, w.t) : isCableBar ? lerp(28, 22, w.t) : lerp(14, 10, w.t),
+          abduction: isDB ? lerp(20, 24, w.t) : isCableBar ? lerp(10, 12, w.t) : lerp(14, 18, w.t),
           internalRot: isDB ? lerp(0, -6, w.t) : lerp(4, -6, w.t),
           elbowFlex: lerp(92, 6, w.t),
           pronation: pron,

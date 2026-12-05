@@ -150,35 +150,85 @@ export const MOTION_ARCHETYPES = {
     },
   },
 
-  // 2. Bench Press (Barbell or Dumbbell, Flat / Close-Grip / Wide-Grip)
+  // 2. Bench Press (Barbell or Dumbbell, Flat / +30° Incline / -14° Decline)
   bench_press: {
     defaultEquipment: 'benchPress',
     defaultCamera: { pos: [2.05, 1.55, 2.15], target: [0.0, 0.56, -0.02] },
     evaluate(rig, equip, cycle01, params = {}) {
       const { t, concentric } = repWave(cycle01);
-      const isDB = params.equipmentKind === 'benchDumbbells';
+      const isDB =
+        params.equipmentKind === 'benchDumbbells' ||
+        params.equipmentKind === 'benchInclineDumbbells' ||
+        params.equipmentKind === 'benchDeclineDumbbells';
+      const inclineMode = params.incline || 'flat';
       const gripX = (isDB ? 0.33 : 0.42) * (params.gripWidth || 1.0);
       const pron = gripPronationDeg(params.pronation, 145);
 
-      rig.applyPose({
-        pelvis: { x: 0, y: 0.605 - rig.metrics.pelvisHeight, z: 0.10, pitch: -90 },
-        spine: { flexion: 2, lateral: 0, twist: 0 },
-        neck: { nod: 6, turn: 0, tilt: 0 },
-        head: { nod: 4, turn: 0, tilt: 0 },
-      });
-
-      for (const side of ['L', 'R']) {
-        const sgn = side === 'L' ? 1 : -1;
-        rig.solveLegIK(
-          side,
-          new THREE.Vector3(sgn * 0.25, 0.066, 0.50),
-          new THREE.Vector3(sgn * 0.27, 0.64, 0.46),
-          { footFlat: true, footYaw: sgn * 10 }
-        );
+      let barY, barZ, elbowPoleY, elbowPoleZ;
+      if (inclineMode === 'incline') {
+        // +30 deg Technogym Pure Incline Bench posture
+        rig.applyPose({
+          pelvis: { x: 0, y: 0.575 - rig.metrics.pelvisHeight, z: 0.12, pitch: -60 },
+          spine: { flexion: 2, lateral: 0, twist: 0 },
+          neck: { nod: 8, turn: 0, tilt: 0 },
+          head: { nod: 6, turn: 0, tilt: 0 },
+        });
+        for (const side of ['L', 'R']) {
+          const sgn = side === 'L' ? 1 : -1;
+          rig.solveLegIK(
+            side,
+            new THREE.Vector3(sgn * 0.24, 0.066, 0.49),
+            new THREE.Vector3(sgn * 0.27, 0.57, 0.47),
+            { footFlat: true, footYaw: sgn * 10 }
+          );
+        }
+        barY = lerp(1.31, 1.01, t);
+        barZ = lerp(-0.04, 0.02, t);
+        elbowPoleY = lerp(0.84, 0.68, t);
+        elbowPoleZ = lerp(-0.04, 0.06, t);
+      } else if (inclineMode === 'decline') {
+        // -14 deg Technogym Pure Decline Bench posture (legs hooked cleanly over front roller)
+        rig.applyPose({
+          pelvis: { x: 0, y: 0.64 - rig.metrics.pelvisHeight, z: 0.14, pitch: -102 },
+          spine: { flexion: 2, lateral: 0, twist: 0 },
+          neck: { nod: 10, turn: 0, tilt: 0 },
+          head: { nod: 6, turn: 0, tilt: 0 },
+        });
+        for (const side of ['L', 'R']) {
+          const sgn = side === 'L' ? 1 : -1;
+          rig.solveLegIK(
+            side,
+            new THREE.Vector3(sgn * 0.21, 0.17, 0.49),
+            new THREE.Vector3(sgn * 0.23, 0.56, 0.45),
+            { footFlat: false, footYaw: sgn * 6 }
+          );
+        }
+        barY = lerp(1.04, 0.72, t);
+        barZ = lerp(-0.24, -0.22, t);
+        elbowPoleY = lerp(0.50, 0.36, t);
+        elbowPoleZ = lerp(-0.14, -0.06, t);
+      } else {
+        rig.applyPose({
+          pelvis: { x: 0, y: 0.605 - rig.metrics.pelvisHeight, z: 0.10, pitch: -90 },
+          spine: { flexion: 2, lateral: 0, twist: 0 },
+          neck: { nod: 6, turn: 0, tilt: 0 },
+          head: { nod: 4, turn: 0, tilt: 0 },
+        });
+        for (const side of ['L', 'R']) {
+          const sgn = side === 'L' ? 1 : -1;
+          rig.solveLegIK(
+            side,
+            new THREE.Vector3(sgn * 0.25, 0.066, 0.50),
+            new THREE.Vector3(sgn * 0.27, 0.64, 0.46),
+            { footFlat: true, footYaw: sgn * 10 }
+          );
+        }
+        barY = lerp(1.13, 0.80, t);
+        barZ = lerp(-0.34, -0.27, t);
+        elbowPoleY = lerp(0.58, 0.42, t);
+        elbowPoleZ = lerp(-0.18, -0.06, t);
       }
 
-      const barY = lerp(1.13, 0.80, t);
-      const barZ = lerp(-0.34, -0.27, t);
       if (!isDB) equip.benchRig.barbell.position.set(0, barY, barZ);
 
       for (const side of ['L', 'R']) {
@@ -189,7 +239,7 @@ export const MOTION_ARCHETYPES = {
             side,
             new THREE.Vector3(sgn * gripX, barY, barZ),
             ARCH_HAND_Q.bench[side],
-            new THREE.Vector3(sgn * (gripX + 0.20), lerp(0.58, 0.42, w.t), lerp(-0.18, -0.06, w.t)),
+            new THREE.Vector3(sgn * (gripX + 0.20), elbowPoleY, elbowPoleZ),
             {
               clavicleElevate: lerp(6, -5, w.t),
               clavicleProtract: lerp(4, -9, w.t),
@@ -200,12 +250,16 @@ export const MOTION_ARCHETYPES = {
             }
           );
         } else {
-          const yS = lerp(1.13, 0.82, w.t);
+          const yS = inclineMode === 'incline'
+            ? lerp(1.31, 1.03, w.t)
+            : inclineMode === 'decline'
+            ? lerp(1.04, 0.74, w.t)
+            : lerp(1.13, 0.82, w.t);
           const xS = lerp(gripX * 0.88, gripX * 1.10, w.t);
           rig.solveArmIK(
             side,
             new THREE.Vector3(sgn * xS, yS, barZ),
-            new THREE.Vector3(sgn * (xS + 0.22), lerp(0.58, 0.42, w.t), lerp(-0.18, -0.06, w.t)),
+            new THREE.Vector3(sgn * (xS + 0.22), elbowPoleY, elbowPoleZ),
             {
               clavicleElevate: lerp(6, -5, w.t),
               clavicleProtract: lerp(4, -9, w.t),
@@ -285,12 +339,49 @@ export const MOTION_ARCHETYPES = {
     },
   },
 
-  // 4. Chest Fly (Supine Dumbbell Fly on Minimal Bench Pad)
+  // 4. Chest Fly (Supine Dumbbell Fly on Minimal Bench Pad OR Standing Cable Crossover)
   chest_fly: {
     defaultEquipment: 'benchDumbbells',
     defaultCamera: { pos: [2.05, 1.66, 2.15], target: [0.0, 0.56, -0.05] },
-    evaluate(rig, equip, cycle01) {
+    evaluate(rig, equip, cycle01, params = {}) {
       const { t, concentric } = repWave(cycle01);
+      if (params.equipmentKind === 'cableFly') {
+        const isLow = params.cableHeight === 'low';
+        rig.applyPose({
+          pelvis: { x: 0, y: -0.04, z: 0.02, pitch: 12 },
+          spine: { flexion: 4, lateral: 0, twist: 0 },
+          neck: { nod: -6, turn: 0, tilt: 0 },
+          head: { nod: -3, turn: 0, tilt: 0 },
+        });
+        rig.solveLegIK('L', new THREE.Vector3(0.16, 0.066, 0.20), new THREE.Vector3(0.18, 0.45, 0.44), { footFlat: true, footYaw: 6 });
+        rig.solveLegIK('R', new THREE.Vector3(-0.16, 0.066, -0.18), new THREE.Vector3(-0.18, 0.45, 0.14), { footFlat: true, footYaw: -8 });
+
+        for (const side of ['L', 'R']) {
+          const sgn = side === 'L' ? 1 : -1;
+          const ang = lerp(1.18, 0.22, t);
+          const radius = 0.48;
+          const hx = sgn * (0.09 + Math.sin(ang) * radius);
+          const hz = 0.08 + Math.cos(ang) * radius;
+          const hy = isLow ? lerp(1.06, 1.38, t) : lerp(1.36, 1.08, t);
+          rig.solveArmIK(
+            side,
+            new THREE.Vector3(hx, hy, hz),
+            new THREE.Vector3(sgn * (Math.abs(hx) + 0.18), hy - 0.06, hz - 0.18),
+            {
+              clavicleElevate: isLow ? lerp(-4, 10, t) : lerp(8, -4, t),
+              clavicleProtract: lerp(-9, 10, t),
+              pronation: 85,
+              wristFlex: 4,
+              grip: 1.0,
+              palmOffset: 0.068,
+              maxBendDeg: 92,
+              maxTwistDeg: 44,
+            }
+          );
+        }
+        return { pulse: concentric, contraction: 0.30 + 0.70 * concentric };
+      }
+
       rig.applyPose({
         pelvis: { x: 0, y: 0.605 - rig.metrics.pelvisHeight, z: 0.10, pitch: -90 },
         spine: { flexion: 2, lateral: 0, twist: 0 },
@@ -413,6 +504,7 @@ export const MOTION_ARCHETYPES = {
       const isRear = plane === 'rear';
       const isFront = plane === 'front';
       const isShrug = plane === 'shrug';
+      const isBar = params.equipmentKind === 'freeBarbell';
 
       const pose = {
         pelvis: { x: 0, y: isRear ? -0.10 : -0.015, z: isRear ? -0.10 : 0, pitch: isRear ? 46 : 5 },
@@ -420,53 +512,108 @@ export const MOTION_ARCHETYPES = {
         neck: { nod: isRear ? -24 : -3, turn: 0, tilt: 0 },
       };
 
-      for (const [side, key] of [['L', 'armL'], ['R', 'armR']]) {
-        const w = phaseForSide(cycle01, side, params.alternating);
-        if (isShrug) {
-          pose[key] = {
-            flexion: 6,
-            abduction: 12,
-            elbowFlex: 10,
-            pronation: 85,
-            clavicleElevate: lerp(-4, 26, w.t),
-            grip: 0.95,
-          };
-        } else if (isFront) {
-          pose[key] = {
-            flexion: lerp(8, 86, w.t),
-            abduction: 11,
-            elbowFlex: lerp(14, 18, w.t),
-            pronation: 140,
-            clavicleElevate: lerp(0, 14, w.t),
-            grip: 0.94,
-          };
-        } else if (isRear) {
-          pose[key] = {
-            flexion: lerp(46, 36, w.t),
-            abduction: lerp(12, 82, w.t),
-            elbowFlex: lerp(20, 26, w.t),
-            pronation: 95,
-            clavicleElevate: lerp(0, 14, w.t),
-            grip: 0.94,
-          };
-        } else {
-          // Scapular-plane lateral raise
-          pose[key] = {
-            flexion: lerp(10, 22, w.t),
-            abduction: lerp(12, 82, w.t),
-            internalRot: 0,
-            elbowFlex: lerp(16, 22, w.t),
-            pronation: lerp(85, 108, w.t),
-            wristFlex: -4,
-            clavicleElevate: lerp(0, 22, w.t),
-            grip: 0.94,
-          };
+      if (!isBar) {
+        for (const [side, key] of [['L', 'armL'], ['R', 'armR']]) {
+          const w = phaseForSide(cycle01, side, params.alternating);
+          if (isShrug) {
+            pose[key] = {
+              flexion: 6,
+              abduction: 13,
+              elbowFlex: 10,
+              pronation: 85,
+              clavicleElevate: lerp(-4, 28, w.t),
+              grip: 1.0,
+            };
+          } else if (isFront) {
+            pose[key] = {
+              flexion: lerp(8, 86, w.t),
+              abduction: 11,
+              elbowFlex: lerp(14, 18, w.t),
+              pronation: 140,
+              clavicleElevate: lerp(0, 14, w.t),
+              grip: 1.0,
+            };
+          } else if (isRear) {
+            pose[key] = {
+              flexion: lerp(46, 36, w.t),
+              abduction: lerp(12, 82, w.t),
+              elbowFlex: lerp(20, 26, w.t),
+              pronation: 95,
+              clavicleElevate: lerp(0, 14, w.t),
+              grip: 1.0,
+            };
+          } else {
+            // Scapular-plane lateral raise
+            pose[key] = {
+              flexion: lerp(10, 22, w.t),
+              abduction: lerp(12, 82, w.t),
+              internalRot: 0,
+              elbowFlex: lerp(16, 22, w.t),
+              pronation: lerp(85, 108, w.t),
+              wristFlex: -4,
+              clavicleElevate: lerp(0, 22, w.t),
+              grip: 1.0,
+            };
+          }
         }
       }
 
       rig.applyPose(pose);
       groundStandingFeet(rig, 0.16, 0.0, isRear ? 0.42 : 0.35, 8);
-      if (params.equipmentKind === 'dumbbells' || !params.equipmentKind) {
+
+      if (isBar) {
+        const gripX = 0.27 * (params.gripWidth || 1.0);
+        if (isShrug) {
+          // Barbell Shrug: straight hanging arms pulling Olympic bar up via scapular elevation
+          const barY = lerp(0.76, 0.855, t);
+          const barZ = 0.195;
+          equip.powerRig.barbell.position.set(0, barY, barZ);
+          for (const side of ['L', 'R']) {
+            const sgn = side === 'L' ? 1 : -1;
+            rig.solveAnchoredHandIK(
+              side,
+              new THREE.Vector3(sgn * gripX, barY, barZ),
+              ARCH_HAND_Q.rowOver[side],
+              new THREE.Vector3(sgn * (gripX + 0.06), barY + 0.34, barZ - 0.16),
+              {
+                clavicleElevate: lerp(-5, 28, t),
+                clavicleProtract: lerp(-3, 2, t),
+                grip: 1.0,
+                maxBendDeg: 95,
+                maxTwistDeg: 48,
+                fixedInWorld: false,
+              }
+            );
+          }
+        } else {
+          // Barbell Front Raise: clean forward arc from upper thighs to shoulder level
+          const ang = lerp(0.18, 1.48, t);
+          const sh = rig.getBoneWorldPosition('upperarm.L');
+          const r = 0.55;
+          const barY = sh.y - Math.cos(ang) * r;
+          const barZ = Math.max(0.21, sh.z + Math.sin(ang) * r);
+          equip.powerRig.barbell.position.set(0, barY, barZ);
+          const palmDir = new THREE.Vector3(0, -Math.sin(ang), -Math.cos(ang)).normalize();
+          for (const side of ['L', 'R']) {
+            const sgn = side === 'L' ? 1 : -1;
+            const handQ = HumanBodyRig.makeHandAnchorQuat(side, new THREE.Vector3(-sgn, 0, 0), palmDir);
+            rig.solveAnchoredHandIK(
+              side,
+              new THREE.Vector3(sgn * gripX, barY, barZ),
+              handQ,
+              new THREE.Vector3(sgn * (gripX + 0.08), barY - 0.18, barZ - 0.24),
+              {
+                clavicleElevate: lerp(0, 14, t),
+                clavicleProtract: lerp(0, 6, t),
+                grip: 1.0,
+                maxBendDeg: 92,
+                maxTwistDeg: 46,
+                fixedInWorld: false,
+              }
+            );
+          }
+        }
+      } else if (params.equipmentKind === 'dumbbells' || !params.equipmentKind) {
         syncDumbbellToHand(rig, 'L', equip.dumbbells.left);
         syncDumbbellToHand(rig, 'R', equip.dumbbells.right);
       }
@@ -742,22 +889,26 @@ export const MOTION_ARCHETYPES = {
     },
   },
 
-  // 12. Lunge / Split Squat (Bodyweight or Dumbbell)
+  // 12. Lunge / Split Squat (Bodyweight, Dumbbell, or High-Bar Barbell)
   lunge: {
     defaultEquipment: 'dumbbells',
     defaultCamera: { pos: [2.25, 1.32, 2.15], target: [0.0, 0.78, 0.04] },
     evaluate(rig, equip, cycle01, params = {}) {
       const { t, concentric } = repWave(cycle01);
       const isDB = params.equipmentKind === 'dumbbells';
+      const isBar = params.equipmentKind === 'squatRack';
 
       const hipDrop = lerp(-0.088, -0.325, t);
-      rig.applyPose({
+      const pose = {
         pelvis: { x: 0, y: hipDrop, z: lerp(0.01, 0.07, t), pitch: lerp(4, 11, t) },
         spine: { flexion: 3, lateral: 0, twist: 0 },
         neck: { nod: -4, turn: 0, tilt: 0 },
-        armL: { flexion: 6, abduction: 13, elbowFlex: 14, pronation: 85, grip: isDB ? 1.0 : 0.2 },
-        armR: { flexion: 6, abduction: 13, elbowFlex: 14, pronation: 85, grip: isDB ? 1.0 : 0.2 },
-      });
+      };
+      if (!isBar) {
+        pose.armL = { flexion: 6, abduction: 13, elbowFlex: 14, pronation: 85, grip: isDB ? 1.0 : 0.2 };
+        pose.armR = { flexion: 6, abduction: 13, elbowFlex: 14, pronation: 85, grip: isDB ? 1.0 : 0.2 };
+      }
+      rig.applyPose(pose);
 
       rig.solveLegIK(
         'L',
@@ -779,7 +930,22 @@ export const MOTION_ARCHETYPES = {
         { footFlat: true, footPitch: rearPitch }
       );
 
-      if (isDB) {
+      if (isBar) {
+        const neckPos = rig.getBoneWorldPosition('neck');
+        const barY = neckPos.y - 0.014;
+        const barZ = neckPos.z - 0.115;
+        equip.powerRig.barbell.position.set(0, barY, barZ);
+        for (const side of ['L', 'R']) {
+          const sgn = side === 'L' ? 1 : -1;
+          rig.solveAnchoredHandIK(
+            side,
+            new THREE.Vector3(sgn * 0.49, barY, barZ),
+            ARCH_HAND_Q.squat[side],
+            new THREE.Vector3(sgn * 0.54, barY - 0.42, barZ - 0.16),
+            { clavicleElevate: 6, clavicleProtract: -10, grip: 1.0, maxBendDeg: 108, maxTwistDeg: 48, fixedInWorld: false }
+          );
+        }
+      } else if (isDB) {
         syncDumbbellToHand(rig, 'L', equip.dumbbells.left);
         syncDumbbellToHand(rig, 'R', equip.dumbbells.right);
       }
@@ -900,23 +1066,61 @@ export const MOTION_ARCHETYPES = {
     },
   },
 
-  // 14. Standing Calf Raise (True Forefoot Ball-of-Foot Anchor Pivot!)
+  // 14. Standing & Seated Calf Raise (True Forefoot Ball-of-Foot Anchor Pivot!)
   calf_raise: {
     defaultEquipment: 'dumbbells',
     defaultCamera: { pos: [-1.85, 1.05, -2.35], target: [0.0, 0.72, 0.0] },
     evaluate(rig, equip, cycle01, params = {}) {
       const { t, concentric } = repWave(cycle01);
-      const isDB = params.equipmentKind === 'dumbbells';
-      // Pivot naturally around the anchored balls of the feet (foot lever = 0.13 m)
+      const isDB = params.equipmentKind === 'dumbbells' || params.equipmentKind === 'benchDumbbells';
       const pitchDeg = lerp(0, 32, t);
       const pitchRad = (pitchDeg * Math.PI) / 180;
       const footLever = 0.13;
       const ankleY = 0.066 + footLever * Math.sin(pitchRad);
-      const ankleZ = 0.0 + footLever * (1 - Math.cos(pitchRad));
-      const pelvisLift = ankleY - 0.066;
+      const ankleZShift = footLever * (1 - Math.cos(pitchRad));
+      const heelLift = ankleY - 0.066;
 
+      if (params.seated) {
+        // Seated Soleus Calf Raise on Technogym Bench Pad
+        rig.applyPose({
+          pelvis: { x: 0, y: 0.585 - rig.metrics.pelvisHeight, z: 0.22, pitch: 4 },
+          spine: { flexion: 2, lateral: 0, twist: 0 },
+          neck: { nod: -3, turn: 0, tilt: 0 },
+        });
+        for (const side of ['L', 'R']) {
+          const sgn = side === 'L' ? 1 : -1;
+          rig.solveLegIK(
+            side,
+            new THREE.Vector3(sgn * 0.17, ankleY, 0.54 + ankleZShift),
+            new THREE.Vector3(sgn * 0.18, 0.55 + heelLift, 0.57 + ankleZShift * 0.5),
+            { footFlat: true, footPitch: pitchDeg, footYaw: sgn * 4 }
+          );
+          rig.solveArmIK(
+            side,
+            new THREE.Vector3(sgn * 0.21, 0.68 + heelLift, 0.50),
+            new THREE.Vector3(sgn * 0.28, 0.88, 0.24),
+            {
+              clavicleElevate: -3,
+              clavicleProtract: 4,
+              pronation: 85,
+              wristFlex: 0,
+              grip: 1.0,
+              palmOffset: 0.068,
+              maxBendDeg: 95,
+              maxTwistDeg: 42,
+            }
+          );
+        }
+        if (isDB) {
+          syncDumbbellToHand(rig, 'L', equip.dumbbells.left);
+          syncDumbbellToHand(rig, 'R', equip.dumbbells.right);
+        }
+        return { pulse: concentric, contraction: t * 0.65 + concentric * 0.35 };
+      }
+
+      // Standing Calf Raise: pivot naturally around the anchored balls of the feet
       rig.applyPose({
-        pelvis: { x: 0, y: pelvisLift - 0.008, z: ankleZ, pitch: 2 },
+        pelvis: { x: 0, y: heelLift - 0.008, z: ankleZShift, pitch: 2 },
         spine: { flexion: 1, lateral: 0, twist: 0 },
         armL: { flexion: 5, abduction: 12, elbowFlex: 12, pronation: 85, grip: isDB ? 1.0 : 0.2 },
         armR: { flexion: 5, abduction: 12, elbowFlex: 12, pronation: 85, grip: isDB ? 1.0 : 0.2 },
@@ -926,8 +1130,8 @@ export const MOTION_ARCHETYPES = {
         const sgn = side === 'L' ? 1 : -1;
         rig.solveLegIK(
           side,
-          new THREE.Vector3(sgn * 0.125, ankleY, ankleZ),
-          new THREE.Vector3(sgn * 0.13, 0.46 + pelvisLift, 0.34 + ankleZ),
+          new THREE.Vector3(sgn * 0.125, ankleY, ankleZShift),
+          new THREE.Vector3(sgn * 0.13, 0.46 + heelLift, 0.34 + ankleZShift),
           { footFlat: true, footPitch: pitchDeg, footYaw: sgn * 4 }
         );
       }

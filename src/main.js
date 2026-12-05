@@ -654,6 +654,7 @@ function evaluateCurrentFrame() {
     audit: state.showBounds,
   });
   state.lastPhysicsResult = physRes;
+  equipment.syncDynamicProps(rig, spec.equipmentKind);
 
   const pulse = typeof evalRes.pulse === 'number' ? evalRes.pulse : 0.6;
   const load = typeof physRes.load01 === 'number' ? physRes.load01 : 0.6;
@@ -663,6 +664,40 @@ function evaluateCurrentFrame() {
 
   updateCollisionHud(spec.equipmentKind, physRes);
 }
+
+// Keyboard shortcuts: Space (play/pause), ArrowDown/ArrowUp (next/prev exercise), 1/2/3 (render style)
+window.addEventListener('keydown', (e) => {
+  const tag = document.activeElement?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || e.metaKey || e.ctrlKey || e.altKey) return;
+
+  if (e.code === 'Space') {
+    e.preventDefault();
+    state.playing = !state.playing;
+    updatePlayButton(true);
+    if (state.playing) {
+      lastTime = performance.now();
+      requestRender(true);
+    }
+  } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    const cards = Array.from(
+      document.querySelectorAll(state.tab === 'dataset' ? '.ds-item' : '.ex-card')
+    );
+    if (!cards.length) return;
+    e.preventDefault();
+    const idx = cards.findIndex((el) => el.dataset.exId === state.selectedExerciseId);
+    const delta = e.key === 'ArrowDown' ? 1 : -1;
+    const nextIdx = (idx + delta + cards.length) % cards.length;
+    selectExerciseById(cards[nextIdx].dataset.exId);
+  } else if (e.key === '1' || e.key === '2' || e.key === '3') {
+    const nextStyle = Number(e.key) - 1;
+    state.styleMode = nextStyle;
+    if (rig) rig.setStyleMode(nextStyle);
+    syncUiProgrammatic = true;
+    styleModeGroup.value = String(nextStyle);
+    syncUiProgrammatic = false;
+    requestRender(false);
+  }
+});
 
 function handleResize() {
   const w = viewportPane.clientWidth;
