@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "encoding": "gzip",
+  "rawBytes": 2419972,
+  "gzBytes": 1182724,
+  "chunks": [
+    {
+      "url": "./models/chunks/body.zbin.0",
+      "bytes": 471040
+    },
+    {
+      "url": "./models/chunks/body.zbin.1",
+      "bytes": 471040
+    },
+    {
+      "url": "./models/chunks/body.zbin.2",
+      "bytes": 240644
+    }
+  ]
+}
