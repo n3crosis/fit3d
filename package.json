@@ -9,6 +9,9 @@
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0 --port 5173",
     "audit": "node scripts/audit_collisions.mjs",
+    "audit:all": "node scripts/audit_all_1324.mjs",
+    "audit:glb": "node scripts/audit_real_glb_collisions.mjs",
+    "qa:sheets": "node scripts/render_qa_sheets.mjs",
     "deploy:pages": "node scripts/deploy_gh_pages.mjs"
   },
   "dependencies": {

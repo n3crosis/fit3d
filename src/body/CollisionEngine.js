@@ -158,6 +158,17 @@ export function buildBodyCapsules(rig) {
  * Extracts world-space collision primitives for the currently active gym equipment.
  */
 export function buildEquipmentColliders(equipment, kind) {
+  const mod = equipment?.getModuleForKind?.(kind);
+  if (mod && typeof mod.getColliders === 'function') {
+    const res = mod.getColliders(kind, equipment) || {};
+    return {
+      boxes: Array.isArray(res.boxes) ? res.boxes : [],
+      capsules: Array.isArray(res.capsules) ? res.capsules : [],
+      customAudit: typeof res.audit === 'function' ? res.audit : null,
+      fromModule: true,
+    };
+  }
+
   const boxes = [];
   const capsules = [];
 
@@ -259,7 +270,7 @@ export function buildEquipmentColliders(equipment, kind) {
     }
   }
 
-  return { boxes, capsules };
+  return { boxes, capsules, customAudit: null, fromModule: false };
 }
 
 /**
@@ -317,7 +328,38 @@ export function auditCollisions(rig, equipment, kind = 'none', toleranceM = -0.0
   }
 
   // 3. Equipment-specific collision checks
-  if (kind === 'dipTower') {
+  if (eq.fromModule) {
+    if (eq.customAudit) {
+      eq.customAudit(body, check, {
+        boxes: eq.boxes,
+        capsules: eq.capsules,
+        capsuleCapsuleClearance,
+        capsuleBoxClearance,
+        equipment,
+        kind,
+      });
+    } else {
+      const defaultKeys = ['head', 'neck', 'chest', 'midTorso', 'pelvis', 'thighL', 'thighR', 'shinL', 'shinR'];
+      for (const box of eq.boxes) {
+        const exclude = new Set(box.excludeKeys || []);
+        const keys = box.checkKeys || defaultKeys;
+        const margin = typeof box.margin === 'number' ? box.margin : 0;
+        for (const k of keys) {
+          if (exclude.has(k) || !body[k]) continue;
+          check(`${body[k].name} vs ${box.name || 'equipmentBox'}`, capsuleBoxClearance(body[k], box) + margin);
+        }
+      }
+      for (const cap of eq.capsules) {
+        const exclude = new Set(cap.excludeKeys || []);
+        const keys = cap.checkKeys || defaultKeys;
+        const margin = typeof cap.margin === 'number' ? cap.margin : 0;
+        for (const k of keys) {
+          if (exclude.has(k) || !body[k]) continue;
+          check(`${body[k].name} vs ${cap.name || 'equipmentCap'}`, capsuleCapsuleClearance(body[k], cap) + margin);
+        }
+      }
+    }
+  } else if (kind === 'dipTower') {
     for (const handle of eq.capsules) {
       check(`chest vs ${handle.name}`, capsuleCapsuleClearance(body.chest, handle));
       check(`midTorso vs ${handle.name}`, capsuleCapsuleClearance(body.midTorso, handle));

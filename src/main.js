@@ -25,6 +25,9 @@ import {
   COMMERCIAL_GYM_LIBRARY,
   COMMERCIAL_BY_ID,
   FEATURED_GYM_ITEMS,
+  mapBodyPartToCategory,
+  mapEquipmentToGroup,
+  formatCatalogEntry,
 } from './engine/CommercialGymCatalog.js';
 
 const uiAgent = createAgent();
@@ -121,7 +124,12 @@ const state = {
   lang: 'en',
   exercises: [],
   exerciseById: new Map(),
+  allCatalogEntries: [],
+  curatedCatalogEntries: [],
+  filteredDataset: [],
+  datasetRenderedCount: 0,
   selectedExerciseId: '0025',
+  libraryScope: 'all',           // 'curated' | 'all'
   libraryCategory: 'all',
   libraryEquipment: 'All',
   searchQuery: '',
@@ -131,6 +139,8 @@ const state = {
 
 let rig = null;
 let syncUiProgrammatic = false;
+let datasetObserver = null;
+const DATASET_PAGE_SIZE = 100;
 
 // ---------------------------------------------------------------------------
 // 3. Camera Transitions & Presets
@@ -190,12 +200,13 @@ function updateHeroHeader(exRecord, animSpec = null) {
 
   const curated = exRecord ? COMMERCIAL_BY_ID.get(exRecord.id) : null;
   if (bpEl) {
-    bpEl.textContent = curated
-      ? CATEGORY_LABEL_BY_KEY.get(curated.category) || exRecord?.body_part || 'Full Body'
-      : exRecord?.body_part || 'Full Body';
+    const catKey = curated?.category || (exRecord?.body_part ? mapBodyPartToCategory(exRecord.body_part) : null);
+    bpEl.textContent = (catKey && CATEGORY_LABEL_BY_KEY.get(catKey)) || exRecord?.body_part || 'Full Body';
   }
   if (eqEl) {
-    eqEl.textContent = curated?.equipmentGroup || exRecord?.equipment || 'Bodyweight';
+    eqEl.textContent =
+      curated?.equipmentGroup ||
+      (exRecord?.equipment ? mapEquipmentToGroup(exRecord.equipment, exRecord.name) : 'Bodyweight');
   }
 
   if (animSpec) {
@@ -264,6 +275,11 @@ function selectExerciseById(exId, immediateCam = false) {
   state.activeExerciseSpec = spec;
 
   equipment.setActive(spec.equipmentKind);
+  equipment.whenReady(spec.equipmentKind).then(() => {
+    if (state.selectedExerciseId === ex.id) {
+      requestRender(false);
+    }
+  });
   applyMusclesForActiveState();
   transitionCamera(spec.camera.pos, spec.camera.target, immediateCam);
 
@@ -380,7 +396,41 @@ function renderFeaturedList() {
   });
 }
 
+function setLibraryScope(nextScope) {
+  const normalized = nextScope === 'curated' ? 'curated' : 'all';
+  state.libraryScope = normalized;
+  const scopeEl = document.getElementById('library-scope');
+  if (scopeEl && scopeEl.value !== normalized) {
+    syncUiProgrammatic = true;
+    scopeEl.value = normalized;
+    syncUiProgrammatic = false;
+  }
+  const pane = document.getElementById('pane-dataset');
+  if (pane) pane.scrollTop = 0;
+  renderDatasetList();
+}
+
 function buildDatasetFiltersUI() {
+  const curatedLabelEl = document.getElementById('scope-curated-item');
+  if (curatedLabelEl) {
+    curatedLabelEl.textContent = `Curated (${state.curatedCatalogEntries.length})`;
+  }
+  const allLabelEl = document.getElementById('scope-all-item');
+  if (allLabelEl) {
+    allLabelEl.textContent = `All ${state.allCatalogEntries.length.toLocaleString()}`;
+  }
+
+  const scopeEl = document.getElementById('library-scope');
+  if (scopeEl) {
+    syncUiProgrammatic = true;
+    scopeEl.value = state.libraryScope;
+    syncUiProgrammatic = false;
+    scopeEl.addEventListener('valuechange', (e) => {
+      if (syncUiProgrammatic) return;
+      if (e.detail?.value) setLibraryScope(e.detail.value);
+    });
+  }
+
   const catWrap = document.getElementById('bodypart-filters');
   catWrap.innerHTML = '';
   for (const cat of WORKOUT_CATEGORIES) {
@@ -411,54 +461,114 @@ function buildDatasetFiltersUI() {
     eqWrap.appendChild(btn);
   }
 
+  let searchTimer = null;
   document.getElementById('dataset-search').addEventListener('input', (e) => {
-    state.searchQuery = e.target.value.trim().toLowerCase();
-    renderDatasetList();
+    const nextVal = e.target.value.trim().toLowerCase();
+    if (searchTimer) clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      state.searchQuery = nextVal;
+      renderDatasetList();
+    }, 60);
   });
+}
+
+function appendNextDatasetBatch() {
+  const list = document.getElementById('dataset-list');
+  if (!list) return;
+  const oldBtn = list.querySelector('.dataset-load-more');
+  if (oldBtn) oldBtn.remove();
+  if (datasetObserver) {
+    datasetObserver.disconnect();
+    datasetObserver = null;
+  }
+
+  const filtered = state.filteredDataset;
+  const start = state.datasetRenderedCount;
+  const end = Math.min(filtered.length, start + DATASET_PAGE_SIZE);
+  if (start >= end) return;
+
+  const frag = document.createDocumentFragment();
+  for (let i = start; i < end; i++) {
+    const item = filtered[i];
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `ds-item${item.id === state.selectedExerciseId ? ' active' : ''}`;
+    btn.dataset.exId = item.id;
+    const curatedDot =
+      state.libraryScope === 'all' && item.curated ? '<span class="ds-curated-dot" title="Curated gym staple"></span>' : '';
+    btn.innerHTML = `
+      <div class="ds-item-title">
+        <span>${item.title} <span style="font-weight:500;color:var(--text-secondary)">${item.subtitle}</span></span>
+        ${curatedDot}
+      </div>
+      <div class="ds-item-sub">${item.target || CATEGORY_LABEL_BY_KEY.get(item.category)} · ${item.equipmentGroup}</div>
+    `;
+    btn.addEventListener('click', () => {
+      selectExerciseById(item.id);
+    });
+    frag.appendChild(btn);
+  }
+  state.datasetRenderedCount = end;
+
+  const remaining = filtered.length - end;
+  if (remaining > 0) {
+    const moreBtn = document.createElement('button');
+    moreBtn.type = 'button';
+    moreBtn.className = 'dataset-load-more';
+    moreBtn.textContent = `Load more (${remaining.toLocaleString()} remaining)`;
+    moreBtn.addEventListener('click', () => appendNextDatasetBatch());
+    frag.appendChild(moreBtn);
+
+    if (typeof IntersectionObserver !== 'undefined') {
+      const scrollRoot = document.getElementById('pane-dataset');
+      datasetObserver = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((en) => en.isIntersecting)) {
+            appendNextDatasetBatch();
+          }
+        },
+        { root: scrollRoot || null, rootMargin: '160px' }
+      );
+      datasetObserver.observe(moreBtn);
+    }
+  }
+
+  list.appendChild(frag);
 }
 
 function renderDatasetList() {
   const q = state.searchQuery;
   const cat = state.libraryCategory;
   const eqGroup = state.libraryEquipment;
+  const sourceList = state.libraryScope === 'curated' ? state.curatedCatalogEntries : state.allCatalogEntries;
 
-  const filtered = COMMERCIAL_GYM_LIBRARY.filter((item) => {
+  const filtered = sourceList.filter((item) => {
     if (cat !== 'all' && item.category !== cat) return false;
     if (eqGroup !== 'All' && item.equipmentGroup !== eqGroup) return false;
     if (!q) return true;
-    const raw = state.exerciseById.get(item.id);
-    return (
-      item.title.toLowerCase().includes(q) ||
-      item.subtitle.toLowerCase().includes(q) ||
-      item.equipmentGroup.toLowerCase().includes(q) ||
-      (CATEGORY_LABEL_BY_KEY.get(item.category) || '').toLowerCase().includes(q) ||
-      (raw?.target || '').toLowerCase().includes(q)
-    );
+    return item.searchBlob.includes(q);
   });
 
-  document.getElementById('dataset-count').textContent =
-    `${filtered.length} ${filtered.length === 1 ? 'exercise' : 'exercises'}`;
+  state.filteredDataset = filtered;
+  state.datasetRenderedCount = 0;
+
+  const countEl = document.getElementById('dataset-count');
+  if (countEl) {
+    const total = sourceList.length;
+    const isFiltered = Boolean(q || cat !== 'all' || eqGroup !== 'All');
+    countEl.textContent = isFiltered
+      ? `${filtered.length.toLocaleString()} of ${total.toLocaleString()} ${filtered.length === 1 ? 'exercise' : 'exercises'}`
+      : `${filtered.length.toLocaleString()} ${filtered.length === 1 ? 'exercise' : 'exercises'}`;
+  }
 
   const list = document.getElementById('dataset-list');
-  list.innerHTML = '';
-
-  for (const item of filtered) {
-    const raw = state.exerciseById.get(item.id);
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = `ds-item${item.id === state.selectedExerciseId ? ' active' : ''}`;
-    btn.dataset.exId = item.id;
-    btn.innerHTML = `
-      <div class="ds-item-title">
-        <span>${item.title} <span style="font-weight:500;color:var(--text-secondary)">${item.subtitle}</span></span>
-      </div>
-      <div class="ds-item-sub">${raw?.target || CATEGORY_LABEL_BY_KEY.get(item.category)} · ${item.equipmentGroup}</div>
-    `;
-    btn.addEventListener('click', () => {
-      selectExerciseById(item.id);
-    });
-    list.appendChild(btn);
+  if (list) list.innerHTML = '';
+  if (datasetObserver) {
+    datasetObserver.disconnect();
+    datasetObserver = null;
   }
+
+  appendNextDatasetBatch();
 }
 
 // ---------------------------------------------------------------------------
@@ -806,11 +916,20 @@ async function init() {
 
     state.exercises = exercisesData;
     state.exerciseById = new Map(state.exercises.map((e) => [e.id, e]));
+    state.allCatalogEntries = state.exercises.map((e) => formatCatalogEntry(e));
+    state.curatedCatalogEntries = COMMERCIAL_GYM_LIBRARY.map((item) => {
+      const raw = state.exerciseById.get(item.id);
+      return raw ? formatCatalogEntry(raw) : { ...item, target: '', bodyPart: '', rawEquipment: '', curated: true, searchBlob: `${item.id} ${item.title} ${item.subtitle} ${item.equipmentGroup} ${item.category}`.toLowerCase() };
+    });
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('scope') === 'curated' || params.get('scope') === 'all') {
+      state.libraryScope = params.get('scope');
+    }
 
     buildFeaturedUI();
     buildDatasetFiltersUI();
-
-    const params = new URLSearchParams(window.location.search);
+    renderDatasetList();
     if (params.has('syn')) {
       state.showSynergists = params.get('syn') !== '0';
       syncUiProgrammatic = true;
@@ -873,13 +992,19 @@ async function init() {
     setTimeout(() => loader.remove(), 350);
 
     window.__STUDIO__ = {
+      scene,
+      camera,
+      renderer,
+      controls,
       rig,
       equipment,
       physics,
       uiAgent,
       state,
+      exercises: state.exercises,
       compileExerciseAnimation,
       featured: state.featuredList,
+      getAllExerciseIds: () => state.exercises.map((e) => e.id),
       selectExerciseById: (id, phase = 0.5) => {
         state.playing = false;
         updatePlayButton(true);
@@ -887,6 +1012,17 @@ async function init() {
         syncPhaseSliderUI(phase, true);
         selectExerciseById(id, true);
         renderer.render(scene, camera);
+      },
+      selectExerciseByIdAsync: async (id, phase = 0.5) => {
+        state.playing = false;
+        updatePlayButton(true);
+        state.cycle01 = phase;
+        syncPhaseSliderUI(phase, true);
+        selectExerciseById(id, true);
+        await equipment.whenReady(state.activeExerciseSpec?.equipmentKind);
+        evaluateCurrentFrame();
+        renderer.render(scene, camera);
+        return state.activeExerciseSpec;
       },
       selectExerciseByIndex: (idx, phase = 0.5) => {
         state.playing = false;
@@ -925,6 +1061,7 @@ async function init() {
         renderer.render(scene, camera);
       },
       switchTab: handleTabChange,
+      setLibraryScope,
     };
 
     lastTime = performance.now();

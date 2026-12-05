@@ -955,6 +955,51 @@ html, body {
 }
 
 /* Gym Library Tab */
+.library-scope-row {
+  display: flex;
+  align-items: center;
+}
+
+.library-scope-segmented[data-slot="segmented-control"] {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 2px;
+  gap: 2px;
+}
+
+.library-scope-segmented [data-slot="segmented-control-indicator"] {
+  background: rgba(255, 77, 40, 0.18);
+  border: 1px solid rgba(255, 77, 40, 0.42);
+  border-radius: 6px;
+  box-shadow: none;
+}
+
+.library-scope-segmented [data-slot="segmented-control-item"] {
+  justify-content: center;
+  height: 27px;
+  padding-inline: 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.library-scope-segmented [data-slot="segmented-control-item"]:hover {
+  color: var(--text-primary);
+}
+
+.library-scope-segmented [data-slot="segmented-control-item"][data-checked],
+.library-scope-segmented [data-slot="segmented-control-item"][aria-checked="true"],
+.library-scope-segmented [data-slot="segmented-control-item"][data-selected] {
+  color: var(--text-primary);
+  background: rgba(255, 77, 40, 0.16);
+}
+
 .dataset-banner {
   display: flex;
   align-items: flex-start;
@@ -1030,6 +1075,27 @@ html, body {
   gap: 6px;
 }
 
+.dataset-load-more {
+  width: 100%;
+  margin-top: 4px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px dashed var(--border-strong);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.14s, color 0.14s, border-color 0.14s;
+}
+
+.dataset-load-more:hover {
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+  border-color: rgba(255, 77, 40, 0.5);
+}
+
 .ds-item {
   display: flex;
   flex-direction: column;
@@ -1063,6 +1129,14 @@ html, body {
   justify-content: space-between;
   align-items: center;
   gap: 6px;
+}
+
+.ds-curated-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex-shrink: 0;
 }
 
 .ds-badge-3d {

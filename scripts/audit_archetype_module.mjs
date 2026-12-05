@@ -136,6 +136,17 @@ function auditRunner(label, kind, evalFn, { fixedHandAnchor = false } = {}) {
   let refHandQuat = null;
   const watchBones = ['pelvis', 'upperarm.L', 'forearm.L', 'hand.L', 'thigh.L', 'shin.L', 'foot.L', 'upperarm.R', 'thigh.R'];
 
+  const auditMeta = equipment.collectAuditMeta?.(kind) || null;
+  const movingParts = Array.isArray(auditMeta?.movingParts) ? auditMeta.movingParts : [];
+  const movingTrack = movingParts.map((mp) => ({
+    ...mp,
+    initPos: null,
+    initQuat: null,
+    maxPosDelta: 0,
+    maxRotDelta: 0,
+    hasNaN: false,
+  }));
+
   for (let i = 0; i <= SAMPLES; i++) {
     totalFrames++;
     const phase = i / SAMPLES;
@@ -143,11 +154,31 @@ function auditRunner(label, kind, evalFn, { fixedHandAnchor = false } = {}) {
     evalFn(phase);
     dummyScene.updateMatrixWorld(true);
     const res = physics.resolveAndAudit(rig, equipment, kind, { enforce: true, audit: true });
+    equipment.syncDynamicProps(rig, kind);
+    dummyScene.updateMatrixWorld(true);
     if (res.minClearanceMm < minClr) minClr = res.minClearanceMm;
     for (const c of res.collisions) {
       const prev = worst.get(c.pair);
       if (!prev || c.penetrationMm > prev.penetrationMm) {
         worst.set(c.pair, { detail: `${c.penetrationMm}mm`, phase: phase.toFixed(2), penetrationMm: c.penetrationMm });
+      }
+    }
+
+    for (const mt of movingTrack) {
+      if (!mt.ref) continue;
+      const wp = mt.ref.getWorldPosition(new THREE.Vector3());
+      const wq = mt.ref.getWorldQuaternion(new THREE.Quaternion());
+      if (
+        Number.isNaN(wp.x) || Number.isNaN(wp.y) || Number.isNaN(wp.z) ||
+        Number.isNaN(wq.x) || Number.isNaN(wq.y) || Number.isNaN(wq.z) || Number.isNaN(wq.w)
+      ) {
+        mt.hasNaN = true;
+      } else if (!mt.initPos) {
+        mt.initPos = wp.clone();
+        mt.initQuat = wq.clone();
+      } else {
+        mt.maxPosDelta = Math.max(mt.maxPosDelta, wp.distanceTo(mt.initPos));
+        mt.maxRotDelta = Math.max(mt.maxRotDelta, wq.angleTo(mt.initQuat));
       }
     }
 
@@ -159,7 +190,12 @@ function auditRunner(label, kind, evalFn, { fixedHandAnchor = false } = {}) {
       worst.set(k, { detail: iss, phase: phase.toFixed(2) });
     }
 
-    if (kind === 'dumbbells' || kind === 'benchDumbbells') {
+    if (
+      kind === 'dumbbells' ||
+      kind === 'benchDumbbells' ||
+      kind === 'benchInclineDumbbells' ||
+      kind === 'benchDeclineDumbbells'
+    ) {
       for (const [side, db] of [['L', equipment.dumbbells.left], ['R', equipment.dumbbells.right]]) {
         const g = rig.getGripWorldPosition(side, new THREE.Vector3());
         const err = g.distanceTo(db.position) * 1000;
@@ -205,6 +241,20 @@ function auditRunner(label, kind, evalFn, { fixedHandAnchor = false } = {}) {
         maxAnchorRotDeg = Math.max(maxAnchorRotDeg, rotDriftDeg);
         if (posDriftMm > 1.5) worst.set('anchorPosDrift', { detail: `${posDriftMm.toFixed(1)}mm`, phase: phase.toFixed(3) });
         if (rotDriftDeg > 0.5) worst.set('anchorRotDrift', { detail: `${rotDriftDeg.toFixed(2)}deg`, phase: phase.toFixed(3) });
+      }
+    }
+  }
+
+  for (const mt of movingTrack) {
+    if (mt.hasNaN) {
+      worst.set(`articulationNaN:${mt.name}`, { detail: 'NaN transform', phase: 'all' });
+    } else if (typeof mt.minDelta === 'number' && mt.minDelta > 0) {
+      const measured = mt.expectedAxis === 'rot' ? mt.maxRotDelta : mt.maxPosDelta;
+      if (measured < mt.minDelta) {
+        worst.set(`articulationStatic:${mt.name}`, {
+          detail: `delta=${measured.toFixed(4)} < min=${mt.minDelta}`,
+          phase: 'all',
+        });
       }
     }
   }

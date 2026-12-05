@@ -17,6 +17,30 @@ import {
   ATHLETIC_ARCHETYPES,
   AUDIT_VARIANTS as ATHLETIC_VARIANTS,
 } from './archetypes/athleticPack.js';
+import {
+  CABLE_STRETCH_ARCHETYPES,
+  AUDIT_VARIANTS as CABLE_STRETCH_VARIANTS,
+} from './archetypes/cableAndStretchPack.js';
+import {
+  FUNCTIONAL_PROPS_ARCHETYPES,
+  AUDIT_VARIANTS as FUNCTIONAL_PROPS_VARIANTS,
+} from './archetypes/functionalPropsPack.js';
+import {
+  CARDIO_MACHINE_ARCHETYPES,
+  AUDIT_VARIANTS as CARDIO_MACHINE_VARIANTS,
+} from './archetypes/cardioMachinePack.js';
+import {
+  MACHINE_LOWER_ARCHETYPES,
+  AUDIT_VARIANTS as MACHINE_LOWER_VARIANTS,
+} from './archetypes/machineLowerPack.js';
+import {
+  CORE_STATIONS_ARCHETYPES,
+  AUDIT_VARIANTS as CORE_STATIONS_VARIANTS,
+} from './archetypes/coreStationsPack.js';
+import {
+  MACHINE_UPPER_ARCHETYPES,
+  AUDIT_VARIANTS as MACHINE_UPPER_VARIANTS,
+} from './archetypes/machineUpperPack.js';
 
 const lerp = THREE.MathUtils.lerp;
 
@@ -114,7 +138,10 @@ export const MOTION_ARCHETYPES = {
     defaultCamera: { pos: [1.66, 1.68, 2.28], target: [0.0, 1.16, 0.02] },
     evaluate(rig, equip, cycle01, params = {}) {
       const { t, concentric } = repWave(cycle01);
-      const lean = params.tricepsBias ? lerp(4, 9, t) : lerp(10, 17, t);
+      const wideBias = Math.max(0, (params.gripWidth || 1.0) - 1.0);
+      const lean = params.tricepsBias
+        ? lerp(4, 9, t)
+        : lerp(10 + wideBias * 8, 17 + wideBias * 10, t);
       const pelvisY = lerp(0.295, 0.088, t);
       const pelvisZ = lerp(0.02, 0.00, t);
 
@@ -127,14 +154,20 @@ export const MOTION_ARCHETYPES = {
         legR: { flexion: lerp(4, 7, t), abduction: 3, externalRot: 3, kneeFlex: lerp(88, 94, t), ankleDorsi: -22 },
       });
 
-      const handleX = Math.max(0.28, 0.30 * (params.gripWidth || 1.0));
+      // Physical dip station parallel handles are fixed at X = ±0.30 m; express wide-grip via wider elbow flare + chest lean
+      const handleX = THREE.MathUtils.clamp(0.30 * (params.gripWidth || 1.0), 0.28, 0.305);
+      const flareExtra = wideBias * 0.16;
       for (const side of ['L', 'R']) {
         const sgn = side === 'L' ? 1 : -1;
         rig.solveAnchoredHandIK(
           side,
           new THREE.Vector3(sgn * handleX, 1.08, 0.08),
           ARCH_HAND_Q.dip[side],
-          new THREE.Vector3(sgn * lerp(handleX + 0.02, handleX + 0.06, t), lerp(1.38, 1.37, t), lerp(-0.30, -0.46, t)),
+          new THREE.Vector3(
+            sgn * lerp(handleX + 0.02 + flareExtra, handleX + 0.06 + flareExtra, t),
+            lerp(1.38, 1.37, t),
+            lerp(-0.30, -0.46, t)
+          ),
           {
             clavicleElevate: lerp(-3, 5, t),
             clavicleProtract: lerp(3, 5, t),
@@ -161,10 +194,12 @@ export const MOTION_ARCHETYPES = {
         params.equipmentKind === 'benchInclineDumbbells' ||
         params.equipmentKind === 'benchDeclineDumbbells';
       const inclineMode = params.incline || 'flat';
-      const gripX = (isDB ? 0.33 : 0.42) * (params.gripWidth || 1.0);
+      const gripX = THREE.MathUtils.clamp((isDB ? 0.33 : 0.42) * (params.gripWidth || 1.0), 0.24, isDB ? 0.40 : 0.49);
       const pron = gripPronationDeg(params.pronation, 145);
+      // Geometrically lower lockout height for wider grips so arms stay smoothly below full-extension IK clamp
+      const wideDropY = !isDB ? Math.max(0, gripX - 0.42) * 0.55 : 0;
 
-      let barY, barZ, elbowPoleY, elbowPoleZ;
+      let barYTop, barYBot, barZTop, barZBot, poleYTop, poleYBot, poleZTop, poleZBot;
       if (inclineMode === 'incline') {
         // +30 deg Technogym Pure Incline Bench posture
         rig.applyPose({
@@ -182,10 +217,14 @@ export const MOTION_ARCHETYPES = {
             { footFlat: true, footYaw: sgn * 10 }
           );
         }
-        barY = lerp(1.31, 1.01, t);
-        barZ = lerp(-0.04, 0.02, t);
-        elbowPoleY = lerp(0.84, 0.68, t);
-        elbowPoleZ = lerp(-0.04, 0.06, t);
+        barYTop = 1.31 - wideDropY;
+        barYBot = isDB ? 1.03 : 1.01;
+        barZTop = -0.04;
+        barZBot = 0.02;
+        poleYTop = 0.84;
+        poleYBot = 0.68;
+        poleZTop = -0.04;
+        poleZBot = 0.06;
       } else if (inclineMode === 'decline') {
         // -14 deg Technogym Pure Decline Bench posture (legs hooked cleanly over front roller)
         rig.applyPose({
@@ -203,10 +242,14 @@ export const MOTION_ARCHETYPES = {
             { footFlat: false, footYaw: sgn * 6 }
           );
         }
-        barY = lerp(1.04, 0.72, t);
-        barZ = lerp(-0.24, -0.22, t);
-        elbowPoleY = lerp(0.50, 0.36, t);
-        elbowPoleZ = lerp(-0.14, -0.06, t);
+        barYTop = 1.04 - wideDropY;
+        barYBot = isDB ? 0.74 : 0.72;
+        barZTop = -0.24;
+        barZBot = -0.22;
+        poleYTop = 0.50;
+        poleYBot = 0.36;
+        poleZTop = -0.14;
+        poleZBot = -0.06;
       } else {
         rig.applyPose({
           pelvis: { x: 0, y: 0.605 - rig.metrics.pelvisHeight, z: 0.10, pitch: -90 },
@@ -223,26 +266,35 @@ export const MOTION_ARCHETYPES = {
             { footFlat: true, footYaw: sgn * 10 }
           );
         }
-        barY = lerp(1.13, 0.80, t);
-        barZ = lerp(-0.34, -0.27, t);
-        elbowPoleY = lerp(0.58, 0.42, t);
-        elbowPoleZ = lerp(-0.18, -0.06, t);
+        barYTop = 1.13 - wideDropY;
+        barYBot = isDB ? 0.82 : 0.80;
+        barZTop = -0.34;
+        barZBot = -0.27;
+        poleYTop = 0.58;
+        poleYBot = 0.42;
+        poleZTop = -0.18;
+        poleZBot = -0.06;
       }
+
+      const barY = lerp(barYTop, barYBot, t);
+      const barZ = lerp(barZTop, barZBot, t);
+      const elbowPoleY = lerp(poleYTop, poleYBot, t);
+      const elbowPoleZ = lerp(poleZTop, poleZBot, t);
 
       if (!isDB) equip.benchRig.barbell.position.set(0, barY, barZ);
 
       for (const side of ['L', 'R']) {
         const sgn = side === 'L' ? 1 : -1;
-        const w = phaseForSide(cycle01, side, params.alternating);
         if (!isDB) {
+          // Rigid barbell moves bilaterally with shared phase `t`
           rig.solveAnchoredHandIK(
             side,
             new THREE.Vector3(sgn * gripX, barY, barZ),
             ARCH_HAND_Q.bench[side],
             new THREE.Vector3(sgn * (gripX + 0.20), elbowPoleY, elbowPoleZ),
             {
-              clavicleElevate: lerp(6, -5, w.t),
-              clavicleProtract: lerp(4, -9, w.t),
+              clavicleElevate: lerp(6, -5, t),
+              clavicleProtract: lerp(4, -9, t),
               grip: 1.0,
               maxBendDeg: 108,
               maxTwistDeg: 48,
@@ -250,16 +302,17 @@ export const MOTION_ARCHETYPES = {
             }
           );
         } else {
-          const yS = inclineMode === 'incline'
-            ? lerp(1.31, 1.03, w.t)
-            : inclineMode === 'decline'
-            ? lerp(1.04, 0.74, w.t)
-            : lerp(1.13, 0.82, w.t);
+          // Independent dumbbells: drive Y, Z, X, elbow pole, and clavicle from each side's own phase `w.t`
+          const w = phaseForSide(cycle01, side, params.alternating);
+          const yS = lerp(barYTop, barYBot, w.t);
+          const zS = lerp(barZTop, barZBot, w.t);
           const xS = lerp(gripX * 0.88, gripX * 1.10, w.t);
+          const poleYS = lerp(poleYTop, poleYBot, w.t);
+          const poleZS = lerp(poleZTop, poleZBot, w.t);
           rig.solveArmIK(
             side,
-            new THREE.Vector3(sgn * xS, yS, barZ),
-            new THREE.Vector3(sgn * (xS + 0.22), elbowPoleY, elbowPoleZ),
+            new THREE.Vector3(sgn * xS, yS, zS),
+            new THREE.Vector3(sgn * (xS + 0.22), poleYS, poleZS),
             {
               clavicleElevate: lerp(6, -5, w.t),
               clavicleProtract: lerp(4, -9, w.t),
@@ -289,8 +342,10 @@ export const MOTION_ARCHETYPES = {
     defaultCamera: { pos: [1.85, 0.90, 1.76], target: [0.0, 0.30, -0.14] },
     evaluate(rig, equip, cycle01, params = {}) {
       const { t, concentric } = repWave(cycle01);
-      const handX = Math.max(0.28, 0.34 * (params.gripWidth || 1.0));
-      const bodyPitch = lerp(70.5, 80.8, t); // Rigid straight plank tilting cleanly within exact arm reach
+      const handX = THREE.MathUtils.clamp(0.34 * (params.gripWidth || 1.0), 0.28, 0.40);
+      // Wider hand placement naturally lowers chest lockout angle so palms stay 0.00 mm locked at full extension
+      const widePitchOffset = Math.max(0, handX - 0.34) * 32;
+      const bodyPitch = lerp(70.5 + widePitchOffset, 80.8, t); // Rigid straight plank tilting cleanly within exact arm reach
       const toeAnchorY = 0.026;
       const toeAnchorZ = -0.82;
 
@@ -709,10 +764,13 @@ export const MOTION_ARCHETYPES = {
     defaultCamera: { pos: [-0.90, 1.56, -3.05], target: [0.0, 1.32, 0.10] },
     evaluate(rig, equip, cycle01, params = {}) {
       const { t, concentric } = repWave(cycle01);
-      const gripX = 0.36 * (params.gripWidth || 1.0);
+      const gripX = THREE.MathUtils.clamp(0.36 * (params.gripWidth || 1.0), 0.26, 0.44);
+      const narrowFactor = THREE.MathUtils.clamp((0.36 - gripX) / 0.10, 0, 1);
+      const wideFactor = THREE.MathUtils.clamp((gripX - 0.36) / 0.08, 0, 1);
       const isUnder = params.pronation === 'supinated';
       const qMap = isUnder ? ARCH_HAND_Q.pullupUnder : ARCH_HAND_Q.pullupOver;
-      const pelvisWorldY = lerp(1.09, 1.45, t);
+      // Narrow grips naturally peak slightly lower with elbows consistently anterior (no axis-crossing swivel); wide grips hang slightly higher within reach
+      const pelvisWorldY = lerp(1.09 + wideFactor * 0.03, 1.45 - narrowFactor * 0.065, t);
       const pelvisZ = lerp(0.14, 0.04, t);
 
       rig.applyPose({
@@ -730,7 +788,11 @@ export const MOTION_ARCHETYPES = {
           side,
           new THREE.Vector3(sgn * gripX, 2.18, 0.16),
           qMap[side],
-          new THREE.Vector3(sgn * lerp(gripX + 0.20, gripX + 0.26, t), lerp(1.86, 1.56, t), lerp(0.06, 0.16, t)),
+          new THREE.Vector3(
+            sgn * lerp(gripX + 0.20, gripX + 0.26 - narrowFactor * 0.04, t),
+            lerp(1.86, 1.56, t),
+            lerp(0.06 + narrowFactor * 0.18, 0.16 + narrowFactor * 0.14, t)
+          ),
           {
             clavicleElevate: lerp(22, -2, t),
             clavicleProtract: lerp(4, -8, t),
@@ -1390,11 +1452,17 @@ export const MOTION_ARCHETYPES = {
     },
   },
 
-  // 16..40. Modular Biomechanical Motion Packs (Lower Body, Core, Upper Body, Athletic/Cardio)
+  // 16..98. Modular Biomechanical Motion Packs (10 Domain Packs)
   ...LOWER_BODY_ARCHETYPES,
   ...CORE_ARCHETYPES,
   ...UPPER_BODY_ARCHETYPES,
   ...ATHLETIC_ARCHETYPES,
+  ...CABLE_STRETCH_ARCHETYPES,
+  ...FUNCTIONAL_PROPS_ARCHETYPES,
+  ...CARDIO_MACHINE_ARCHETYPES,
+  ...MACHINE_LOWER_ARCHETYPES,
+  ...CORE_STATIONS_ARCHETYPES,
+  ...MACHINE_UPPER_ARCHETYPES,
 };
 
 export const PACK_AUDIT_VARIANTS = [
@@ -1402,5 +1470,11 @@ export const PACK_AUDIT_VARIANTS = [
   ...CORE_VARIANTS,
   ...UPPER_BODY_VARIANTS,
   ...ATHLETIC_VARIANTS,
+  ...CABLE_STRETCH_VARIANTS,
+  ...FUNCTIONAL_PROPS_VARIANTS,
+  ...CARDIO_MACHINE_VARIANTS,
+  ...MACHINE_LOWER_VARIANTS,
+  ...CORE_STATIONS_VARIANTS,
+  ...MACHINE_UPPER_VARIANTS,
 ];
 

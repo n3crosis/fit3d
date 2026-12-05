@@ -2,6 +2,12 @@ import { MOTION_ARCHETYPES } from './MotionArchetypes.js';
 import { ANIMATED_EXERCISES } from '../animations/ExerciseAnimations.js';
 import { resolveExerciseMuscles } from '../body/ExerciseMuscleMap.js';
 import { COMMERCIAL_BY_ID, FEATURED_GYM_ITEMS } from './CommercialGymCatalog.js';
+import { CARDIO_RULES } from './rules/cardioRules.js';
+import { UPPER_MACHINE_RULES } from './rules/upperMachineRules.js';
+import { SMITH_AND_LOWER_MACHINE_RULES } from './rules/smithAndLowerMachineRules.js';
+import { CORE_STATIONS_RULES } from './rules/coreStationsRules.js';
+import { FUNCTIONAL_PROPS_RULES } from './rules/functionalPropsRules.js';
+import { EXISTING_EQUIPMENT_RULES } from './rules/existingEquipmentRules.js';
 
 const FLAGSHIP_BY_ID = new Map(ANIMATED_EXERCISES.map((ex) => [ex.id, ex]));
 
@@ -13,8 +19,184 @@ export const CURATED_COMPILED_IDS = FEATURED_GYM_ITEMS.filter(
 ).map((item) => item.id);
 
 /**
+ * Ordered modular rule tables (populated from `src/engine/rules/*.js`).
+ * Each rule entry conforms to:
+ *   {
+ *     priority?: number,             // higher runs first (default 0)
+ *     test(ctx): boolean,
+ *     compile(ctx): {
+ *       archetypeKey: string,
+ *       equipmentKind?: string,
+ *       params?: object,
+ *       cameraOverride?: { pos: number[], target: number[] },
+ *       modifiers?: string[],
+ *     } | null
+ *   }
+ */
+export const RULE_MODULES = [];
+
+/**
+ * Registers one or more modular classifier rules into `RULE_MODULES` (sorted by descending priority).
+ */
+export function registerCompilerRules(rules = []) {
+  for (const r of rules) {
+    if (r && typeof r.test === 'function' && typeof r.compile === 'function') {
+      RULE_MODULES.push(r);
+    }
+  }
+  RULE_MODULES.sort((a, b) => (b.priority || 0) - (a.priority || 0));
+}
+
+// Register all 6 domain rule modules (sorted descending by priority: Cardio 95..100 -> Upper Machines 91..95 -> Smith/Lower Machines 85..92 -> Core/Bench Stations 86..91 -> Functional Props 73..82 -> Existing Equipment 58..68)
+registerCompilerRules([
+  ...CARDIO_RULES,
+  ...UPPER_MACHINE_RULES,
+  ...SMITH_AND_LOWER_MACHINE_RULES,
+  ...CORE_STATIONS_RULES,
+  ...FUNCTIONAL_PROPS_RULES,
+  ...EXISTING_EQUIPMENT_RULES,
+]);
+
+/**
+ * Parses ALL 28 raw `equipment` strings, body parts, targets, and biomechanical modifiers
+ * from an exercise record into a normalized context object shared across rule modules.
+ */
+export function buildClassificationContext(exRecord, curated = null) {
+  const name = (exRecord.name || '').toLowerCase();
+  const fullName = `${name} ${(curated?.title || '').toLowerCase()}`;
+  const eq = (exRecord.equipment || '').toLowerCase().trim();
+  const target = (exRecord.target || '').toLowerCase().trim();
+  const bodyPart = (exRecord.body_part || '').toLowerCase().trim();
+
+  const modifiers = [];
+  let gripWidth = 1.0;
+  if (/\b(wide|wide-grip|wide grip)\b/.test(fullName)) {
+    gripWidth = 1.22;
+    modifiers.push('wide-grip');
+  } else if (/\b(close|narrow|diamond|close-grip)\b/.test(fullName)) {
+    gripWidth = 0.72;
+    modifiers.push('close-grip');
+  }
+
+  let pronation = null;
+  if (/\b(hammer|neutral|parallel|v-bar|rope)\b/.test(fullName)) {
+    pronation = 'neutral';
+    modifiers.push('neutral-grip');
+  } else if (/\b(reverse|overhand|pronated|palms down)\b/.test(fullName)) {
+    pronation = 'pronated';
+    modifiers.push('overhand');
+  } else if (/\b(chin-?up|underhand|supinated|palms up)\b/.test(fullName)) {
+    pronation = 'supinated';
+    modifiers.push('supinated');
+  }
+
+  const alternating = /\b(alternate|alternating|one arm|single arm)\b/.test(name);
+  if (alternating) modifiers.push('alternating');
+
+  const sumo = /\bsumo\b/.test(name);
+  if (sumo) modifiers.push('sumo');
+
+  // Positional / posture hints
+  const seated = /\bseated\b/.test(fullName);
+  const incline = /\bincline\b/.test(fullName);
+  const decline = /\bdecline\b/.test(fullName);
+  const kneeling = /\bkneeling\b/.test(fullName);
+  const lying = /\b(lying|prone|supine)\b/.test(fullName);
+  const standing = /\bstanding\b/.test(fullName);
+  const singleLeg = /\b(single[- ]leg|one[- ]leg|unilateral|pistol|bulgarian|split)\b/.test(fullName);
+
+  // Explicit equipment flags covering all 28 raw `equipment` strings in `public/data/exercises.json`
+  const isSmith = eq === 'smith machine' || /\bsmith\b/.test(name);
+  const isLeverage = eq === 'leverage machine' || /\blever\b/.test(name);
+  const isSled = eq === 'sled machine' || /\bsled\b/.test(name);
+  const isAssisted = eq === 'assisted' || /\bassisted\b/.test(name);
+  const isEzBar = eq === 'ez barbell' || /\bez[- ]bar(bell)?\b/.test(name);
+  const isTrapBar = eq === 'trap bar' || /\btrap bar\b/.test(name);
+  const isOlympicBar = eq === 'olympic barbell';
+  const isStabilityBall =
+    eq === 'stability ball' || /\b(stability ball|exercise ball|swiss ball|on ball)\b/.test(name);
+  const isMedBall = eq === 'medicine ball' || /\bmedicine ball\b/.test(name);
+  const isBosu = eq === 'bosu ball' || /\bbosu\b/.test(name);
+  const isBand = eq === 'band' || eq === 'resistance band' || /\bband\b/.test(name);
+  const isRoller = eq === 'roller';
+  const isWheelRoller = eq === 'wheel roller' || /\b(wheel roller|ab wheel|ab roller)\b/.test(name);
+  const isRope = eq === 'rope' || /\b(battling ropes?|battle ropes?|jump rope)\b/.test(name);
+  const isTire = eq === 'tire' || /\btire\b/.test(name);
+  const isHammer = eq === 'hammer' || /\bsledge hammer\b/.test(name);
+  const isBike = eq === 'stationary bike' || /\b(stationary bike|cycle|cycling|spin bike)\b/.test(name);
+  const isElliptical = eq === 'elliptical machine' || /\belliptical\b/.test(name);
+  const isStepmill = eq === 'stepmill machine' || /\b(stepmill|stair ?master|stair climber)\b/.test(name);
+  const isSkiErg = eq === 'skierg machine' || /\bskierg\b/.test(name);
+  const isUpperErg = eq === 'upper body ergometer' || /\bupper body ergometer\b/.test(name);
+  const isTreadmill =
+    /\b(treadmill|run|running|jog|walk elliptical)\b/.test(name) &&
+    (bodyPart === 'cardio' || eq === 'body weight');
+  const isWeighted = eq === 'weighted';
+  const isBodyweight = eq === 'body weight';
+  const isMachine = isLeverage || isSled || isSmith || isAssisted;
+
+  // Legacy convenience flags preserved identically for backwards compatibility
+  const isKB = /kettlebell/.test(eq) || /\bkettlebell\b/.test(name);
+  const isDB = /dumbbell|kettlebell|weighted/.test(eq) || /\b(dumbbell|kettlebell)\b/.test(name);
+  const isBar = /barbell|smith|ez barbell|olympic/.test(eq) || /\b(barbell|ez bar|ez-bar)\b/.test(name);
+  const isCable = /cable/.test(eq) || /\bcable\b/.test(name);
+
+  return {
+    exRecord,
+    curated,
+    id: exRecord.id,
+    name,
+    fullName,
+    eq,
+    target,
+    bodyPart,
+    modifiers,
+    gripWidth,
+    pronation,
+    alternating,
+    sumo,
+    seated,
+    incline,
+    decline,
+    kneeling,
+    lying,
+    standing,
+    singleLeg,
+    isSmith,
+    isLeverage,
+    isSled,
+    isAssisted,
+    isEzBar,
+    isTrapBar,
+    isOlympicBar,
+    isStabilityBall,
+    isMedBall,
+    isBosu,
+    isBand,
+    isRoller,
+    isWheelRoller,
+    isRope,
+    isTire,
+    isHammer,
+    isBike,
+    isElliptical,
+    isStepmill,
+    isSkiErg,
+    isUpperErg,
+    isTreadmill,
+    isWeighted,
+    isBodyweight,
+    isMachine,
+    isKB,
+    isDB,
+    isBar,
+    isCable,
+  };
+}
+
+/**
  * Classifies ANY of the 1,324 exercise records from `hasaneyldrm/exercises-dataset`
- * into one of 40 parameterized biomechanical motion archetypes paired with
+ * into parameterized biomechanical motion archetypes paired with
  * minimalist Technogym-inspired 3D equipment representations.
  */
 export function compileExerciseAnimation(exRecord) {
@@ -49,52 +231,46 @@ export function compileExerciseAnimation(exRecord) {
     };
   }
 
-  const name = (exRecord.name || '').toLowerCase();
-  const fullName = `${name} ${(curated?.title || '').toLowerCase()}`;
-  const eq = (exRecord.equipment || '').toLowerCase();
-  const target = (exRecord.target || '').toLowerCase();
-  const bodyPart = (exRecord.body_part || '').toLowerCase();
-
-  // Extract biomechanical modifiers automatically from exercise title + equipment
-  const modifiers = [];
-  let gripWidth = 1.0;
-  if (/\b(wide|wide-grip|wide grip)\b/.test(fullName)) {
-    gripWidth = 1.22;
-    modifiers.push('wide-grip');
-  } else if (/\b(close|narrow|diamond|close-grip)\b/.test(fullName)) {
-    gripWidth = 0.72;
-    modifiers.push('close-grip');
-  }
-
-  let pronation = null;
-  if (/\b(hammer|neutral|parallel|v-bar|rope)\b/.test(fullName)) {
-    pronation = 'neutral';
-    modifiers.push('neutral-grip');
-  } else if (/\b(reverse|overhand|pronated|palms down)\b/.test(fullName)) {
-    pronation = 'pronated';
-    modifiers.push('overhand');
-  } else if (/\b(chin-?up|underhand|supinated|palms up)\b/.test(fullName)) {
-    pronation = 'supinated';
-    modifiers.push('supinated');
-  }
-
-  const alternating = /\b(alternate|alternating|one arm|single arm)\b/.test(name);
-  if (alternating) modifiers.push('alternating');
-
-  const sumo = /\bsumo\b/.test(name);
-  if (sumo) modifiers.push('sumo');
-
-  const isKB = /kettlebell/.test(eq) || /\bkettlebell\b/.test(name);
-  const isDB = /dumbbell|kettlebell|weighted/.test(eq) || /\b(dumbbell|kettlebell)\b/.test(name);
-  const isBar = /barbell|smith|ez barbell|olympic/.test(eq) || /\b(barbell|ez bar|ez-bar)\b/.test(name);
-  const isCable = /cable/.test(eq) || /\bcable\b/.test(name);
+  const ctx = buildClassificationContext(exRecord, curated);
+  const {
+    name,
+    fullName,
+    target,
+    bodyPart,
+    modifiers,
+    gripWidth,
+    pronation,
+    alternating,
+    sumo,
+    isKB,
+    isDB,
+    isBar,
+    isCable,
+  } = ctx;
 
   let archetypeKey = null;
   let cameraOverride = null;
-  const params = { gripWidth, pronation, alternating, sumo };
+  let params = { gripWidth, pronation, alternating, sumo };
 
-  // --- Cardio, HIIT & Explosive Compound ---
-  if (/\b(mountain climber)\b/.test(name)) {
+  // 2. Evaluate modular equipment-first rule tables (Wave 2/3 domain rules)
+  for (const rule of RULE_MODULES) {
+    if (rule && typeof rule.test === 'function' && rule.test(ctx)) {
+      const match = rule.compile(ctx);
+      if (match && match.archetypeKey && MOTION_ARCHETYPES[match.archetypeKey]) {
+        archetypeKey = match.archetypeKey;
+        if (match.params) params = { ...params, ...match.params };
+        if (match.equipmentKind) params.equipmentKind = match.equipmentKind;
+        if (match.cameraOverride) cameraOverride = match.cameraOverride;
+        if (Array.isArray(match.modifiers)) modifiers.push(...match.modifiers);
+        break;
+      }
+    }
+  }
+
+  // 3. Legacy regex cascade & fallback (preserved 100% regression-free when no modular rule matches)
+  if (archetypeKey) {
+    // matched by modular rule table above
+  } else if (/\b(mountain climber)\b/.test(name)) {
     archetypeKey = 'mountain_climber';
     params.equipmentKind = 'floorMat';
   } else if (/\b(burpee)\b/.test(name)) {

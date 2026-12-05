@@ -8,10 +8,20 @@ const gltfLoader = new GLTFLoader();
 const gltfCache = new Map();
 const pendingLoads = new Set();
 const loadedListeners = new Set();
+const lazyMountRegistry = new Set();
+const registeredGlbFiles = new Set();
 
 export function onEquipmentAssetLoaded(cb) {
   loadedListeners.add(cb);
   return () => loadedListeners.delete(cb);
+}
+
+/**
+ * Returns the deduplicated list of all equipment `.glb` filenames registered
+ * (both eager and lazy) for asset integrity verification.
+ */
+export function getRegisteredEquipmentGlbs() {
+  return Array.from(registeredGlbFiles);
 }
 
 function notifyLoaded() {
@@ -122,6 +132,7 @@ export function polishGlbScene(root) {
  * Safely no-ops in headless Node.js (`audit_collisions.mjs`), returning null.
  */
 export function loadEquipmentGlb(filename, { baseUrl = './models/equipment/' } = {}) {
+  registeredGlbFiles.add(filename);
   if (typeof window === 'undefined' || typeof fetch === 'undefined') {
     return Promise.resolve(null);
   }
@@ -148,9 +159,47 @@ export function loadEquipmentGlb(filename, { baseUrl = './models/equipment/' } =
   return cached.then((sceneTemplate) => (sceneTemplate ? sceneTemplate.clone(true) : null));
 }
 
+function triggerLazyEntry(entry) {
+  if (!entry.started) {
+    entry.started = true;
+    entry.promise = mountGlbInto(entry.targetGroup, entry.filename, {
+      ...entry.opts,
+      lazy: false,
+    });
+  }
+  return entry.promise;
+}
+
+/**
+ * Registers a deferred (lazy/on-demand) GLB mount into `targetGroup`.
+ * Nothing is fetched until `ensureGroupLoaded(rootGroup)` or `preloadAllRegistered()` is called,
+ * keeping initial page load fast even with 60+ commercial gym machines.
+ */
+export function mountGlbLazy(targetGroup, filename, opts = {}) {
+  registeredGlbFiles.add(filename);
+  const entry = {
+    targetGroup,
+    filename,
+    opts,
+    started: false,
+    promise: null,
+  };
+  if (!targetGroup.userData._lazyMounts) {
+    targetGroup.userData._lazyMounts = [];
+  }
+  targetGroup.userData._lazyMounts.push(entry);
+  lazyMountRegistry.add(entry);
+  return {
+    filename,
+    trigger: () => triggerLazyEntry(entry),
+  };
+}
+
 /**
  * Mounts a loaded GLB clone into `targetGroup` (optionally applying local transform
- * and clearing any prior children). Returns the mount Promise so `whenEquipmentReady()` awaits it.
+ * and clearing any prior children). Pass `lazy: true` to defer fetching until
+ * `ensureGroupLoaded(...)` activates the subtree.
+ * Returns the mount Promise (or lazy handle when `lazy: true`).
  */
 export function mountGlbInto(
   targetGroup,
@@ -162,8 +211,19 @@ export function mountGlbInto(
     clearFirst = false,
     onMounted = null,
     baseUrl = './models/equipment/',
+    lazy = false,
   } = {}
 ) {
+  if (lazy) {
+    return mountGlbLazy(targetGroup, filename, {
+      position,
+      rotation,
+      scale,
+      clearFirst,
+      onMounted,
+      baseUrl,
+    });
+  }
   const p = loadEquipmentGlb(filename, { baseUrl }).then((clone) => {
     if (!clone) return null;
     if (clearFirst) targetGroup.clear();
@@ -181,6 +241,39 @@ export function mountGlbInto(
   pendingLoads.add(p);
   p.finally(() => pendingLoads.delete(p));
   return p;
+}
+
+/**
+ * Triggers and awaits all lazy GLB mounts registered anywhere inside `rootGroup`.
+ * Safe no-op in headless Node.js or on groups without lazy mounts.
+ */
+export async function ensureGroupLoaded(rootGroup) {
+  if (!rootGroup) return [];
+  const promises = [];
+  rootGroup.traverse((obj) => {
+    const entries = obj.userData?._lazyMounts;
+    if (!entries || entries.length === 0) return;
+    for (const entry of entries) {
+      promises.push(triggerLazyEntry(entry));
+    }
+  });
+  if (promises.length === 0) return [];
+  return Promise.all(promises);
+}
+
+/**
+ * Triggers and awaits ALL lazily registered equipment GLBs across the entire studio
+ * (used by headless verification & real 3D GLB mesh audits).
+ */
+export async function preloadAllRegistered() {
+  const promises = [];
+  for (const entry of lazyMountRegistry) {
+    promises.push(triggerLazyEntry(entry));
+  }
+  if (promises.length > 0) {
+    await Promise.all(promises);
+  }
+  await waitForAllEquipmentLoads();
 }
 
 /**

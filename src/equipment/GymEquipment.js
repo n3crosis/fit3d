@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import {
   createConnectorMaterials,
+  ensureGroupLoaded,
   onEquipmentAssetLoaded,
+  preloadAllRegistered,
   waitForAllEquipmentLoads,
 } from './equipmentLoader.js';
 import { buildFloorMat } from './categories/floorMat.js';
@@ -26,6 +28,11 @@ import {
   buildLegCurlMachine,
   buildLegPressMachine,
 } from './categories/machinery.js';
+import { createFunctionalPropsModule } from './categories/functionalProps.js';
+import { createCardioMachinesModule } from './categories/cardioMachines.js';
+import { createLowerBodyMachinesModule } from './categories/lowerBodyMachines.js';
+import { createCoreStationsModule } from './categories/coreAndBenchStations.js';
+import { createStrengthMachinesModule } from './categories/strengthMachines.js';
 
 /**
  * Grounded Commercial-Gym Technogym 3D Equipment Manager (Drive GLB Edition)
@@ -133,8 +140,112 @@ export class GymEquipmentManager {
       this.ropeAnkle.ankleGroup
     );
 
+    // 6. Modular Plugin Equipment Categories (Wave 1+ self-contained lazy-loaded GLB categories)
+    this.modules = [];
+    this.moduleByKind = new Map();
+    this._activeLazyGroup = null;
+    this.registerModule(createFunctionalPropsModule(this.mats));
+    this.registerModule(createCardioMachinesModule(this.mats));
+    this.registerModule(createLowerBodyMachinesModule(this.mats));
+    this.registerModule(createCoreStationsModule(this.mats));
+    this.registerModule(createStrengthMachinesModule(this.mats));
+
     this.activeKind = 'none';
     this.setActive('none');
+  }
+
+  /**
+   * Registers a self-contained equipment category module (`src/equipment/categories/*.js`).
+   * Idempotent by `mod.id` so standalone test harnesses can safely call `registerModule`.
+   * Module descriptor contract:
+   *   {
+   *     id: string,
+   *     group: THREE.Group,
+   *     kinds: string[],
+   *     handles?: Record<string, any>,
+   *     setActive(kind, ctx): THREE.Object3D | void,
+   *     sync?(rig, kind, ctx): void,
+   *     getColliders?(kind, ctx): { boxes?, capsules?, audit? },
+   *     getPhysicsProfile?(kind, ctx): object | null,
+   *     getAuditMeta?(kind, ctx): object | null,
+   *   }
+   */
+  registerModule(mod) {
+    if (!mod || !mod.id || !mod.group) {
+      throw new Error('[GymEquipmentManager] Invalid equipment module descriptor (requires id & group).');
+    }
+    const existing = this.modules.find((m) => m.id === mod.id);
+    if (existing) {
+      return existing;
+    }
+    this.modules.push(mod);
+    this.root.add(mod.group);
+    if (Array.isArray(mod.kinds)) {
+      for (const kind of mod.kinds) {
+        this.moduleByKind.set(kind, mod);
+      }
+    }
+    if (mod.handles && typeof mod.handles === 'object') {
+      for (const [handleName, handleObj] of Object.entries(mod.handles)) {
+        if (!(handleName in this)) {
+          this[handleName] = handleObj;
+        }
+      }
+    }
+    return mod;
+  }
+
+  /** Returns the plugin equipment module owning `kind`, or `null` for legacy built-in kinds. */
+  getModuleForKind(kind) {
+    return this.moduleByKind.get(kind) || null;
+  }
+
+  /** Returns audit metadata (groundedParts, cushionMeshes, gripParts, movingParts) for `kind` if provided by its module. */
+  collectAuditMeta(kind) {
+    const mod = this.getModuleForKind(kind);
+    if (mod && typeof mod.getAuditMeta === 'function') {
+      return mod.getAuditMeta(kind, this) || null;
+    }
+    return null;
+  }
+
+  /** Lists all known equipment kinds (built-in legacy kinds + all registered module kinds). */
+  getAllRegisteredKinds() {
+    const legacy = [
+      'none',
+      'dipTower',
+      'pullupRig',
+      'benchPress',
+      'benchFlatBarbell',
+      'benchDumbbells',
+      'benchOnly',
+      'benchInclinePress',
+      'benchInclineDumbbells',
+      'benchDeclinePress',
+      'benchDeclineDumbbells',
+      'squatRack',
+      'deadliftPlatform',
+      'freeBarbell',
+      'floorMat',
+      'floorMatWide',
+      'floorMatBarbell',
+      'dumbbells',
+      'kettlebellSingle',
+      'kettlebellDouble',
+      'legExtensionMachine',
+      'legCurlMachine',
+      'legPressMachine',
+      'cablePulldown',
+      'cableRow',
+      'cableFly',
+      'cablePushdown',
+      'cableRopePushdown',
+      'cableOverheadRope',
+      'cableCrunch',
+      'cableAnkle',
+      'cableAnkleOut',
+    ];
+    return Array.from(new Set([...legacy, ...this.moduleByKind.keys()]));
   }
 
   /** Subscribes to equipment GLB load completions (triggers scene re-render in main.js). */
@@ -142,9 +253,26 @@ export class GymEquipmentManager {
     return onEquipmentAssetLoaded(cb);
   }
 
-  /** Resolves once all Drive `.glb` equipment models have finished loading and mounting. */
-  async whenReady() {
+  /**
+   * Resolves once equipment `.glb` models have finished loading and mounting.
+   * When `kind` is passed and owned by a lazy module, ensures that module's active GLBs are loaded.
+   */
+  async whenReady(kind = null) {
+    const targetKind = kind || this.activeKind;
+    const mod = targetKind ? this.getModuleForKind(targetKind) : null;
+    if (mod) {
+      const targetGroup =
+        targetKind === this.activeKind && this._activeLazyGroup ? this._activeLazyGroup : mod.group;
+      await ensureGroupLoaded(targetGroup);
+    } else if (this._activeLazyGroup) {
+      await ensureGroupLoaded(this._activeLazyGroup);
+    }
     await waitForAllEquipmentLoads();
+  }
+
+  /** Preloads every eager and lazy registered equipment GLB (for headless audits & batch QA). */
+  async preloadAll() {
+    await preloadAllRegistered();
   }
 
   setActive(kind) {
@@ -247,16 +375,45 @@ export class GymEquipmentManager {
     this.floorMat.group.visible = showMat;
     this.floorMat.group.rotation.y = kind === 'floorMatWide' ? Math.PI / 2 : 0;
     this.floorMat.group.position.z = kind === 'cableCrunch' ? -0.22 : 0;
+
+    // Plugin Equipment Modules: deactivate non-owning modules first, then activate owning module + trigger lazy load
+    const activeMod = this.getModuleForKind(kind);
+    this._activeLazyGroup = null;
+    for (const mod of this.modules) {
+      if (mod === activeMod) continue;
+      if (typeof mod.setActive === 'function') {
+        mod.setActive(kind, this);
+      } else {
+        mod.group.visible = false;
+      }
+    }
+    if (activeMod) {
+      activeMod.group.visible = true;
+      const activeSub =
+        typeof activeMod.setActive === 'function' ? activeMod.setActive(kind, this) : activeMod.group;
+      const loadTarget = activeSub && activeSub.isObject3D ? activeSub : activeMod.group;
+      this._activeLazyGroup = loadTarget;
+      ensureGroupLoaded(loadTarget);
+    }
   }
 
   /**
    * Synchronizes all dynamic moving parts (pivoting leg extension/curl cam arms,
    * 45° sliding leg press sled, moving angled lat pulldown bar, sliding pulley carriages,
-   * live taut cables, D-handles, braided triceps rope, ankle cuff & kettlebells)
+   * live taut cables, D-handles, braided triceps rope, ankle cuff, kettlebells,
+   * and any plugin equipment module moving parts)
    * directly to the solved anatomical pose after HalfPhysicsSolver.
    */
   syncDynamicProps(rig, kind) {
     if (!rig) return;
+
+    const mod = this.getModuleForKind(kind);
+    if (mod) {
+      if (typeof mod.sync === 'function') {
+        mod.sync(rig, kind, this);
+      }
+      return;
+    }
 
     if (kind === 'legExtensionMachine') {
       this.legExtension.sync(rig);
