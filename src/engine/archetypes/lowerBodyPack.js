@@ -43,7 +43,8 @@ export const LOWER_BODY_ARCHETYPES = {
     defaultCamera: { pos: [2.05, 1.02, 1.72], target: [0.0, 0.30, 0.08] },
     evaluate(rig, equip, cycle01, params = {}) {
       const { t, concentric } = repWave(cycle01);
-      const isBar = params.equipmentKind === 'freeBarbell';
+      const isBar =
+        params.equipmentKind === 'freeBarbell' || params.equipmentKind === 'floorMatBarbell';
 
       // Supine on back (pitch = -90 is flat; more negative tilts pelvis UP while shoulders pivot on floor)
       const bridgeTiltDeg = lerp(2, 25, t); // 2 deg = resting supine, 25 deg = full glute bridge lockout
@@ -255,7 +256,7 @@ export const LOWER_BODY_ARCHETYPES = {
   // 4. 45-Degree Reclined Leg Press (Supine on Bench Pad, Deep Flexion to Lockout)
   leg_press: {
     defaultEquipment: 'benchOnly',
-    defaultCamera: { pos: [2.22, 1.44, 1.92], target: [0.0, 0.72, 0.14] },
+    defaultCamera: { pos: [3.10, 1.54, 2.58], target: [0.0, 0.80, 0.44] },
     evaluate(rig, equip, cycle01) {
       const { t, concentric } = repWave(cycle01);
 

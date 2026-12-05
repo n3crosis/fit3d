@@ -41,7 +41,7 @@ export const UPPER_BODY_ARCHETYPES = {
   // 1. Seated Lat Pulldown (Overhand Wide / Underhand Supinated Close)
   lat_pulldown: {
     defaultEquipment: 'freeBarbell',
-    defaultCamera: { pos: [1.92, 1.38, 2.52], target: [0.0, 1.04, 0.04] },
+    defaultCamera: { pos: [3.15, 1.56, 3.05], target: [0.0, 1.15, 0.28] },
     evaluate(rig, equip, cycle01, params = {}) {
       const { t, concentric } = repWave(cycle01);
       const isUnder = params.pronation === 'supinated';
@@ -177,7 +177,8 @@ export const UPPER_BODY_ARCHETYPES = {
             ? lerp(92, 85, w.t)
             : lerp(126, 95, w.t);
 
-        const isCableBar = params.equipmentKind === 'cablePushdown';
+        const isCableBar =
+          params.equipmentKind === 'cablePushdown' || params.equipmentKind === 'cableRopePushdown';
         pose[key] = {
           flexion: isDB ? lerp(18, 12, w.t) : isCableBar ? lerp(28, 22, w.t) : lerp(14, 10, w.t),
           abduction: isDB ? lerp(20, 24, w.t) : isCableBar ? lerp(10, 12, w.t) : lerp(14, 18, w.t),

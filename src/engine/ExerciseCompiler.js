@@ -99,7 +99,7 @@ export function compileExerciseAnimation(exRecord) {
   } else if (/\b(burpee)\b/.test(name)) {
     archetypeKey = 'burpee';
     params.equipmentKind = isDB ? 'dumbbells' : 'none';
-  } else if (/\b(jumping jack|astride jump|star jump)\b/.test(name)) {
+  } else if (/\b(jumping jacks?|astride jumps?|star jumps?)\b/.test(name)) {
     archetypeKey = 'jumping_jack';
     params.equipmentKind = 'none';
   } else if (/\b(jump squat|high knee|skater|sprint|backward jump|box jump|scissor jump)\b/.test(name)) {
@@ -154,7 +154,7 @@ export function compileExerciseAnimation(exRecord) {
   // --- Lower Body & Glutes ---
   } else if (/\b(glute bridge|hip thrust|hip lift)\b/.test(name)) {
     archetypeKey = 'glute_bridge';
-    params.equipmentKind = isBar ? 'freeBarbell' : 'none';
+    params.equipmentKind = isBar ? 'floorMatBarbell' : 'floorMat';
   } else if (/\b(leg press)\b/.test(name)) {
     archetypeKey = 'leg_press';
     params.equipmentKind = 'legPressMachine';
@@ -166,10 +166,18 @@ export function compileExerciseAnimation(exRecord) {
     params.equipmentKind = 'legCurlMachine';
   } else if (/\b(hip abduction|hip adduction|abductor|adductor|hip extension|donkey kick|glute.*kick)\b/.test(name)) {
     archetypeKey = 'hip_kickback';
-    if (/\b(abduction|abductor)\b/.test(name)) params.variant = 'abduction';
-    else if (/\b(adduction|adductor)\b/.test(name)) params.variant = 'adduction';
-    else params.variant = 'donkey';
-    params.equipmentKind = 'none';
+    if (/\b(abduction|abductor)\b/.test(name)) {
+      params.variant = 'abduction';
+      params.equipmentKind = 'cableAnkleOut';
+      cameraOverride = { pos: [0.35, 1.18, 3.65], target: [0.18, 0.90, 0.06] };
+    } else if (/\b(adduction|adductor)\b/.test(name)) {
+      params.variant = 'adduction';
+      params.equipmentKind = 'cableAnkle';
+      cameraOverride = { pos: [0.35, 1.18, 3.65], target: [-0.20, 0.90, 0.04] };
+    } else {
+      params.variant = 'donkey';
+      params.equipmentKind = 'floorMat';
+    }
   } else if (/\b(front squat|goblet squat|pistol|single leg squat)\b/.test(name)) {
     archetypeKey = 'front_squat';
     if (/\b(pistol|single leg squat)\b/.test(name)) {
@@ -192,13 +200,18 @@ export function compileExerciseAnimation(exRecord) {
   } else if (/\b(pullover)\b/.test(name)) {
     archetypeKey = 'pullover';
     params.equipmentKind = isBar ? 'benchPress' : 'benchDumbbells';
-  } else if (/\b(skull|skullcrusher|lying.*tricep|lying.*extension|french press)\b/.test(name)) {
+  } else if (/\b(skull|skullcrusher|lying.*triceps?|lying.*extension|french press)\b/.test(name)) {
     archetypeKey = 'skull_crusher';
     params.equipmentKind = isDB && !isBar ? 'benchDumbbells' : 'benchPress';
   } else if (/\b(pushdown)\b/.test(name)) {
     archetypeKey = 'triceps_pushdown';
-    params.equipmentKind = isCable || !isDB ? 'cablePushdown' : 'dumbbells';
-    cameraOverride = { pos: [2.05, 1.38, 2.75], target: [0.0, 1.18, 0.16] };
+    const isRope = /\brope\b/.test(name);
+    params.equipmentKind = isRope
+      ? 'cableRopePushdown'
+      : isCable || !isDB
+      ? 'cablePushdown'
+      : 'dumbbells';
+    cameraOverride = { pos: [2.52, 1.44, 2.70], target: [0.0, 1.14, 0.30] };
   } else if (/\b(pulldown|pull-down)\b/.test(name)) {
     archetypeKey = 'lat_pulldown';
     params.equipmentKind = isCable || !isBar ? 'cablePulldown' : 'freeBarbell';
@@ -213,7 +226,7 @@ export function compileExerciseAnimation(exRecord) {
   } else if (/\b(seated.*row|cable.*row|low.*row|v-bar.*row)\b/.test(name)) {
     archetypeKey = 'seated_row';
     params.equipmentKind = isDB ? 'dumbbells' : 'cableRow';
-    cameraOverride = { pos: [2.18, 1.32, 2.18], target: [0.0, 0.80, 0.44] };
+    cameraOverride = { pos: [2.62, 1.38, 2.30], target: [0.0, 0.88, 0.48] };
   } else if (/\b(wrist curl|wrist roller|forearm)\b/.test(name)) {
     archetypeKey = 'wrist_curl';
     params.equipmentKind = isBar ? 'freeBarbell' : 'dumbbells';
@@ -239,13 +252,14 @@ export function compileExerciseAnimation(exRecord) {
     if (bodyPart === 'shoulders' || /\b(rear|reverse)\b/.test(name)) {
       archetypeKey = 'raise_delts';
       params.plane = 'rear';
+      params.equipmentKind = isBar ? 'freeBarbell' : 'dumbbells';
       modifiers.push('rear-delt');
     } else {
       archetypeKey = 'chest_fly';
       if (isCable) {
         params.equipmentKind = 'cableFly';
         params.cableHeight = /\blow\b/.test(name) ? 'low' : 'high';
-        cameraOverride = { pos: [0.42, 1.44, 3.28], target: [0.0, 1.04, 0.04] };
+        cameraOverride = { pos: [0.46, 1.44, 3.88], target: [0.0, 1.10, -0.06] };
       } else {
         params.equipmentKind = 'benchDumbbells';
       }
@@ -266,16 +280,29 @@ export function compileExerciseAnimation(exRecord) {
   } else if (/\b(lateral raise|side raise|rear.*raise)\b/.test(name)) {
     archetypeKey = 'raise_delts';
     params.plane = /\brear\b/.test(name) ? 'rear' : 'lateral';
+    params.equipmentKind = isBar && params.plane === 'rear' ? 'freeBarbell' : 'dumbbells';
   } else if (/\brow\b/.test(name)) {
     archetypeKey = 'bent_row';
     params.equipmentKind = isDB ? 'dumbbells' : 'freeBarbell';
   } else if (/\bcurl\b/.test(name) && bodyPart !== 'upper legs') {
     archetypeKey = 'biceps_curl';
     params.equipmentKind = isBar ? 'freeBarbell' : 'dumbbells';
-  } else if (/\b(tricep|kickback|overhead extension)\b/.test(name)) {
+  } else if (/\b(triceps?|kickback|overhead extension)\b/.test(name)) {
     archetypeKey = 'triceps_ext';
     params.variant = /\bkickback\b/.test(name) ? 'kickback' : 'overhead';
-    if (params.variant === 'kickback') modifiers.push('kickback');
+    if (params.variant === 'kickback') {
+      modifiers.push('kickback');
+      params.equipmentKind = 'dumbbells';
+    } else if (isCable || /\brope\b/.test(name)) {
+      params.equipmentKind = 'cableOverheadRope';
+      cameraOverride = { pos: [2.58, 1.56, 2.38], target: [0.0, 1.14, -0.34] };
+      modifiers.push('cable-rope');
+    } else if (isBar) {
+      params.equipmentKind = 'freeBarbell';
+      cameraOverride = { pos: [1.92, 1.62, 2.55], target: [0.0, 1.32, 0.0] };
+    } else {
+      params.equipmentKind = 'dumbbells';
+    }
   } else if (/\b(lunge|split squat|step-?up|bulgarian)\b/.test(name)) {
     archetypeKey = 'lunge';
     params.equipmentKind = isBar ? 'squatRack' : isDB ? 'dumbbells' : 'none';
@@ -299,9 +326,17 @@ export function compileExerciseAnimation(exRecord) {
     }
   } else if (/\b(crunch|sit-?up|sit up|leg raise|knee raise|v-up|jackknife|twist|dead bug|hollow|air bike)\b/.test(name)) {
     archetypeKey = 'core_crunch';
-    params.variant = /\b(leg raise|knee raise|v-up|flutter|scissor)\b/.test(name) ? 'leg_raise' : 'crunch';
-    params.twist = /\b(twist|oblique|bicycle|air bike)\b/.test(name);
-    if (params.twist) modifiers.push('rotational');
+    if (isCable && /\bcrunch\b/.test(name)) {
+      params.variant = 'cable_crunch';
+      params.equipmentKind = 'cableCrunch';
+      cameraOverride = { pos: [3.08, 1.44, 2.76], target: [0.0, 0.96, 0.34] };
+      modifiers.push('cable-rope');
+    } else {
+      params.variant = /\b(leg raise|knee raise|v-up|flutter|scissor)\b/.test(name) ? 'leg_raise' : 'crunch';
+      params.twist = /\b(twist|oblique|bicycle|air bike)\b/.test(name);
+      if (params.twist) modifiers.push('rotational');
+      params.equipmentKind = 'floorMat';
+    }
   } else {
     if (bodyPart === 'chest') {
       archetypeKey = isBar || isDB ? 'bench_press' : 'pushup';

@@ -585,6 +585,29 @@ export const MOTION_ARCHETYPES = {
               }
             );
           }
+        } else if (isRear) {
+          // Bent-Over Wide-Grip Barbell Rear Delt Raise / High Row
+          const wideX = 0.44 * (params.gripWidth || 1.0);
+          const barY = lerp(0.68, 0.96, t);
+          const barZ = lerp(0.32, 0.28, t);
+          equip.powerRig.barbell.position.set(0, barY, barZ);
+          for (const side of ['L', 'R']) {
+            const sgn = side === 'L' ? 1 : -1;
+            rig.solveAnchoredHandIK(
+              side,
+              new THREE.Vector3(sgn * wideX, barY, barZ),
+              ARCH_HAND_Q.rowOver[side],
+              new THREE.Vector3(sgn * (wideX + 0.16), lerp(0.92, 1.18, t), lerp(0.24, 0.08, t)),
+              {
+                clavicleElevate: lerp(2, 8, t),
+                clavicleProtract: lerp(10, -10, t),
+                grip: 1.0,
+                maxBendDeg: 102,
+                maxTwistDeg: 48,
+                fixedInWorld: false,
+              }
+            );
+          }
         } else {
           // Barbell Front Raise: clean forward arc from upper thighs to shoulder level
           const ang = lerp(0.18, 1.48, t);
@@ -791,13 +814,15 @@ export const MOTION_ARCHETYPES = {
     },
   },
 
-  // 10. Triceps Extension (Overhead / Kickback / Lying Skullcrusher)
+  // 10. Triceps Extension (Overhead Cable Rope / Barbell / Dumbbell / Kickback)
   triceps_ext: {
     defaultEquipment: 'dumbbells',
     defaultCamera: { pos: [1.68, 1.48, 2.55], target: [0.0, 1.08, 0.0] },
     evaluate(rig, equip, cycle01, params = {}) {
       const { t, concentric } = repWave(cycle01);
       const isKickback = params.variant === 'kickback';
+      const isCableRope = params.equipmentKind === 'cableOverheadRope';
+      const isBar = params.equipmentKind === 'freeBarbell';
 
       if (isKickback) {
         rig.applyPose({
@@ -808,6 +833,80 @@ export const MOTION_ARCHETYPES = {
           armR: { flexion: -18, abduction: 12, elbowFlex: lerp(92, 10, t), pronation: 85, grip: 1.0 },
         });
         groundStandingFeet(rig, 0.16, 0.0, 0.36, 8);
+      } else if (isCableRope) {
+        // Athletic split-stance Overhead Cable Rope Triceps Extension (facing away from high rear pulley!)
+        rig.applyPose({
+          pelvis: { x: 0, y: -0.045, z: 0.04, pitch: 26 },
+          spine: { flexion: 5, lateral: 0, twist: 0 },
+          neck: { nod: -14, turn: 0, tilt: 0 },
+          head: { nod: -6, turn: 0, tilt: 0 },
+        });
+        rig.solveLegIK('L', new THREE.Vector3(0.15, 0.066, 0.26), new THREE.Vector3(0.17, 0.45, 0.50), { footFlat: true, footYaw: 5 });
+        rig.solveLegIK('R', new THREE.Vector3(-0.15, 0.066, -0.24), new THREE.Vector3(-0.17, 0.44, 0.06), { footFlat: true, footYaw: -8 });
+
+        // Elbows stay locked forward-up beside temples while forearms extend smoothly forward & up!
+        // Pole stays far forward/below sh->hand (50-88 deg separation) so zero collinearity or twist flip.
+        const ang = lerp(2.12, 0.62, t); // t=0 stretched behind/above head, t=1 extended forward/up
+        const pivotY = 1.54;
+        const pivotZ = 0.45;
+        const r = 0.28;
+        const handY = pivotY + Math.sin(ang) * r;
+        const handZ = pivotZ + Math.cos(ang) * r;
+        for (const side of ['L', 'R']) {
+          const sgn = side === 'L' ? 1 : -1;
+          rig.solveArmIK(
+            side,
+            new THREE.Vector3(sgn * lerp(0.145, 0.175, t), handY, handZ),
+            new THREE.Vector3(sgn * 0.24, 1.32, 0.78),
+            {
+              clavicleElevate: 16,
+              clavicleProtract: 6,
+              pronation: 85,
+              wristFlex: -4,
+              grip: 1.0,
+              palmOffset: 0.068,
+              maxBendDeg: 106,
+              maxTwistDeg: 46,
+            }
+          );
+        }
+      } else if (isBar) {
+        // Standing Barbell Overhead Triceps Extension (elbows angled ~25deg forward of ears for clean flexion plane!)
+        rig.applyPose({
+          pelvis: { x: 0, y: -0.015, z: 0, pitch: 4 },
+          spine: { flexion: 2, lateral: 0, twist: 0 },
+          neck: { nod: 4, turn: 0, tilt: 0 },
+        });
+        groundStandingFeet(rig, 0.16, 0.0, 0.36, 8);
+
+        const gripX = 0.215 * (params.gripWidth || 1.0);
+        const ang = lerp(1.42, 0.22, t); // t=0 behind upper head, t=1 overhead extension
+        const r = 0.295;
+        const pivotY = 1.67;
+        const pivotZ = 0.15;
+        const barY = pivotY + Math.cos(ang) * r;
+        const barZ = pivotZ - Math.sin(ang) * r;
+        equip.powerRig.barbell.position.set(0, barY, barZ);
+        // Exact neutral-wrist overhand palm direction (perpendicular to forearm: +Y at bottom, +Z at lockout!)
+        const palmDir = new THREE.Vector3(0, Math.sin(ang), Math.cos(ang)).normalize();
+        for (const side of ['L', 'R']) {
+          const sgn = side === 'L' ? 1 : -1;
+          const handQ = HumanBodyRig.makeHandAnchorQuat(side, new THREE.Vector3(-sgn, 0, 0), palmDir);
+          rig.solveAnchoredHandIK(
+            side,
+            new THREE.Vector3(sgn * gripX, barY, barZ),
+            handQ,
+            new THREE.Vector3(sgn * (gripX + 0.02), 1.56, 0.58),
+            {
+              clavicleElevate: 18,
+              clavicleProtract: 6,
+              grip: 1.0,
+              maxBendDeg: 106,
+              maxTwistDeg: 46,
+              fixedInWorld: false,
+            }
+          );
+        }
       } else {
         rig.applyPose({
           pelvis: { x: 0, y: -0.015, z: 0, pitch: 2 },
@@ -1144,15 +1243,60 @@ export const MOTION_ARCHETYPES = {
     },
   },
 
-  // 15. Core Sit-Up / Crunch / Leg Raise
+  // 15. Core Sit-Up / Crunch / Leg Raise / Kneeling Cable Rope Crunch
   core_crunch: {
     defaultEquipment: 'floorMat',
     defaultCamera: { pos: [1.95, 1.18, 1.78], target: [0.0, 0.34, 0.02] },
     evaluate(rig, equip, cycle01, params = {}) {
       const { t, concentric } = repWave(cycle01);
       const isLegRaise = params.variant === 'leg_raise';
+      const isCableCrunch = params.variant === 'cable_crunch';
 
-      if (isLegRaise) {
+      if (isCableCrunch) {
+        // Kneeling Cable Rope Crunch on Technogym Floor Mat (facing high front pulley at (0, 1.56, 0.78))
+        // POSITIVE hip flexion matches forward pelvis pitch so thighs stay VERTICAL & knees/shins rest flat on mat!
+        const torsoPitch = lerp(12, 46, t);
+        rig.applyPose({
+          pelvis: { x: 0, y: 0.51 - rig.metrics.pelvisHeight, z: -0.10, pitch: torsoPitch },
+          spine: { flexion: lerp(8, 48, t), lateral: 0, twist: 0 },
+          neck: { nod: lerp(6, 16, t), turn: 0, tilt: 0 },
+          head: { nod: lerp(4, 10, t), turn: 0, tilt: 0 },
+          // Vertical thighs + 92deg knee flexion -> horizontal shins resting cleanly on floor mat!
+          legL: { flexion: torsoPitch + 4, abduction: 7, externalRot: 4, kneeFlex: 92, ankleDorsi: -30 },
+          legR: { flexion: torsoPitch + 4, abduction: 7, externalRot: 4, kneeFlex: 92, ankleDorsi: -30 },
+        });
+
+        // Pin knees & shins cleanly flush on top of floor mat (Y = 0.000) without floating or penetration
+        const kneeL = rig.getBoneWorldPosition('shin.L', new THREE.Vector3());
+        const footL = rig.getBoneWorldPosition('foot.L', new THREE.Vector3());
+        const minLegY = Math.min(kneeL.y - 0.056, footL.y - 0.050);
+        const pelvisBone = rig.bones.get('pelvis');
+        if (pelvisBone) {
+          pelvisBone.position.y += 0.012 - minLegY;
+          rig.root.updateMatrixWorld(true);
+        }
+
+        // Lock both hands high beside/in front of forehead/temples so rope junction & cable clear head 100%!
+        const headPos = rig.getBoneWorldPosition('head', new THREE.Vector3());
+        for (const side of ['L', 'R']) {
+          const sgn = side === 'L' ? 1 : -1;
+          rig.solveArmIK(
+            side,
+            new THREE.Vector3(sgn * 0.155, headPos.y + 0.05, headPos.z + 0.15),
+            new THREE.Vector3(sgn * 0.26, headPos.y - 0.18, headPos.z + 0.24),
+            {
+              clavicleElevate: 12,
+              clavicleProtract: 8,
+              pronation: 85,
+              wristFlex: -6,
+              grip: 1.0,
+              palmOffset: 0.068,
+              maxBendDeg: 106,
+              maxTwistDeg: 46,
+            }
+          );
+        }
+      } else if (isLegRaise) {
         rig.applyPose({
           pelvis: { x: 0, y: 0.145 - rig.metrics.pelvisHeight, z: 0.0, pitch: -90 },
           spine: { flexion: lerp(4, 14, t), lateral: 0, twist: 0 },

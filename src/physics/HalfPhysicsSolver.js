@@ -195,6 +195,7 @@ export class HalfPhysicsSolver {
         kind === 'deadliftPlatform' ||
         kind === 'squatRack' ||
         kind === 'freeBarbell' ||
+        kind === 'floorMatBarbell' ||
         kind === 'cablePulldown'
       ) {
         const bp = equipment.powerRig.barbell.position;
@@ -206,7 +207,22 @@ export class HalfPhysicsSolver {
           corrections++;
         }
 
-        if (kind === 'squatRack') {
+        if (kind === 'floorMatBarbell') {
+          // Supine floor barbell (Glute Bridge / Hip Thrust): clear pelvis & thighs VERTICALLY (+Y)
+          // so the bar stays locked in the hip crease instead of being shoved forward past the knees!
+          const caps = buildBodyCapsules(rig);
+          const barCap = { a: new THREE.Vector3(-0.7, bp.y, bp.z), b: new THREE.Vector3(0.7, bp.y, bp.z), r: 0.015 };
+          let minBarY = Math.max(0.225, bp.y);
+          for (const k of ['pelvis', 'midTorso', 'thighL', 'thighR']) {
+            const clr = capsuleCapsuleClearance(caps[k], barCap);
+            if (clr < 0.005) minBarY = Math.max(minBarY, bp.y - clr + 0.006);
+          }
+          if (minBarY > bp.y + 0.0005) {
+            bp.y = minBarY;
+            barMoved = true;
+            corrections++;
+          }
+        } else if (kind === 'squatRack') {
           // Exact 3D skinned-surface trapezius / scapula / rear-deltoid shelf contact!
           // Computes exact posterior-most barZ so barbell rests FLUSH on top of the back muscles (0 clipped vertices!)
           let maxAllowedZ = bp.z;
@@ -233,7 +249,11 @@ export class HalfPhysicsSolver {
             barMoved = true;
             corrections++;
           }
-        } else if (kind === 'deadliftPlatform' || kind === 'freeBarbell' || kind === 'cablePulldown') {
+        } else if (
+          kind === 'deadliftPlatform' ||
+          kind === 'freeBarbell' ||
+          kind === 'cablePulldown'
+        ) {
           let minAllowedZ = bp.z;
           const clearanceR = barR + 0.005;
           if (rig.surfaceProbes?.frontLegs?.length) {
@@ -246,7 +266,10 @@ export class HalfPhysicsSolver {
               }
             });
           }
-          if ((kind === 'freeBarbell' || kind === 'cablePulldown') && rig.surfaceProbes?.frontChest?.length) {
+          if (
+            (kind === 'freeBarbell' || kind === 'cablePulldown') &&
+            rig.surfaceProbes?.frontChest?.length
+          ) {
             rig.sampleSurfaceProbes('frontChest', (wx, wy, wz) => {
               if (Math.abs(wx) > 0.30) return;
               const dy = wy - bp.y;
