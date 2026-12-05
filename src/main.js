@@ -97,6 +97,7 @@ rimLight.position.set(-1.4, 3.2, -3.4);
 scene.add(rimLight);
 
 const equipment = new GymEquipmentManager(scene);
+equipment.onAssetLoaded(() => requestRender(false));
 const physics = new HalfPhysicsSolver();
 const collisionOverlay = new CollisionDebugOverlay(scene);
 
@@ -797,6 +798,7 @@ async function init() {
     const [loadedRig, exercisesData] = await Promise.all([
       HumanBodyRig.load('./models/body_manifest.json', './data/muscles.json'),
       fetchExercisesCatalog(),
+      equipment.whenReady(),
     ]);
 
     rig = loadedRig;

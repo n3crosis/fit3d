@@ -288,8 +288,8 @@ export const ANIMATED_EXERCISES = [
     equipmentKind: 'pullupRig',
     cycleSec: 2.9,
     camera: {
-      pos: [-1.95, 1.72, -2.35],
-      target: [0.0, 1.44, 0.10],
+      pos: [-0.90, 1.56, -3.05],
+      target: [0.0, 1.32, 0.10],
     },
     muscleOverride: {
       primaryParts: ['latissimus_dorsi', 'teres_major'],

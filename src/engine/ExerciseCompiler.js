@@ -50,6 +50,7 @@ export function compileExerciseAnimation(exRecord) {
   }
 
   const name = (exRecord.name || '').toLowerCase();
+  const fullName = `${name} ${(curated?.title || '').toLowerCase()}`;
   const eq = (exRecord.equipment || '').toLowerCase();
   const target = (exRecord.target || '').toLowerCase();
   const bodyPart = (exRecord.body_part || '').toLowerCase();
@@ -57,22 +58,22 @@ export function compileExerciseAnimation(exRecord) {
   // Extract biomechanical modifiers automatically from exercise title + equipment
   const modifiers = [];
   let gripWidth = 1.0;
-  if (/\b(wide|wide-grip|wide grip)\b/.test(name)) {
+  if (/\b(wide|wide-grip|wide grip)\b/.test(fullName)) {
     gripWidth = 1.22;
     modifiers.push('wide-grip');
-  } else if (/\b(close|narrow|diamond|close-grip)\b/.test(name)) {
+  } else if (/\b(close|narrow|diamond|close-grip)\b/.test(fullName)) {
     gripWidth = 0.72;
     modifiers.push('close-grip');
   }
 
   let pronation = null;
-  if (/\b(hammer|neutral|parallel|v-bar|rope)\b/.test(name)) {
+  if (/\b(hammer|neutral|parallel|v-bar|rope)\b/.test(fullName)) {
     pronation = 'neutral';
     modifiers.push('neutral-grip');
-  } else if (/\b(reverse|overhand|pronated|palms down)\b/.test(name)) {
+  } else if (/\b(reverse|overhand|pronated|palms down)\b/.test(fullName)) {
     pronation = 'pronated';
     modifiers.push('overhand');
-  } else if (/\b(chin-?up|underhand|supinated|palms up)\b/.test(name)) {
+  } else if (/\b(chin-?up|underhand|supinated|palms up)\b/.test(fullName)) {
     pronation = 'supinated';
     modifiers.push('supinated');
   }
@@ -127,7 +128,7 @@ export function compileExerciseAnimation(exRecord) {
     params.equipmentKind = 'pullupRig';
   } else if (/\b(side plank|side bridge)\b/.test(name)) {
     archetypeKey = 'side_plank';
-    params.equipmentKind = 'floorMat';
+    params.equipmentKind = 'floorMatWide';
   } else if (/\bplank\b/.test(name)) {
     archetypeKey = 'plank';
     params.equipmentKind = 'floorMat';
@@ -143,6 +144,7 @@ export function compileExerciseAnimation(exRecord) {
     if (/\bgood morning\b/.test(name)) {
       params.variant = 'good_morning';
       params.equipmentKind = isBar ? 'squatRack' : 'none';
+      cameraOverride = { pos: [2.25, 1.44, 2.55], target: [0.0, 0.86, -0.04] };
     } else if (/\bbird dog\b/.test(name)) {
       params.variant = 'bird_dog';
       params.equipmentKind = 'floorMat';
@@ -169,11 +171,11 @@ export function compileExerciseAnimation(exRecord) {
     if (/\b(abduction|abductor)\b/.test(name)) {
       params.variant = 'abduction';
       params.equipmentKind = 'cableAnkleOut';
-      cameraOverride = { pos: [0.35, 1.18, 3.65], target: [0.18, 0.90, 0.06] };
+      cameraOverride = { pos: [0.35, 1.24, 4.15], target: [0.30, 0.96, 0.08] };
     } else if (/\b(adduction|adductor)\b/.test(name)) {
       params.variant = 'adduction';
       params.equipmentKind = 'cableAnkle';
-      cameraOverride = { pos: [0.35, 1.18, 3.65], target: [-0.20, 0.90, 0.04] };
+      cameraOverride = { pos: [-0.15, 1.24, 4.15], target: [-0.30, 0.96, 0.04] };
     } else {
       params.variant = 'donkey';
       params.equipmentKind = 'floorMat';
@@ -199,10 +201,10 @@ export function compileExerciseAnimation(exRecord) {
     archetypeKey = 'pushup';
   } else if (/\b(pullover)\b/.test(name)) {
     archetypeKey = 'pullover';
-    params.equipmentKind = isBar ? 'benchPress' : 'benchDumbbells';
+    params.equipmentKind = isBar ? 'benchFlatBarbell' : 'benchDumbbells';
   } else if (/\b(skull|skullcrusher|lying.*triceps?|lying.*extension|french press)\b/.test(name)) {
     archetypeKey = 'skull_crusher';
-    params.equipmentKind = isDB && !isBar ? 'benchDumbbells' : 'benchPress';
+    params.equipmentKind = isDB && !isBar ? 'benchDumbbells' : 'benchFlatBarbell';
   } else if (/\b(pushdown)\b/.test(name)) {
     archetypeKey = 'triceps_pushdown';
     const isRope = /\brope\b/.test(name);
@@ -211,7 +213,7 @@ export function compileExerciseAnimation(exRecord) {
       : isCable || !isDB
       ? 'cablePushdown'
       : 'dumbbells';
-    cameraOverride = { pos: [2.52, 1.44, 2.70], target: [0.0, 1.14, 0.30] };
+    cameraOverride = { pos: [3.15, 1.38, 1.65], target: [0.0, 1.04, 0.42] };
   } else if (/\b(pulldown|pull-down)\b/.test(name)) {
     archetypeKey = 'lat_pulldown';
     params.equipmentKind = isCable || !isBar ? 'cablePulldown' : 'freeBarbell';
@@ -266,6 +268,10 @@ export function compileExerciseAnimation(exRecord) {
     }
   } else if (/\b(shoulder press|overhead press|military press|arnold press|push press|neck press)\b/.test(name)) {
     archetypeKey = 'overhead_press';
+    if (/\barnold\b/.test(fullName)) {
+      params.variant = 'arnold';
+      modifiers.push('arnold-rotation');
+    }
     params.equipmentKind = isBar ? 'freeBarbell' : 'dumbbells';
   } else if (/\b(shrug)\b/.test(name)) {
     archetypeKey = 'raise_delts';
@@ -295,7 +301,7 @@ export function compileExerciseAnimation(exRecord) {
       params.equipmentKind = 'dumbbells';
     } else if (isCable || /\brope\b/.test(name)) {
       params.equipmentKind = 'cableOverheadRope';
-      cameraOverride = { pos: [2.58, 1.56, 2.38], target: [0.0, 1.14, -0.34] };
+      cameraOverride = { pos: [3.05, 1.48, 2.75], target: [0.0, 1.06, -0.30] };
       modifiers.push('cable-rope');
     } else if (isBar) {
       params.equipmentKind = 'freeBarbell';
@@ -319,7 +325,7 @@ export function compileExerciseAnimation(exRecord) {
     params.seated = /\bseated\b/.test(name);
     if (params.seated) {
       params.equipmentKind = isDB ? 'benchDumbbells' : 'benchOnly';
-      cameraOverride = { pos: [2.05, 1.18, 1.98], target: [0.0, 0.54, 0.28] };
+      cameraOverride = { pos: [2.18, 1.28, 2.10], target: [0.0, 0.66, 0.24] };
       modifiers.push('seated');
     } else {
       params.equipmentKind = isDB ? 'dumbbells' : 'none';
@@ -329,7 +335,7 @@ export function compileExerciseAnimation(exRecord) {
     if (isCable && /\bcrunch\b/.test(name)) {
       params.variant = 'cable_crunch';
       params.equipmentKind = 'cableCrunch';
-      cameraOverride = { pos: [3.08, 1.44, 2.76], target: [0.0, 0.96, 0.34] };
+      cameraOverride = { pos: [3.45, 1.42, 1.85], target: [0.0, 0.98, 0.36] };
       modifiers.push('cable-rope');
     } else {
       params.variant = /\b(leg raise|knee raise|v-up|flutter|scissor)\b/.test(name) ? 'leg_raise' : 'crunch';

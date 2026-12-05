@@ -29,4 +29,11 @@ Full text: https://creativecommons.org/licenses/by-sa/4.0/
 
 ## 3. Exercise Dataset Metadata (`public/data/exercises.json`)
 - **exercises-dataset** — https://github.com/hasaneyldrm/exercises-dataset (MIT license for code and JSON exercise data; 1,324 exercises with body part, target muscle, synergist muscles, equipment, and multilingual instructions).
-- Note: Third-party GIF/image media from Gym visual is NOT redistributed here; all 3D exercise renderings are synthesized directly with our reusable 3D human rig and procedural equipment.
+- Note: Third-party GIF/image media from Gym visual is NOT redistributed here; all 3D exercise renderings are synthesized directly with our reusable 3D human rig and 3D equipment models.
+
+## 4. 3D Commercial Gym Equipment Models (`public/models/equipment/*.glb`)
+- Source: Official Technogym glTF 2.0 (`.glb`) 3D models provided via project Google Drive catalog (`Floor Mat`, `Pure Strength / Olympic Benches`, `Free Weights`, `Cable Stations / Selection 900 / Artis Pulleys`, and `Machinery & Racks`).
+- Processing & Articulation Pipeline (`scripts/glb_toolkit.mjs`, `scripts/build_eq_*.mjs`):
+  - Selected the simplest official `.glb` model per equipment piece, stripped static racked barbells/resting handles, extracted individual free weights (`barbell_shaft`, `barbell_plates`, `dumbbell`, `kettlebell`), and split static machine frames from live articulated moving parts (`cable_carriage`, `lat_pulldown_bar`, `leg_extension_arm`, `leg_curl_arm`, `leg_press_sled`).
+  - Normalized scale, floor grounding (`Y = 0.000 m`), pad heights (`Y = 0.460 m`), and pivot origins; simplified dense CAD geometry via `meshoptimizer` (`MeshoptSimplifier`) with crease-preserving normals and Pillow texture compression for fast web delivery.
+

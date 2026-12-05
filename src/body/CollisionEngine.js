@@ -163,6 +163,7 @@ export function buildEquipmentColliders(equipment, kind) {
 
   const isFlatBench =
     kind === 'benchPress' ||
+    kind === 'benchFlatBarbell' ||
     kind === 'benchDumbbells' ||
     kind === 'benchOnly' ||
     kind === 'legExtensionMachine' ||
@@ -175,7 +176,10 @@ export function buildEquipmentColliders(equipment, kind) {
     kind === 'benchDeclinePress' ||
     kind === 'benchDeclineDumbbells';
   const isBenchBar =
-    kind === 'benchPress' || kind === 'benchInclinePress' || kind === 'benchDeclinePress';
+    kind === 'benchPress' ||
+    kind === 'benchFlatBarbell' ||
+    kind === 'benchInclinePress' ||
+    kind === 'benchDeclinePress';
   const isBenchDB =
     kind === 'benchDumbbells' || kind === 'benchInclineDumbbells' || kind === 'benchDeclineDumbbells';
 
@@ -333,6 +337,7 @@ export function auditCollisions(rig, equipment, kind = 'none', toleranceM = -0.0
     }
   } else if (
     kind === 'benchPress' ||
+    kind === 'benchFlatBarbell' ||
     kind === 'benchDumbbells' ||
     kind === 'benchOnly' ||
     kind === 'legExtensionMachine' ||
@@ -352,7 +357,12 @@ export function auditCollisions(rig, equipment, kind = 'none', toleranceM = -0.0
         check(`${cap.name} vs benchPad`, lowY - (pad.max.y - 0.014));
       }
     }
-    if (kind === 'benchPress' || kind === 'benchInclinePress' || kind === 'benchDeclinePress') {
+    if (
+      kind === 'benchPress' ||
+      kind === 'benchFlatBarbell' ||
+      kind === 'benchInclinePress' ||
+      kind === 'benchDeclinePress'
+    ) {
       const bar = eq.capsules[0];
       if (bar) {
         check('head vs barbell', capsuleCapsuleClearance(body.head, bar));
@@ -368,6 +378,13 @@ export function auditCollisions(rig, equipment, kind = 'none', toleranceM = -0.0
       for (const headCap of eq.capsules) {
         for (const k of ['head', 'neck', 'chest', 'midTorso', 'pelvis', 'thighL', 'thighR']) {
           check(`${headCap.name} vs ${body[k].name}`, capsuleCapsuleClearance(headCap, body[k]));
+        }
+      }
+      const leftHeads = eq.capsules.filter((c) => c.side === 'L');
+      const rightHeads = eq.capsules.filter((c) => c.side === 'R');
+      for (const lCap of leftHeads) {
+        for (const rCap of rightHeads) {
+          check(`${lCap.name} vs ${rCap.name}`, capsuleCapsuleClearance(lCap, rCap));
         }
       }
     }
@@ -400,6 +417,13 @@ export function auditCollisions(rig, equipment, kind = 'none', toleranceM = -0.0
     for (const headCap of eq.capsules) {
       for (const k of ['head', 'neck', 'chest', 'midTorso', 'pelvis', 'thighL', 'thighR', 'upperArmL', 'upperArmR']) {
         check(`${headCap.name} vs ${body[k].name}`, capsuleCapsuleClearance(headCap, body[k]));
+      }
+    }
+    const leftHeads = eq.capsules.filter((c) => c.side === 'L');
+    const rightHeads = eq.capsules.filter((c) => c.side === 'R');
+    for (const lCap of leftHeads) {
+      for (const rCap of rightHeads) {
+        check(`${lCap.name} vs ${rCap.name}`, capsuleCapsuleClearance(lCap, rCap));
       }
     }
   }

@@ -82,8 +82,8 @@ export const CORE_ARCHETYPES = {
 
   // 2. Lateral Side Plank with Oblique Hip Dip & Press
   side_plank: {
-    defaultEquipment: 'floorMat',
-    defaultCamera: { pos: [0.35, 1.05, 2.38], target: [-0.08, 0.36, 0.02] },
+    defaultEquipment: 'floorMatWide',
+    defaultCamera: { pos: [0.35, 1.12, 2.82], target: [-0.04, 0.50, 0.02] },
     evaluate(rig, equip, cycle01) {
       // s = 0: crisp elevated side plank peak; s = 1: controlled oblique hip dip (~10 cm drop)
       const s = smoothCycle(cycle01);
@@ -148,7 +148,7 @@ export const CORE_ARCHETYPES = {
   hanging_leg_raise: {
     defaultEquipment: 'pullupRig',
     fixedHandAnchor: true,
-    defaultCamera: { pos: [2.28, 1.56, 2.74], target: [0.0, 1.42, 0.14] },
+    defaultCamera: { pos: [2.42, 1.46, 2.98], target: [0.0, 1.24, 0.14] },
     evaluate(rig, equip, cycle01, params = {}) {
       const { t, concentric } = repWave(cycle01);
       const isKnee = params.variant === 'knee';
@@ -276,7 +276,7 @@ export const CORE_ARCHETYPES = {
   // 5. Posterior Chain Back Extension (Superman / Barbell Good Morning / Quadruped Bird-Dog)
   back_extension: {
     defaultEquipment: 'floorMat',
-    defaultCamera: { pos: [1.96, 0.96, 1.85], target: [0.0, 0.32, 0.0] },
+    defaultCamera: { pos: [2.35, 1.12, 2.25], target: [0.0, 0.28, 0.10] },
     evaluate(rig, equip, cycle01, params = {}) {
       const variant = params.variant || 'superman';
 
@@ -318,10 +318,11 @@ export const CORE_ARCHETYPES = {
           const nk = rig.getBoneWorldPosition('neck', new THREE.Vector3());
           const upDir = nk.clone().sub(s3).normalize();
           const backDir = new THREE.Vector3(0, upDir.z, -upDir.y).normalize();
+          // Rest barbell cleanly atop upper trapezius shelf with posterior clearance from upper arms at deep hinge
           const barPos = nk
             .clone()
-            .addScaledVector(upDir, -0.042)
-            .addScaledVector(backDir, 0.118);
+            .addScaledVector(upDir, -0.025)
+            .addScaledVector(backDir, 0.148);
 
           equip.powerRig.barbell.position.set(0, barPos.y, barPos.z);
 
@@ -573,9 +574,9 @@ export const CORE_ARCHETYPES = {
         head: { nod: 1, turn: 0, tilt: -wave * 4 },
         armL: {
           flexion: 6,
-          abduction: 18 + bendL * 18 + bendR * 10,
+          abduction: Math.max(5, 16 + bendL * 18 - bendR * 10),
           internalRot: 0,
-          elbowFlex: 12 + bendR * 24,
+          elbowFlex: 12 + bendR * 18,
           pronation: 85,
           wristFlex: 0,
           clavicleElevate: wave * 4.5,
@@ -583,9 +584,9 @@ export const CORE_ARCHETYPES = {
         },
         armR: {
           flexion: 6,
-          abduction: 18 + bendR * 18 + bendL * 10,
+          abduction: Math.max(5, 16 + bendR * 18 - bendL * 10),
           internalRot: 0,
-          elbowFlex: 12 + bendL * 24,
+          elbowFlex: 12 + bendL * 18,
           pronation: 85,
           wristFlex: 0,
           clavicleElevate: -wave * 4.5,

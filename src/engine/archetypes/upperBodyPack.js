@@ -41,7 +41,7 @@ export const UPPER_BODY_ARCHETYPES = {
   // 1. Seated Lat Pulldown (Overhand Wide / Underhand Supinated Close)
   lat_pulldown: {
     defaultEquipment: 'freeBarbell',
-    defaultCamera: { pos: [3.15, 1.56, 3.05], target: [0.0, 1.15, 0.28] },
+    defaultCamera: { pos: [2.35, 1.62, -2.25], target: [0.0, 1.12, 0.12] },
     evaluate(rig, equip, cycle01, params = {}) {
       const { t, concentric } = repWave(cycle01);
       const isUnder = params.pronation === 'supinated';
@@ -109,6 +109,7 @@ export const UPPER_BODY_ARCHETYPES = {
     evaluate(rig, equip, cycle01, params = {}) {
       const { t, concentric } = repWave(cycle01);
       const isDB = params.equipmentKind === 'dumbbells' || params.equipmentKind === 'benchDumbbells';
+      const isCableRow = params.equipmentKind === 'cableRow';
       const pron = gripPronationDeg(params.pronation, 85);
 
       const pose = {
@@ -118,31 +119,75 @@ export const UPPER_BODY_ARCHETYPES = {
         head: { nod: lerp(-3, 1, t), turn: 0, tilt: 0 },
       };
 
-      for (const [side, key] of [['L', 'armL'], ['R', 'armR']]) {
-        const w = phaseForSide(cycle01, side, params.alternating);
-        pose[key] = {
-          flexion: lerp(76, -18, w.t),
-          abduction: isDB ? lerp(22, 26, w.t) : lerp(14, 19, w.t),
-          internalRot: 0,
-          elbowFlex: lerp(12, 88, w.t),
-          pronation: pron,
-          wristFlex: lerp(0, 4, w.t),
-          clavicleElevate: lerp(2, -5, w.t),
-          clavicleProtract: lerp(12, -13, w.t),
-          grip: 1.0,
-        };
+      if (!isCableRow) {
+        for (const [side, key] of [['L', 'armL'], ['R', 'armR']]) {
+          const w = phaseForSide(cycle01, side, params.alternating);
+          pose[key] = {
+            flexion: lerp(76, -18, w.t),
+            abduction: isDB ? lerp(22, 26, w.t) : lerp(14, 19, w.t),
+            internalRot: 0,
+            elbowFlex: lerp(12, 88, w.t),
+            pronation: pron,
+            wristFlex: lerp(0, 4, w.t),
+            clavicleElevate: lerp(2, -5, w.t),
+            clavicleProtract: lerp(12, -13, w.t),
+            grip: 1.0,
+          };
+        }
       }
 
       rig.applyPose(pose);
 
       for (const side of ['L', 'R']) {
         const sgn = side === 'L' ? 1 : -1;
-        rig.solveLegIK(
-          side,
-          new THREE.Vector3(sgn * 0.21, 0.066, 0.58),
-          new THREE.Vector3(sgn * 0.23, 0.58, 0.62),
-          { footFlat: true, footYaw: sgn * 8 }
-        );
+        if (isCableRow) {
+          // Plant soles flush onto Technogym Selection 900 built-in angled footplates with zero penetration!
+          rig.solveLegIK(
+            side,
+            new THREE.Vector3(sgn * 0.145, 0.335, 0.715),
+            new THREE.Vector3(sgn * 0.17, 0.56, 0.48),
+            { footFlat: true, footPitch: -52, footYaw: sgn * 6, maxTwistDeg: 44 }
+          );
+        } else {
+          rig.solveLegIK(
+            side,
+            new THREE.Vector3(sgn * 0.21, 0.066, 0.58),
+            new THREE.Vector3(sgn * 0.23, 0.58, 0.62),
+            { footFlat: true, footYaw: sgn * 8 }
+          );
+        }
+      }
+
+      if (isCableRow) {
+        // Rigid fixed-width handle IK (zero 2.6x bar rubber-stretching! Neutral close V-bar vs classic row bar!)
+        const isVBar = params.pronation === 'neutral';
+        const gripX = isVBar ? 0.095 : 0.19;
+        const handleY = lerp(0.76, 0.80, t);
+        const handleZ = lerp(0.76, 0.41, t);
+        for (const side of ['L', 'R']) {
+          const sgn = side === 'L' ? 1 : -1;
+          const handQ = isVBar
+            ? HumanBodyRig.makeHandAnchorQuat(
+                side,
+                new THREE.Vector3(0, 0.82, 0.57).normalize(),
+                new THREE.Vector3(-sgn, 0, 0)
+              )
+            : ARCH_HAND_Q.rowOver[side];
+          rig.solveAnchoredHandIK(
+            side,
+            new THREE.Vector3(sgn * gripX, handleY, handleZ),
+            handQ,
+            new THREE.Vector3(sgn * lerp(gripX + 0.09, gripX + 0.14, t), lerp(0.80, 0.72, t), lerp(0.52, 0.12, t)),
+            {
+              clavicleElevate: lerp(2, -5, t),
+              clavicleProtract: lerp(12, -13, t),
+              grip: 1.0,
+              maxBendDeg: 104,
+              maxTwistDeg: 46,
+              fixedInWorld: false,
+            }
+          );
+        }
       }
 
       if (isDB) {
@@ -206,7 +251,7 @@ export const UPPER_BODY_ARCHETYPES = {
 
   // 4. Lying Supine Skull Crusher (Barbell or Dumbbell)
   skull_crusher: {
-    defaultEquipment: 'benchPress',
+    defaultEquipment: 'benchFlatBarbell',
     defaultCamera: { pos: [2.05, 1.54, 2.02], target: [0.0, 0.70, -0.28] },
     evaluate(rig, equip, cycle01, params = {}) {
       const { t, concentric } = repWave(cycle01);
@@ -294,7 +339,7 @@ export const UPPER_BODY_ARCHETYPES = {
     defaultCamera: { pos: [2.15, 1.50, 1.98], target: [0.0, 0.72, -0.45] },
     evaluate(rig, equip, cycle01, params = {}) {
       const { t, concentric } = repWave(cycle01);
-      const isBar = params.equipmentKind === 'benchPress';
+      const isBar = params.equipmentKind === 'benchPress' || params.equipmentKind === 'benchFlatBarbell';
       const gripX = isBar
         ? THREE.MathUtils.clamp(0.30 * (params.gripWidth || 1.0), 0.24, 0.42)
         : THREE.MathUtils.clamp(0.25 * (params.gripWidth || 1.0), 0.22, 0.34);

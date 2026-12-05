@@ -463,6 +463,38 @@ export const MOTION_ARCHETYPES = {
               fixedInWorld: false,
             }
           );
+        } else if (params.variant === 'arnold') {
+          // Authentic Arnold Press: starts supinated palms-toward-chest in front of shoulders (|hx| >= 0.24m -> 0 DB clip!)
+          // and smoothly rotates ~150 deg outward around +Y into pronated overhead lockout with zero wrist flip!
+          const hy = lerp(1.46, 1.90, w.t);
+          const hz = lerp(0.26, 0.06, w.t);
+          const hx = lerp(0.24, gripX - 0.06, w.t);
+          const rotAng = lerp(0.22, 2.76, w.t);
+          const thumbDir = new THREE.Vector3(
+            sgn * Math.cos(rotAng),
+            0.04,
+            -Math.sin(rotAng)
+          ).normalize();
+          const palmDir = new THREE.Vector3(
+            -sgn * Math.sin(rotAng),
+            lerp(0.18, 0.42, w.t),
+            -Math.cos(rotAng)
+          ).normalize();
+          const arnoldQ = HumanBodyRig.makeHandAnchorQuat(side, thumbDir, palmDir);
+          rig.solveAnchoredHandIK(
+            side,
+            new THREE.Vector3(sgn * hx, hy, hz),
+            arnoldQ,
+            new THREE.Vector3(sgn * lerp(0.26, hx + 0.09, w.t), hy - 0.30, lerp(0.26, hz + 0.14, w.t)),
+            {
+              clavicleElevate: lerp(4, 22, w.t),
+              clavicleProtract: lerp(4, 0, w.t),
+              grip: 1.0,
+              maxBendDeg: 108,
+              maxTwistDeg: 50,
+              fixedInWorld: false,
+            }
+          );
         } else {
           // Smooth closed-form scapular-plane dumbbell press: vertical forearms under bells, zero IK snap!
           const hy = lerp(1.51, 1.90, w.t);
@@ -516,42 +548,37 @@ export const MOTION_ARCHETYPES = {
         for (const [side, key] of [['L', 'armL'], ['R', 'armR']]) {
           const w = phaseForSide(cycle01, side, params.alternating);
           if (isShrug) {
+            // Counter-rotate upperarm abduction against clavicle elevation so dumbbells travel vertically beside thighs!
             pose[key] = {
               flexion: 6,
-              abduction: 13,
+              abduction: lerp(13, -12, w.t),
               elbowFlex: 10,
               pronation: 85,
-              clavicleElevate: lerp(-4, 28, w.t),
+              clavicleElevate: lerp(-4, 24, w.t),
               grip: 1.0,
             };
           } else if (isFront) {
-            pose[key] = {
-              flexion: lerp(8, 86, w.t),
-              abduction: 11,
-              elbowFlex: lerp(14, 18, w.t),
-              pronation: 140,
-              clavicleElevate: lerp(0, 14, w.t),
-              grip: 1.0,
-            };
+            // Handled via exact shoulder-width anchored hand IK below (zero inner hex-DB collision!)
           } else if (isRear) {
+            // Bent-over horizontal T-abduction rear-delt fly (low flexion relative to 46° pitched torso!)
             pose[key] = {
-              flexion: lerp(46, 36, w.t),
+              flexion: lerp(38, 4, w.t),
               abduction: lerp(12, 82, w.t),
-              elbowFlex: lerp(20, 26, w.t),
+              elbowFlex: lerp(18, 22, w.t),
               pronation: 95,
-              clavicleElevate: lerp(0, 14, w.t),
+              clavicleElevate: lerp(0, 10, w.t),
               grip: 1.0,
             };
           } else {
-            // Scapular-plane lateral raise
+            // Scapular-plane lateral raise stopping crisply at horizontal shoulder height
             pose[key] = {
-              flexion: lerp(10, 22, w.t),
-              abduction: lerp(12, 82, w.t),
+              flexion: lerp(10, 20, w.t),
+              abduction: lerp(12, 76, w.t),
               internalRot: 0,
-              elbowFlex: lerp(16, 22, w.t),
-              pronation: lerp(85, 108, w.t),
+              elbowFlex: lerp(16, 20, w.t),
+              pronation: lerp(85, 106, w.t),
               wristFlex: -4,
-              clavicleElevate: lerp(0, 22, w.t),
+              clavicleElevate: lerp(0, 12, w.t),
               grip: 1.0,
             };
           }
@@ -561,11 +588,43 @@ export const MOTION_ARCHETYPES = {
       rig.applyPose(pose);
       groundStandingFeet(rig, 0.16, 0.0, isRear ? 0.42 : 0.35, 8);
 
+      if (!isBar && isFront) {
+        // Exact shoulder-width overhand Dumbbell Front Raise: |hx| = 0.24 m -> +140 mm clearance between inner DB heads!
+        const dbGripX = 0.24;
+        const r = 0.54;
+        for (const side of ['L', 'R']) {
+          const sgn = side === 'L' ? 1 : -1;
+          const w = phaseForSide(cycle01, side, params.alternating);
+          const ang = lerp(0.24, 1.48, w.t);
+          const sh = rig.getBoneWorldPosition(`upperarm.${side}`);
+          const hy = sh.y - Math.cos(ang) * r;
+          const hz = Math.max(0.23, sh.z + Math.sin(ang) * r);
+          const palmDir = new THREE.Vector3(0, -Math.sin(ang), -Math.cos(ang)).normalize();
+          const handQ = HumanBodyRig.makeHandAnchorQuat(side, new THREE.Vector3(-sgn, 0, 0), palmDir);
+          rig.solveAnchoredHandIK(
+            side,
+            new THREE.Vector3(sgn * dbGripX, hy, hz),
+            handQ,
+            new THREE.Vector3(sgn * (dbGripX + 0.08), hy - 0.18, hz - 0.24),
+            {
+              clavicleElevate: lerp(0, 14, w.t),
+              clavicleProtract: lerp(0, 6, w.t),
+              grip: 1.0,
+              maxBendDeg: 102,
+              maxTwistDeg: 46,
+              fixedInWorld: false,
+            }
+          );
+        }
+      }
+
       if (isBar) {
         const gripX = 0.27 * (params.gripWidth || 1.0);
         if (isShrug) {
-          // Barbell Shrug: straight hanging arms pulling Olympic bar up via scapular elevation
-          const barY = lerp(0.76, 0.855, t);
+          // Barbell Shrug: compute barY from live shoulder height so hands stay 0.0 mm locked across full elevation!
+          const sh = rig.getBoneWorldPosition('upperarm.L');
+          const elevLift = lerp(0.0, 0.075, t);
+          const barY = sh.y - 0.568 + elevLift;
           const barZ = 0.195;
           equip.powerRig.barbell.position.set(0, barY, barZ);
           for (const side of ['L', 'R']) {
@@ -576,7 +635,7 @@ export const MOTION_ARCHETYPES = {
               ARCH_HAND_Q.rowOver[side],
               new THREE.Vector3(sgn * (gripX + 0.06), barY + 0.34, barZ - 0.16),
               {
-                clavicleElevate: lerp(-5, 28, t),
+                clavicleElevate: lerp(-4, 24, t),
                 clavicleProtract: lerp(-3, 2, t),
                 grip: 1.0,
                 maxBendDeg: 95,
@@ -586,10 +645,10 @@ export const MOTION_ARCHETYPES = {
             );
           }
         } else if (isRear) {
-          // Bent-Over Wide-Grip Barbell Rear Delt Raise / High Row
+          // Bent-Over Wide-Grip Barbell Rear Delt Raise / High Row (natively clear of 46° pitched chest!)
           const wideX = 0.44 * (params.gripWidth || 1.0);
-          const barY = lerp(0.68, 0.96, t);
-          const barZ = lerp(0.32, 0.28, t);
+          const barY = lerp(0.62, 0.94, t);
+          const barZ = lerp(0.38, 0.36, t);
           equip.powerRig.barbell.position.set(0, barY, barZ);
           for (const side of ['L', 'R']) {
             const sgn = side === 'L' ? 1 : -1;
@@ -597,7 +656,7 @@ export const MOTION_ARCHETYPES = {
               side,
               new THREE.Vector3(sgn * wideX, barY, barZ),
               ARCH_HAND_Q.rowOver[side],
-              new THREE.Vector3(sgn * (wideX + 0.16), lerp(0.92, 1.18, t), lerp(0.24, 0.08, t)),
+              new THREE.Vector3(sgn * (wideX + 0.16), lerp(0.92, 1.18, t), lerp(0.26, 0.14, t)),
               {
                 clavicleElevate: lerp(2, 8, t),
                 clavicleProtract: lerp(10, -10, t),
@@ -629,7 +688,7 @@ export const MOTION_ARCHETYPES = {
                 clavicleElevate: lerp(0, 14, t),
                 clavicleProtract: lerp(0, 6, t),
                 grip: 1.0,
-                maxBendDeg: 92,
+                maxBendDeg: 102,
                 maxTwistDeg: 46,
                 fixedInWorld: false,
               }
@@ -647,7 +706,7 @@ export const MOTION_ARCHETYPES = {
   // 7. Pull-Up / Chin-Up (Fixed World-Space Hand Anchors)
   pullup: {
     defaultEquipment: 'pullupRig',
-    defaultCamera: { pos: [-1.95, 1.72, -2.35], target: [0.0, 1.44, 0.10] },
+    defaultCamera: { pos: [-0.90, 1.56, -3.05], target: [0.0, 1.32, 0.10] },
     evaluate(rig, equip, cycle01, params = {}) {
       const { t, concentric } = repWave(cycle01);
       const gripX = 0.36 * (params.gripWidth || 1.0);
@@ -1282,8 +1341,8 @@ export const MOTION_ARCHETYPES = {
           const sgn = side === 'L' ? 1 : -1;
           rig.solveArmIK(
             side,
-            new THREE.Vector3(sgn * 0.155, headPos.y + 0.05, headPos.z + 0.15),
-            new THREE.Vector3(sgn * 0.26, headPos.y - 0.18, headPos.z + 0.24),
+            new THREE.Vector3(sgn * 0.155, headPos.y + 0.04, headPos.z + 0.11),
+            new THREE.Vector3(sgn * 0.25, headPos.y - 0.18, headPos.z + 0.22),
             {
               clavicleElevate: 12,
               clavicleProtract: 8,

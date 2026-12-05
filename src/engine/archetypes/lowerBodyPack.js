@@ -40,7 +40,7 @@ export const LOWER_BODY_ARCHETYPES = {
   // 1. Glute Bridge / Barbell Hip Thrust (Supine Floor Bridge, Bodyweight or Free Barbell)
   glute_bridge: {
     defaultEquipment: 'none',
-    defaultCamera: { pos: [2.05, 1.02, 1.72], target: [0.0, 0.30, 0.08] },
+    defaultCamera: { pos: [2.05, 1.38, -1.72], target: [0.0, 0.34, 0.05] },
     evaluate(rig, equip, cycle01, params = {}) {
       const { t, concentric } = repWave(cycle01);
       const isBar =
@@ -330,7 +330,8 @@ export const LOWER_BODY_ARCHETYPES = {
       const variant = params.variant || 'donkey';
 
       if (variant === 'abduction') {
-        // Standing lateral hip abduction on grounded left stance foot
+        // Standing lateral hip abduction: active right leg stepped slightly forward (+Z) & left stance foot back (-Z)
+        // so the taut cable from right ankle cuff to +X tower passes >12 cm cleanly IN FRONT of standing left shin!
         rig.applyPose({
           pelvis: {
             x: lerp(0.055, 0.085, t),
@@ -344,20 +345,20 @@ export const LOWER_BODY_ARCHETYPES = {
           // Athletic balance arms comfortably clear of torso & active leg
           armL: { flexion: 12, abduction: lerp(28, 36, t), elbowFlex: 32, pronation: 105, grip: 0.15 },
           armR: { flexion: 12, abduction: lerp(28, 38, t), elbowFlex: 32, pronation: 105, grip: 0.15 },
-          // Active right leg sweeping smoothly outward (7 deg -> 48 deg)
+          // Active right leg angled slightly anterior (16..18 deg flexion) while abducting outward (7 -> 48 deg)
           legR: {
-            flexion: lerp(6, 5, t),
+            flexion: lerp(16, 18, t),
             abduction: lerp(7, 48, t),
             externalRot: lerp(4, 9, t),
-            kneeFlex: lerp(11, 5, t),
+            kneeFlex: lerp(9, 5, t),
             ankleDorsi: lerp(4, 8, t),
           },
         });
 
         rig.solveLegIK(
           'L',
-          new THREE.Vector3(0.11, 0.066, 0.0),
-          new THREE.Vector3(0.125, 0.46, 0.34),
+          new THREE.Vector3(0.11, 0.066, -0.10),
+          new THREE.Vector3(0.125, 0.46, 0.16),
           { footFlat: true, footYaw: 6, maxTwistDeg: 44 }
         );
 
@@ -605,10 +606,10 @@ export const LOWER_BODY_ARCHETYPES = {
       }
 
       if (isBar) {
-        // Track anterior deltoid / clavicle shelf cleanly in front of chest/neck/head capsules
+        // Rest barbell cleanly ABOVE the upper arms on the anterior deltoid shelf (zero upper-arm piercing!)
         const shL = rig.getBoneWorldPosition('upperarm.L', new THREE.Vector3());
         const neckPos = rig.getBoneWorldPosition('neck', new THREE.Vector3());
-        const barY = shL.y + 0.028;
+        const barY = shL.y + 0.072;
         const barZ = Math.max(shL.z + 0.165, neckPos.z + 0.165);
         equip.powerRig.barbell.position.set(0, barY, barZ);
 
@@ -619,7 +620,7 @@ export const LOWER_BODY_ARCHETYPES = {
             side,
             new THREE.Vector3(sgn * gripX, barY, barZ),
             LOWER_HAND_Q.frontRack[side],
-            new THREE.Vector3(sgn * (gripX + 0.12), barY - 0.10, barZ + 0.44),
+            new THREE.Vector3(sgn * (gripX + 0.12), barY - 0.34, barZ + 0.38),
             {
               clavicleElevate: 6,
               clavicleProtract: 4,

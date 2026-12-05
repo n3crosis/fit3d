@@ -127,6 +127,7 @@ export class HalfPhysicsSolver {
       // 2. Bench pad support projection
       const isFlatBench =
         kind === 'benchPress' ||
+        kind === 'benchFlatBarbell' ||
         kind === 'benchDumbbells' ||
         kind === 'benchOnly' ||
         kind === 'legExtensionMachine' ||
@@ -134,7 +135,10 @@ export class HalfPhysicsSolver {
         kind === 'legPressMachine' ||
         kind === 'cableRow';
       const isBenchBar =
-        kind === 'benchPress' || kind === 'benchInclinePress' || kind === 'benchDeclinePress';
+        kind === 'benchPress' ||
+        kind === 'benchFlatBarbell' ||
+        kind === 'benchInclinePress' ||
+        kind === 'benchDeclinePress';
 
       if (isFlatBench) {
         const caps = buildBodyCapsules(rig);
@@ -254,46 +258,70 @@ export class HalfPhysicsSolver {
           kind === 'freeBarbell' ||
           kind === 'cablePulldown'
         ) {
-          let minAllowedZ = bp.z;
-          const clearanceR = barR + 0.005;
-          if (rig.surfaceProbes?.frontLegs?.length) {
-            rig.sampleSurfaceProbes('frontLegs', (wx, wy, wz) => {
-              if (Math.abs(wx) > 0.30) return;
-              const dy = wy - bp.y;
-              if (Math.abs(dy) < clearanceR) {
-                const reqZ = wz + Math.sqrt(clearanceR * clearanceR - dy * dy);
-                if (reqZ > minAllowedZ) minAllowedZ = reqZ;
-              }
-            });
-          }
-          if (
-            (kind === 'freeBarbell' || kind === 'cablePulldown') &&
-            rig.surfaceProbes?.frontChest?.length
-          ) {
-            rig.sampleSurfaceProbes('frontChest', (wx, wy, wz) => {
-              if (Math.abs(wx) > 0.30) return;
-              const dy = wy - bp.y;
-              if (Math.abs(dy) < clearanceR) {
-                const reqZ = wz + Math.sqrt(clearanceR * clearanceR - dy * dy);
-                if (reqZ > minAllowedZ) minAllowedZ = reqZ;
-              }
-            });
-          }
-          // Fallback capsule check ensures non-probe segments also clear cleanly
           const caps = buildBodyCapsules(rig);
-          const barCap = { a: new THREE.Vector3(-0.7, bp.y, minAllowedZ), b: new THREE.Vector3(0.7, bp.y, minAllowedZ), r: 0.015 };
-          const checkKeys =
-            kind === 'freeBarbell' || kind === 'cablePulldown'
-              ? ['shinL', 'shinR', 'kneeL', 'kneeR', 'thighL', 'thighR', 'pelvis', 'midTorso', 'chest', 'neck', 'head']
-              : ['shinL', 'shinR', 'kneeL', 'kneeR', 'thighL', 'thighR'];
-          for (const k of checkKeys) {
-            const clr = capsuleCapsuleClearance(caps[k], barCap);
-            if (clr < 0.006) minAllowedZ = Math.max(minAllowedZ, minAllowedZ - clr + 0.008);
-          }
-          if (minAllowedZ > bp.z + 0.0005) {
-            bp.z = minAllowedZ;
-            barMoved = true;
-            corrections++;
+          const isBehindHead =
+            kind === 'freeBarbell' &&
+            bp.y > caps.neck.a.y - 0.05 &&
+            bp.z < caps.head.a.z - 0.01;
+
+          if (isBehindHead) {
+            // Overhead behind-the-head barbell (e.g. Overhead Triceps Extension): clear skull posteriorly (-Z)!
+            let maxAllowedZ = bp.z;
+            const barCap = { a: new THREE.Vector3(-0.7, bp.y, maxAllowedZ), b: new THREE.Vector3(0.7, bp.y, maxAllowedZ), r: 0.015 };
+            for (const k of ['head', 'neck']) {
+              const clr = capsuleCapsuleClearance(caps[k], barCap);
+              if (clr < 0.006) {
+                maxAllowedZ = Math.min(maxAllowedZ, maxAllowedZ + clr - 0.008);
+                barCap.a.z = maxAllowedZ;
+                barCap.b.z = maxAllowedZ;
+              }
+            }
+            if (maxAllowedZ < bp.z - 0.0005) {
+              bp.z = maxAllowedZ;
+              barMoved = true;
+              corrections++;
+            }
+          } else {
+            let minAllowedZ = bp.z;
+            const clearanceR = barR + 0.005;
+            if (rig.surfaceProbes?.frontLegs?.length) {
+              rig.sampleSurfaceProbes('frontLegs', (wx, wy, wz) => {
+                if (Math.abs(wx) > 0.30) return;
+                const dy = wy - bp.y;
+                if (Math.abs(dy) < clearanceR) {
+                  const reqZ = wz + Math.sqrt(clearanceR * clearanceR - dy * dy);
+                  if (reqZ > minAllowedZ) minAllowedZ = reqZ;
+                }
+              });
+            }
+            if (
+              (kind === 'freeBarbell' || kind === 'cablePulldown') &&
+              rig.surfaceProbes?.frontChest?.length
+            ) {
+              rig.sampleSurfaceProbes('frontChest', (wx, wy, wz) => {
+                if (Math.abs(wx) > 0.30) return;
+                const dy = wy - bp.y;
+                if (Math.abs(dy) < clearanceR) {
+                  const reqZ = wz + Math.sqrt(clearanceR * clearanceR - dy * dy);
+                  if (reqZ > minAllowedZ) minAllowedZ = reqZ;
+                }
+              });
+            }
+            // Fallback capsule check ensures non-probe segments also clear cleanly
+            const barCap = { a: new THREE.Vector3(-0.7, bp.y, minAllowedZ), b: new THREE.Vector3(0.7, bp.y, minAllowedZ), r: 0.015 };
+            const checkKeys =
+              kind === 'freeBarbell' || kind === 'cablePulldown'
+                ? ['shinL', 'shinR', 'kneeL', 'kneeR', 'thighL', 'thighR', 'pelvis', 'midTorso', 'chest', 'neck', 'head']
+                : ['shinL', 'shinR', 'kneeL', 'kneeR', 'thighL', 'thighR'];
+            for (const k of checkKeys) {
+              const clr = capsuleCapsuleClearance(caps[k], barCap);
+              if (clr < 0.006) minAllowedZ = Math.max(minAllowedZ, minAllowedZ - clr + 0.008);
+            }
+            if (minAllowedZ > bp.z + 0.0005) {
+              bp.z = minAllowedZ;
+              barMoved = true;
+              corrections++;
+            }
           }
         }
 

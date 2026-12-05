@@ -49,8 +49,9 @@ export const ATHLETIC_ARCHETYPES = {
     defaultCamera: { pos: [2.05, 1.32, 2.38], target: [0.0, 0.84, 0.06] },
     evaluate(rig, equip, cycle01, params = {}) {
       const c = ((cycle01 % 1) + 1) % 1;
-      const isKB = params.equipmentKind === 'kettlebellSingle';
-      const isDB = params.equipmentKind === 'dumbbells';
+      const eqKind = params.equipmentKind || 'dumbbells';
+      const isKB = eqKind === 'kettlebellSingle';
+      const isDB = eqKind === 'dumbbells';
 
       // Smooth C-infinity cyclic hip-hinge & ballistic upswing wave:
       // c = 0.0 -> full standing lockout (swing = 1, hinge = 0)
@@ -67,7 +68,7 @@ export const ATHLETIC_ARCHETYPES = {
       // Arms stay long and athletic, sweeping cleanly in front of thighs/pelvis at bottom
       // up to chest/shoulder lockout height at full hip extension.
       const armFlex = lerp(52, 92, swing);
-      const armAbd = isKB ? lerp(7, 5, swing) : isDB ? lerp(17, 13, swing) : lerp(12, 10, swing);
+      const armAbd = isKB ? lerp(7, 5, swing) : isDB ? lerp(18, 15, swing) : lerp(12, 10, swing);
       const elbowFlex = lerp(12, 16, swing);
 
       const pose = {
@@ -77,11 +78,12 @@ export const ATHLETIC_ARCHETYPES = {
         head: { nod: lerp(-1, -14, hinge), turn: 0, tilt: 0 },
       };
       if (!isKB) {
+        const swingPron = isDB ? 85 : 146;
         pose.armL = {
           flexion: armFlex,
           abduction: armAbd,
           elbowFlex,
-          pronation: 146,
+          pronation: swingPron,
           wristFlex: lerp(4, -2, swing),
           clavicleElevate: lerp(0, 14, swing),
           clavicleProtract: lerp(6, 4, swing),
@@ -91,7 +93,7 @@ export const ATHLETIC_ARCHETYPES = {
           flexion: armFlex,
           abduction: armAbd,
           elbowFlex,
-          pronation: 146,
+          pronation: swingPron,
           wristFlex: lerp(4, -2, swing),
           clavicleElevate: lerp(0, 14, swing),
           clavicleProtract: lerp(6, 4, swing),
@@ -442,7 +444,7 @@ export const ATHLETIC_ARCHETYPES = {
   // 5. Burpee (Athletic Squat-Thrust Crouch & Vertical Reach / Hop, Bodyweight or Dumbbell)
   burpee: {
     defaultEquipment: 'none',
-    defaultCamera: { pos: [2.05, 1.38, 2.68], target: [0.0, 0.92, 0.04] },
+    defaultCamera: { pos: [2.25, 1.46, 3.15], target: [0.0, 1.00, 0.04] },
     evaluate(rig, equip, cycle01, params = {}) {
       const c = ((cycle01 % 1) + 1) % 1;
       const isDB = params.equipmentKind === 'dumbbells';
