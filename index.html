@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AnatomyMotion — Interactive 3D Exercise Guide</title>
+  <meta name="description" content="Interactive 3D anatomical exercise guide and muscle explorer." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <div id="app" class="studio-shell">
+    <!-- Full-bleed 3D Viewport -->
+    <main class="viewport-pane" id="viewport-pane">
+      <canvas id="studio-canvas"></canvas>
+
+      <!-- Top-left Exercise Hero Header -->
+      <header class="hero-overlay" id="hero-overlay">
+        <div class="hero-eyebrow" id="hero-eyebrow">
+          <span id="hero-bodypart">Chest</span>
+          <span class="meta-dot">·</span>
+          <span id="hero-equipment">Parallel Bars</span>
+        </div>
+        <h1 class="hero-title" id="hero-title">Chest Dip</h1>
+        <div class="hero-subtitle" id="hero-subtitle">(Parallel Bars)</div>
+        <div class="muscle-chips" id="hero-muscle-chips"></div>
+      </header>
+
+      <!-- Top-right Viewport Controls -->
+      <ui-toolbar id="viewport-toolbar" class="viewport-top-controls" aria-label="View controls">
+        <ui-segmented-control id="style-mode-group" class="studio-segmented" value="0" aria-label="Render style">
+          <ui-segmented-control-indicator></ui-segmented-control-indicator>
+          <ui-segmented-control-item value="0">Studio</ui-segmented-control-item>
+          <ui-segmented-control-item value="1">Écorché</ui-segmented-control-item>
+          <ui-segmented-control-item value="2">X-Ray</ui-segmented-control-item>
+        </ui-segmented-control>
+
+        <ui-toolbar-separator></ui-toolbar-separator>
+
+        <ui-toggle id="btn-toggle-skeleton" class="studio-toggle">
+          <button type="button" title="Show skeleton">Skeleton</button>
+        </ui-toggle>
+        <ui-toggle id="btn-toggle-synergist" class="studio-toggle" pressed>
+          <button type="button" title="Show secondary muscles">Secondary</button>
+        </ui-toggle>
+        <ui-toggle id="btn-toggle-sidebar" class="studio-toggle" pressed>
+          <button type="button" title="Toggle side panel">Panel</button>
+        </ui-toggle>
+      </ui-toolbar>
+
+      <!-- Clicked Muscle Inspector Chip -->
+      <div class="muscle-inspector hidden" id="muscle-inspector">
+        <div class="inspector-head">
+          <span class="inspector-dot"></span>
+          <span class="inspector-name" id="insp-name">Pectoralis Major</span>
+          <button type="button" class="inspector-close" id="insp-close" aria-label="Close inspector">×</button>
+        </div>
+        <div class="inspector-latin" id="insp-latin">Musculus pectoralis major</div>
+        <div class="inspector-meta" id="insp-meta">Left · Chest</div>
+      </div>
+
+      <!-- Bottom Playback & Camera Dock -->
+      <ui-toolbar class="playback-dock" id="playback-dock" aria-label="Playback controls">
+        <ui-toggle id="btn-play" class="play-toggle" pressed>
+          <button type="button" class="play-btn" aria-label="Play or pause animation">
+            <svg id="icon-pause" viewBox="0 0 24 24" width="15" height="15" fill="currentColor">
+              <rect x="6" y="4" width="4" height="16" rx="1"></rect>
+              <rect x="14" y="4" width="4" height="16" rx="1"></rect>
+            </svg>
+            <svg id="icon-play" class="hidden" viewBox="0 0 24 24" width="15" height="15" fill="currentColor">
+              <path d="M8 5.14v14l11-7-11-7z"></path>
+            </svg>
+          </button>
+        </ui-toggle>
+
+        <div class="scrubber-wrap">
+          <ui-slider id="phase-slider" class="dock-slider" min="0" max="1000" step="1" value="450">
+            <ui-slider-control>
+              <ui-slider-track>
+                <ui-slider-indicator></ui-slider-indicator>
+                <ui-slider-thumb aria-label="Repetition progress"></ui-slider-thumb>
+              </ui-slider-track>
+            </ui-slider-control>
+          </ui-slider>
+          <div class="scrubber-labels">
+            <span id="phase-label">Repetition</span>
+            <span id="phase-pct" class="mono">45%</span>
+          </div>
+        </div>
+
+        <ui-segmented-control id="speed-group" class="dock-segmented" value="1" aria-label="Playback speed">
+          <ui-segmented-control-indicator></ui-segmented-control-indicator>
+          <ui-segmented-control-item value="0.5">0.5×</ui-segmented-control-item>
+          <ui-segmented-control-item value="1">1×</ui-segmented-control-item>
+          <ui-segmented-control-item value="1.5">1.5×</ui-segmented-control-item>
+        </ui-segmented-control>
+
+        <ui-toolbar-separator></ui-toolbar-separator>
+
+        <ui-segmented-control id="cam-group" class="dock-segmented" value="hero" aria-label="Camera angle">
+          <ui-segmented-control-indicator></ui-segmented-control-indicator>
+          <ui-segmented-control-item value="hero">3/4</ui-segmented-control-item>
+          <ui-segmented-control-item value="front">Front</ui-segmented-control-item>
+          <ui-segmented-control-item value="side">Side</ui-segmented-control-item>
+          <ui-segmented-control-item value="back">Back</ui-segmented-control-item>
+        </ui-segmented-control>
+      </ui-toolbar>
+
+      <!-- Loading Overlay -->
+      <div class="loader-overlay" id="loader-overlay">
+        <div class="loader-card">
+          <div class="loader-spinner"></div>
+          <div class="loader-title">Loading 3D Anatomy</div>
+          <div class="loader-sub">Preparing exercise guide…</div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Side Panel -->
+    <aside class="side-panel" id="side-panel">
+      <div class="panel-header">
+        <div class="brand">
+          <span class="brand-mark"></span>
+          <div>
+            <div class="brand-name">AnatomyMotion</div>
+            <div class="brand-sub">3D Exercise Guide</div>
+          </div>
+        </div>
+      </div>
+
+      <ui-tabs id="studio-tabs" class="studio-tabs" value="animations">
+        <ui-tabs-list class="panel-tabs">
+          <ui-tabs-tab value="animations">
+            <button type="button" id="tab-animations">Exercises</button>
+          </ui-tabs-tab>
+          <ui-tabs-tab value="rig">
+            <button type="button" id="tab-rig">Free Pose</button>
+          </ui-tabs-tab>
+          <ui-tabs-tab value="dataset">
+            <button type="button" id="tab-dataset">Library</button>
+          </ui-tabs-tab>
+        </ui-tabs-list>
+
+        <!-- TAB 1: Featured Exercises -->
+        <ui-tabs-panel value="animations" class="tab-pane" id="pane-animations">
+          <div class="section-label">Featured Exercises</div>
+          <div class="exercise-list" id="animated-exercise-list"></div>
+
+          <!-- Collapsible HOW TO accordion -->
+          <ui-collapsible id="howto-collapsible" class="howto-card" open>
+            <div class="howto-header">
+              <ui-collapsible-trigger>
+                <button type="button" class="howto-trigger" id="howto-trigger">HOW TO</button>
+              </ui-collapsible-trigger>
+              <ui-segmented-control id="lang-switch" class="lang-segmented" value="en" aria-label="Instructions language">
+                <ui-segmented-control-indicator></ui-segmented-control-indicator>
+                <ui-segmented-control-item value="en">EN</ui-segmented-control-item>
+                <ui-segmented-control-item value="zh">中文</ui-segmented-control-item>
+              </ui-segmented-control>
+            </div>
+            <ui-collapsible-panel class="howto-panel">
+              <ol class="howto-steps" id="howto-steps"></ol>
+            </ui-collapsible-panel>
+          </ui-collapsible>
+        </ui-tabs-panel>
+
+        <!-- TAB 2: Free Pose Explorer -->
+        <ui-tabs-panel value="rig" class="tab-pane" id="pane-rig">
+          <div class="section-label">Pose Presets</div>
+          <div class="preset-grid" id="pose-presets">
+            <button type="button" class="preset-btn active" data-preset="rest">Standing Rest</button>
+            <button type="button" class="preset-btn" data-preset="athletic">Athletic Stance</button>
+            <button type="button" class="preset-btn" data-preset="overhead">Overhead Reach</button>
+            <button type="button" class="preset-btn" data-preset="squat">Deep Squat</button>
+            <button type="button" class="preset-btn" data-preset="biceps">Double Biceps</button>
+            <button type="button" class="preset-btn" data-preset="hinge">Hip Hinge</button>
+          </div>
+
+          <div class="shader-card">
+            <div class="switch-list">
+              <label class="switch-row" for="sw-mirror">
+                <span class="switch-copy">
+                  <span class="switch-title">Mirror Left / Right</span>
+                  <span class="switch-sub">Move both sides symmetrically</span>
+                </span>
+                <ui-switch id="sw-mirror" checked>
+                  <ui-switch-thumb></ui-switch-thumb>
+                </ui-switch>
+              </label>
+
+              <label class="switch-row" for="sw-bulge">
+                <span class="switch-copy">
+                  <span class="switch-title">Muscle Flex</span>
+                  <span class="switch-sub">Show subtle contraction volume</span>
+                </span>
+                <ui-switch id="sw-bulge" checked>
+                  <ui-switch-thumb></ui-switch-thumb>
+                </ui-switch>
+              </label>
+
+              <label class="switch-row" for="sw-fiber">
+                <span class="switch-copy">
+                  <span class="switch-title">Muscle Fibers</span>
+                  <span class="switch-sub">Detailed striation texture</span>
+                </span>
+                <ui-switch id="sw-fiber" checked>
+                  <ui-switch-thumb></ui-switch-thumb>
+                </ui-switch>
+              </label>
+            </div>
+
+            <div class="rig-toolbar">
+              <span class="rig-hint">Joint Controls</span>
+              <button type="button" class="action-ghost" id="btn-reset-pose">Reset Pose</button>
+            </div>
+          </div>
+
+          <div class="slider-stack" id="rig-sliders"></div>
+        </ui-tabs-panel>
+
+        <!-- TAB 3: Full Exercise Library -->
+        <ui-tabs-panel value="dataset" class="tab-pane" id="pane-dataset">
+          <ui-input class="search-box">
+            <input type="search" id="dataset-search" placeholder="Search 1,324 exercises (e.g. curl, row, lunge)…" />
+          </ui-input>
+          <div class="filter-pills" id="bodypart-filters"></div>
+          <div class="dataset-count" id="dataset-count">1,324 exercises</div>
+          <div class="dataset-list" id="dataset-list"></div>
+        </ui-tabs-panel>
+      </ui-tabs>
+    </aside>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

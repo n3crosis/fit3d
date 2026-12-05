@@ -1,0 +1,22 @@
+{
+  "name": "human-exercise-3d",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Reusable rigged 3D anatomical human body & interactive exercise animation studio based on BodyParts3D/Z-Anatomy/Heatsy and hasaneyldrm/exercises-dataset",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 5173",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 5173"
+  },
+  "dependencies": {
+    "@ui-sdk/core": "^0.1.0-beta.24",
+    "@ui-sdk/web": "^0.1.0-beta.23",
+    "cannon-es": "^0.20.0",
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "meshoptimizer": "^1.3.0",
+    "vite": "^6.0.0"
+  }
+}
