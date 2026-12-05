@@ -2,7 +2,6 @@ import '@ui-sdk/core/web.css';
 import '@ui-sdk/web/tabs';
 import '@ui-sdk/web/segmented-control';
 import '@ui-sdk/web/toggle';
-import '@ui-sdk/web/switch';
 import '@ui-sdk/web/slider';
 import '@ui-sdk/web/collapsible';
 import '@ui-sdk/web/toolbar';
@@ -19,9 +18,15 @@ import { CollisionDebugOverlay } from './body/CollisionEngine.js';
 import { HalfPhysicsSolver } from './physics/HalfPhysicsSolver.js';
 import { GymEquipmentManager } from './equipment/GymEquipment.js';
 import { ANIMATED_EXERCISES } from './animations/ExerciseAnimations.js';
-import { compileExerciseAnimation, CURATED_COMPILED_IDS } from './engine/ExerciseCompiler.js';
+import { compileExerciseAnimation } from './engine/ExerciseCompiler.js';
+import {
+  WORKOUT_CATEGORIES,
+  EQUIPMENT_GROUPS,
+  COMMERCIAL_GYM_LIBRARY,
+  COMMERCIAL_BY_ID,
+  FEATURED_GYM_ITEMS,
+} from './engine/CommercialGymCatalog.js';
 
-// Register @ui-sdk/web agent runtime for structured programmatic UI control
 const uiAgent = createAgent();
 window.__UI_AGENT__ = uiAgent;
 
@@ -43,7 +48,6 @@ const renderer = new THREE.WebGLRenderer({
   preserveDrawingBuffer: true,
 });
 
-// Detect software WebGL (SwiftShader/llvmpipe) to adapt shadow/DPR budget smoothly
 let isSoftwareGL = false;
 try {
   const gl = renderer.getContext();
@@ -55,7 +59,6 @@ try {
 }
 
 renderer.setPixelRatio(isSoftwareGL ? 1 : Math.min(window.devicePixelRatio, 1.5));
-// Minimal floating stage has no floor plane — skipping the second per-frame skinned shadow pass cuts GPU/CPU load in half!
 renderer.shadowMap.enabled = false;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.06;
@@ -63,10 +66,9 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
 
-// Subtle PMREM neutral studio reflections for metallic chrome rods & sculptural sheen
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.38;
+scene.environmentIntensity = 0.42;
 
 const camera = new THREE.PerspectiveCamera(36, 1, 0.05, 40);
 camera.position.set(1.82, 2.02, 2.38);
@@ -78,7 +80,6 @@ controls.minDistance = 0.25;
 controls.maxDistance = 6.5;
 controls.target.set(-0.08, 1.05, -0.06);
 
-// 3-Point Dark Studio Photography Lighting
 const hemiLight = new THREE.HemisphereLight(0xdce6f7, 0x161922, 0.72);
 scene.add(hemiLight);
 
@@ -95,8 +96,6 @@ const rimLight = new THREE.DirectionalLight(0xcfe0ff, 1.15);
 rimLight.position.set(-1.4, 3.2, -3.4);
 scene.add(rimLight);
 
-// Minimal floating studio stage (no floor planes)
-// Equipment manager, cannon-es Half-Physics solver & 3D collision debug capsules
 const equipment = new GymEquipmentManager(scene);
 const physics = new HalfPhysicsSolver();
 const collisionOverlay = new CollisionDebugOverlay(scene);
@@ -105,41 +104,26 @@ const collisionOverlay = new CollisionDebugOverlay(scene);
 // 2. Application State
 // ---------------------------------------------------------------------------
 const state = {
-  tab: 'animations',         // 'animations' | 'rig' | 'dataset'
+  tab: 'animations',             // 'animations' | 'dataset'
   playing: true,
   speed: 1.0,
-  cycle01: 0.45,             // Start mid-rep so hero pose & muscle contraction bulge are expressive
-  activeExerciseSpec: null,  // Compiled or studio-calibrated animation descriptor
-  featuredList: [],          // 7 studio flagships + 6 compiled archetype showcases
+  cycle01: 0.45,
+  activeExerciseSpec: null,
+  featuredList: [],
+  featuredCategory: 'all',
   flagshipIds: new Set(ANIMATED_EXERCISES.map((a) => a.id)),
   showSynergists: true,
   showSkeleton: false,
   showBounds: false,
   physicsEnabled: true,
-  bulgeEnabled: true,
-  fiberBumpEnabled: true,
   styleMode: 0,
   lang: 'en',
   exercises: [],
   exerciseById: new Map(),
-  selectedExerciseId: '0009',
-  bodyPartFilter: 'all',
+  selectedExerciseId: '0025',
+  libraryCategory: 'all',
+  libraryEquipment: 'All',
   searchQuery: '',
-  mirrorRig: true,
-  rigPose: {
-    pelvisPitch: 0,
-    spineFlex: 0,
-    spineTwist: 0,
-    headNod: 0,
-    headTurn: 0,
-    shoulderFlex: 8,
-    shoulderAbd: 8,
-    elbowFlex: 12,
-    forearmPron: 60,
-    handGrip: 0.15,
-    hipFlex: 0,
-    kneeFlex: 4,
-  },
   cameraLerpTarget: null,
   lastPhysicsResult: null,
 };
@@ -167,13 +151,10 @@ function transitionCamera(posArr, targetArr, immediate = false) {
 
 function applyCameraPreset(preset) {
   const anim = state.activeExerciseSpec;
-  const isAnimating = state.tab !== 'rig' && !!anim;
-  const center = isAnimating
-    ? new THREE.Vector3(...anim.camera.target)
-    : new THREE.Vector3(0, 0.92, 0);
+  const center = anim ? new THREE.Vector3(...anim.camera.target) : new THREE.Vector3(0, 0.92, 0);
 
   if (preset === 'hero') {
-    if (isAnimating) {
+    if (anim) {
       transitionCamera(anim.camera.pos, anim.camera.target);
     } else {
       transitionCamera([1.45, 1.38, 2.25], [0, 0.92, 0]);
@@ -197,6 +178,8 @@ controls.addEventListener('change', () => {
 // ---------------------------------------------------------------------------
 // 4. Hero Header & Muscle Activation
 // ---------------------------------------------------------------------------
+const CATEGORY_LABEL_BY_KEY = new Map(WORKOUT_CATEGORIES.map((c) => [c.key, c.label]));
+
 function updateHeroHeader(exRecord, animSpec = null) {
   const bpEl = document.getElementById('hero-bodypart');
   const eqEl = document.getElementById('hero-equipment');
@@ -204,17 +187,15 @@ function updateHeroHeader(exRecord, animSpec = null) {
   const subEl = document.getElementById('hero-subtitle');
   const chipsEl = document.getElementById('hero-muscle-chips');
 
-  if (state.tab === 'rig') {
-    if (bpEl) bpEl.textContent = 'Anatomy';
-    if (eqEl) eqEl.textContent = 'Explorer';
-    titleEl.textContent = 'Free Pose';
-    subEl.textContent = '';
-    chipsEl.innerHTML = `<span class="m-chip primary">Click Any Muscle To Inspect</span>`;
-    return;
+  const curated = exRecord ? COMMERCIAL_BY_ID.get(exRecord.id) : null;
+  if (bpEl) {
+    bpEl.textContent = curated
+      ? CATEGORY_LABEL_BY_KEY.get(curated.category) || exRecord?.body_part || 'Full Body'
+      : exRecord?.body_part || 'Full Body';
   }
-
-  if (bpEl) bpEl.textContent = exRecord?.body_part || 'Full Body';
-  if (eqEl) eqEl.textContent = exRecord?.equipment || 'Bodyweight';
+  if (eqEl) {
+    eqEl.textContent = curated?.equipmentGroup || exRecord?.equipment || 'Bodyweight';
+  }
 
   if (animSpec) {
     titleEl.textContent = animSpec.displayTitle;
@@ -256,28 +237,22 @@ function updateHowTo(exRecord) {
 
 function applyMusclesForActiveState() {
   if (!rig) return;
-  if (state.tab === 'rig') {
-    rig.setMuscleActivation({ primaryParts: [], secondaryParts: [], lowerBack: 0, pulse: 0.5 });
-    rig.setContraction(0.35, 0);
-    updateHeroHeader(null, null);
-  } else {
-    const ex = state.exerciseById.get(state.selectedExerciseId);
-    const spec = state.activeExerciseSpec;
-    const resolved = spec?.muscleOverride || resolveExerciseMuscles(ex || {});
-    rig.setMuscleActivation({
-      primaryParts: resolved.primaryParts,
-      secondaryParts: state.showSynergists ? resolved.secondaryParts : [],
-      lowerBack: resolved.lowerBack || 0,
-      pulse: 0.65,
-    });
-    updateHeroHeader(ex, spec);
-    updateHowTo(ex);
-  }
+  const ex = state.exerciseById.get(state.selectedExerciseId);
+  const spec = state.activeExerciseSpec;
+  const resolved = spec?.muscleOverride || resolveExerciseMuscles(ex || {});
+  rig.setMuscleActivation({
+    primaryParts: resolved.primaryParts,
+    secondaryParts: state.showSynergists ? resolved.secondaryParts : [],
+    lowerBack: resolved.lowerBack || 0,
+    pulse: 0.65,
+  });
+  updateHeroHeader(ex, spec);
+  updateHowTo(ex);
   requestRender(false);
 }
 
 // ---------------------------------------------------------------------------
-// 5. Exercise Selection (Studio Flagships + Live 1,324 Auto-Compiler)
+// 5. Exercise Selection
 // ---------------------------------------------------------------------------
 function selectExerciseById(exId, immediateCam = false) {
   const ex = state.exerciseById.get(exId) || state.exercises[0];
@@ -291,7 +266,6 @@ function selectExerciseById(exId, immediateCam = false) {
   applyMusclesForActiveState();
   transitionCamera(spec.camera.pos, spec.camera.target, immediateCam);
 
-  // Sync featured card highlight, dataset highlight & playback dock visibility
   document.querySelectorAll('.ex-card').forEach((el) => {
     const isMatch = el.dataset.exId === ex.id;
     el.classList.toggle('active', isMatch);
@@ -300,7 +274,6 @@ function selectExerciseById(exId, immediateCam = false) {
   document.querySelectorAll('.ds-item').forEach((el) => {
     el.classList.toggle('active', el.dataset.exId === ex.id);
   });
-  document.getElementById('playback-dock').classList.remove('hidden');
 
   const camGroup = document.getElementById('cam-group');
   if (camGroup) {
@@ -318,96 +291,72 @@ function selectFeaturedIndex(idx, immediateCam = false) {
   if (item) selectExerciseById(item.id, immediateCam);
 }
 
-function applyRigSandboxPose() {
-  if (!rig) return;
-  const p = state.rigPose;
-
-  rig.applyPose({
-    pelvis: { x: 0, y: 0, z: 0, pitch: p.pelvisPitch },
-    spine: { flexion: p.spineFlex, twist: p.spineTwist, lateral: 0 },
-    neck: { nod: p.headNod * 0.5, turn: p.headTurn * 0.5 },
-    head: { nod: p.headNod * 0.5, turn: p.headTurn * 0.5 },
-    armL: {
-      flexion: p.shoulderFlex,
-      abduction: p.shoulderAbd,
-      elbowFlex: p.elbowFlex,
-      pronation: p.forearmPron,
-      grip: p.handGrip,
-    },
-    armR: state.mirrorRig
-      ? {
-          flexion: p.shoulderFlex,
-          abduction: p.shoulderAbd,
-          elbowFlex: p.elbowFlex,
-          pronation: p.forearmPron,
-          grip: p.handGrip,
-        }
-      : { flexion: 6, abduction: 7, elbowFlex: 10, pronation: 70, grip: 0.1 },
-    legL: { flexion: p.hipFlex, abduction: 4, externalRot: 6, kneeFlex: p.kneeFlex },
-    legR: state.mirrorRig
-      ? { flexion: p.hipFlex, abduction: 4, externalRot: 6, kneeFlex: p.kneeFlex }
-      : { flexion: 0, abduction: 4, externalRot: 6, kneeFlex: 4 },
-  });
-
-  // Floor collision guard + Half-Physics narrowphase audit
-  const res = physics.resolveAndAudit(rig, equipment, 'none', {
-    enforce: state.physicsEnabled,
-    groundFeet: true,
-  });
-  state.lastPhysicsResult = res;
-  updateCollisionHud('none', res);
-  requestRender(true);
-}
-
 // ---------------------------------------------------------------------------
-// 6. Tab Navigation & Sidebar Builders
+// 6. Tab Navigation & Categorized Commercial Gym Lists
 // ---------------------------------------------------------------------------
 function handleTabChange(tabName, immediateCam = false) {
-  state.tab = tabName;
+  const normalized = tabName === 'dataset' ? 'dataset' : 'animations';
+  state.tab = normalized;
   const tabsEl = document.getElementById('studio-tabs');
-  if (tabsEl && tabsEl.value !== tabName) {
+  if (tabsEl && tabsEl.value !== normalized) {
     syncUiProgrammatic = true;
-    tabsEl.value = tabName;
+    tabsEl.value = normalized;
     syncUiProgrammatic = false;
   }
 
-  if (tabName === 'animations') {
+  if (normalized === 'animations') {
+    renderFeaturedList();
     selectExerciseById(state.selectedExerciseId, immediateCam);
-  } else if (tabName === 'rig') {
-    equipment.setActive('none');
-    document.getElementById('playback-dock').classList.add('hidden');
-    applyMusclesForActiveState();
-    applyRigSandboxPose();
-    transitionCamera([1.58, 1.28, 2.68], [0, 0.90, 0], immediateCam);
-    requestRender(true);
-  } else if (tabName === 'dataset') {
-    document.getElementById('playback-dock').classList.remove('hidden');
+  } else {
     renderDatasetList();
-    if (state.activeExerciseSpec) {
-      equipment.setActive(state.activeExerciseSpec.equipmentKind);
-      applyMusclesForActiveState();
-      evaluateCurrentFrame();
-      requestRender(true);
-    }
   }
 }
 
-function buildFeaturedListUI() {
+function buildFeaturedUI() {
+  state.featuredList = FEATURED_GYM_ITEMS.map((item) => {
+    const ex = state.exerciseById.get(item.id);
+    const spec = compileExerciseAnimation(
+      ex || { id: item.id, name: item.title, equipment: item.equipmentGroup }
+    );
+    return {
+      ...spec,
+      category: item.category,
+      equipmentGroup: item.equipmentGroup,
+    };
+  });
+
+  const filterWrap = document.getElementById('featured-category-filters');
+  filterWrap.innerHTML = '';
+  for (const cat of WORKOUT_CATEGORIES) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `filter-pill${cat.key === state.featuredCategory ? ' active' : ''}`;
+    btn.textContent = cat.label;
+    btn.addEventListener('click', () => {
+      state.featuredCategory = cat.key;
+      filterWrap.querySelectorAll('.filter-pill').forEach((b) => b.classList.toggle('active', b === btn));
+      renderFeaturedList();
+    });
+    filterWrap.appendChild(btn);
+  }
+
+  renderFeaturedList();
+}
+
+function renderFeaturedList() {
   const container = document.getElementById('animated-exercise-list');
   container.innerHTML = '';
 
-  const featured = [];
-  for (const a of ANIMATED_EXERCISES) {
-    const ex = state.exerciseById.get(a.id);
-    featured.push(compileExerciseAnimation(ex || { id: a.id, name: a.displayTitle, equipment: '' }));
-  }
-  for (const cid of CURATED_COMPILED_IDS) {
-    const ex = state.exerciseById.get(cid);
-    if (ex) featured.push(compileExerciseAnimation(ex));
-  }
-  state.featuredList = featured;
+  const visible = state.featuredList.filter(
+    (spec) => state.featuredCategory === 'all' || spec.category === state.featuredCategory
+  );
 
-  featured.forEach((spec) => {
+  const countEl = document.getElementById('featured-count');
+  if (countEl) {
+    countEl.textContent = `${visible.length} ${visible.length === 1 ? 'exercise' : 'exercises'}`;
+  }
+
+  visible.forEach((spec) => {
     const ex = state.exerciseById.get(spec.id);
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -420,9 +369,9 @@ function buildFeaturedListUI() {
       </div>
       <div class="ex-card-meta">
         <span class="ex-card-dot"></span>
-        <span>${ex?.target || 'muscle'}</span>
+        <span>${ex?.target || CATEGORY_LABEL_BY_KEY.get(spec.category) || 'muscle'}</span>
         <span>·</span>
-        <span>${ex?.equipment || ''}</span>
+        <span>${spec.equipmentGroup}</span>
       </div>
     `;
     btn.addEventListener('click', () => selectExerciseById(spec.id));
@@ -430,125 +379,35 @@ function buildFeaturedListUI() {
   });
 }
 
-const RIG_SLIDERS = [
-  { key: 'pelvisPitch', label: 'Torso Lean', min: -90, max: 75, step: 1, unit: '°' },
-  { key: 'spineFlex', label: 'Spine Arch / Curl', min: -35, max: 50, step: 1, unit: '°' },
-  { key: 'spineTwist', label: 'Torso Twist', min: -45, max: 45, step: 1, unit: '°' },
-  { key: 'shoulderFlex', label: 'Shoulder Raise (Front)', min: -45, max: 170, step: 1, unit: '°' },
-  { key: 'shoulderAbd', label: 'Shoulder Raise (Side)', min: 0, max: 160, step: 1, unit: '°' },
-  { key: 'elbowFlex', label: 'Elbow Bend', min: 0, max: 145, step: 1, unit: '°' },
-  { key: 'forearmPron', label: 'Forearm Rotation', min: 0, max: 165, step: 1, unit: '°' },
-  { key: 'handGrip', label: 'Hand Grip', min: 0, max: 1, step: 0.05, unit: '' },
-  { key: 'hipFlex', label: 'Hip Bend', min: -25, max: 120, step: 1, unit: '°' },
-  { key: 'kneeFlex', label: 'Knee Bend', min: 0, max: 135, step: 1, unit: '°' },
-  { key: 'headNod', label: 'Head Tilt', min: -35, max: 35, step: 1, unit: '°' },
-  { key: 'headTurn', label: 'Head Turn', min: -55, max: 55, step: 1, unit: '°' },
-];
-
-const POSE_PRESETS = {
-  rest: { pelvisPitch: 0, spineFlex: 0, spineTwist: 0, headNod: 0, headTurn: 0, shoulderFlex: 0, shoulderAbd: 0, elbowFlex: 0, forearmPron: 0, handGrip: 0, hipFlex: 0, kneeFlex: 0 },
-  athletic: { pelvisPitch: 8, spineFlex: 4, spineTwist: 0, headNod: -6, headTurn: 0, shoulderFlex: 12, shoulderAbd: 12, elbowFlex: 24, forearmPron: 80, handGrip: 0.45, hipFlex: 18, kneeFlex: 22 },
-  overhead: { pelvisPitch: -2, spineFlex: -6, spineTwist: 0, headNod: -10, headTurn: 0, shoulderFlex: 18, shoulderAbd: 150, elbowFlex: 12, forearmPron: 145, handGrip: 0.85, hipFlex: 4, kneeFlex: 6 },
-  squat: { pelvisPitch: 28, spineFlex: 6, spineTwist: 0, headNod: -22, headTurn: 0, shoulderFlex: 62, shoulderAbd: 14, elbowFlex: 18, forearmPron: 95, handGrip: 0.3, hipFlex: 102, kneeFlex: 112 },
-  biceps: { pelvisPitch: -3, spineFlex: -5, spineTwist: 0, headNod: 0, headTurn: 0, shoulderFlex: 4, shoulderAbd: 88, elbowFlex: 108, forearmPron: 8, handGrip: 0.95, hipFlex: 4, kneeFlex: 6 },
-  hinge: { pelvisPitch: 56, spineFlex: 4, spineTwist: 0, headNod: -30, headTurn: 0, shoulderFlex: 58, shoulderAbd: 6, elbowFlex: 6, forearmPron: 140, handGrip: 0.85, hipFlex: 76, kneeFlex: 28 },
-};
-
-function applyPosePreset(presetKey) {
-  const preset = POSE_PRESETS[presetKey];
-  if (!preset) return;
-  Object.assign(state.rigPose, preset);
-  syncUiProgrammatic = true;
-  for (const s of RIG_SLIDERS) {
-    const el = document.getElementById(`rng-${s.key}`);
-    if (el) el.value = state.rigPose[s.key];
-    const vEl = document.getElementById(`val-${s.key}`);
-    if (vEl) vEl.textContent = `${state.rigPose[s.key]}${s.unit}`;
-  }
-  syncUiProgrammatic = false;
-  document.querySelectorAll('.preset-btn').forEach((b) =>
-    b.classList.toggle('active', b.dataset.preset === presetKey)
-  );
-  applyRigSandboxPose();
-}
-
-function buildRigSlidersUI() {
-  const stack = document.getElementById('rig-sliders');
-  stack.innerHTML = '';
-
-  for (const s of RIG_SLIDERS) {
-    const row = document.createElement('div');
-    row.className = 'joint-slider';
-    row.innerHTML = `
-      <div class="joint-slider-head">
-        <span class="joint-slider-label">${s.label}</span>
-        <span class="joint-slider-val" id="val-${s.key}">${state.rigPose[s.key]}${s.unit}</span>
-      </div>
-      <ui-slider class="rig-ui-slider" id="rng-${s.key}" min="${s.min}" max="${s.max}" step="${s.step}" value="${state.rigPose[s.key]}">
-        <ui-slider-control>
-          <ui-slider-track>
-            <ui-slider-indicator></ui-slider-indicator>
-            <ui-slider-thumb aria-label="${s.label}"></ui-slider-thumb>
-          </ui-slider-track>
-        </ui-slider-control>
-      </ui-slider>
-    `;
-
-    const sliderEl = row.querySelector('ui-slider');
-    sliderEl.addEventListener('valuechange', (e) => {
-      if (syncUiProgrammatic) return;
-      const val = readSliderScalar(e.detail?.value ?? sliderEl.value);
-      if (Number.isNaN(val)) return;
-      state.rigPose[s.key] = Math.round(val * 100) / 100;
-      document.getElementById(`val-${s.key}`).textContent = `${state.rigPose[s.key]}${s.unit}`;
-      document.querySelectorAll('.preset-btn').forEach((b) => b.classList.remove('active'));
-      applyRigSandboxPose();
-    });
-
-    stack.appendChild(row);
-  }
-
-  document.querySelectorAll('.preset-btn').forEach((btn) => {
-    btn.addEventListener('click', () => applyPosePreset(btn.dataset.preset));
-  });
-
-  document.getElementById('sw-mirror').addEventListener('checkedchange', (e) => {
-    state.mirrorRig = Boolean(e.detail?.value);
-    if (state.tab === 'rig') applyRigSandboxPose();
-  });
-
-  document.getElementById('sw-bulge').addEventListener('checkedchange', (e) => {
-    state.bulgeEnabled = Boolean(e.detail?.value);
-    if (rig) rig.setBulgeStrength(state.bulgeEnabled ? 1.0 : 0.0);
-    requestRender(false);
-  });
-
-  document.getElementById('sw-fiber').addEventListener('checkedchange', (e) => {
-    state.fiberBumpEnabled = Boolean(e.detail?.value);
-    if (rig) rig.setFiberBump(state.fiberBumpEnabled ? 1.0 : 0.0);
-    requestRender(false);
-  });
-
-  document.getElementById('btn-reset-pose').addEventListener('click', () => {
-    applyPosePreset('rest');
-  });
-}
-
 function buildDatasetFiltersUI() {
-  const parts = ['all', 'chest', 'back', 'shoulders', 'upper arms', 'upper legs', 'waist', 'lower legs', 'lower arms'];
-  const container = document.getElementById('bodypart-filters');
-  container.innerHTML = '';
-  for (const bp of parts) {
+  const catWrap = document.getElementById('bodypart-filters');
+  catWrap.innerHTML = '';
+  for (const cat of WORKOUT_CATEGORIES) {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `filter-pill${bp === state.bodyPartFilter ? ' active' : ''}`;
-    btn.textContent = bp;
+    btn.className = `filter-pill${cat.key === state.libraryCategory ? ' active' : ''}`;
+    btn.textContent = cat.label;
     btn.addEventListener('click', () => {
-      state.bodyPartFilter = bp;
-      container.querySelectorAll('.filter-pill').forEach((b) => b.classList.toggle('active', b === btn));
+      state.libraryCategory = cat.key;
+      catWrap.querySelectorAll('.filter-pill').forEach((b) => b.classList.toggle('active', b === btn));
       renderDatasetList();
     });
-    container.appendChild(btn);
+    catWrap.appendChild(btn);
+  }
+
+  const eqWrap = document.getElementById('equipment-filters');
+  eqWrap.innerHTML = '';
+  for (const eq of EQUIPMENT_GROUPS) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `filter-pill${eq === state.libraryEquipment ? ' active' : ''}`;
+    btn.textContent = eq;
+    btn.addEventListener('click', () => {
+      state.libraryEquipment = eq;
+      eqWrap.querySelectorAll('.filter-pill').forEach((b) => b.classList.toggle('active', b === btn));
+      renderDatasetList();
+    });
+    eqWrap.appendChild(btn);
   }
 
   document.getElementById('dataset-search').addEventListener('input', (e) => {
@@ -559,44 +418,43 @@ function buildDatasetFiltersUI() {
 
 function renderDatasetList() {
   const q = state.searchQuery;
-  const bp = state.bodyPartFilter;
-  const filtered = state.exercises.filter((e) => {
-    if (bp !== 'all' && e.body_part !== bp) return false;
+  const cat = state.libraryCategory;
+  const eqGroup = state.libraryEquipment;
+
+  const filtered = COMMERCIAL_GYM_LIBRARY.filter((item) => {
+    if (cat !== 'all' && item.category !== cat) return false;
+    if (eqGroup !== 'All' && item.equipmentGroup !== eqGroup) return false;
     if (!q) return true;
+    const raw = state.exerciseById.get(item.id);
     return (
-      e.name.toLowerCase().includes(q) ||
-      e.target.toLowerCase().includes(q) ||
-      e.equipment.toLowerCase().includes(q)
+      item.title.toLowerCase().includes(q) ||
+      item.subtitle.toLowerCase().includes(q) ||
+      item.equipmentGroup.toLowerCase().includes(q) ||
+      (CATEGORY_LABEL_BY_KEY.get(item.category) || '').toLowerCase().includes(q) ||
+      (raw?.target || '').toLowerCase().includes(q)
     );
   });
 
   document.getElementById('dataset-count').textContent =
-    filtered.length > 80
-      ? `Showing 80 of ${filtered.length.toLocaleString()} exercises`
-      : `${filtered.length.toLocaleString()} ${filtered.length === 1 ? 'exercise' : 'exercises'}`;
+    `${filtered.length} ${filtered.length === 1 ? 'exercise' : 'exercises'}`;
 
   const list = document.getElementById('dataset-list');
   list.innerHTML = '';
 
-  const ordered = [...filtered].sort((a, b) => {
-    const aAnim = state.flagshipIds.has(a.id) ? 0 : 1;
-    const bAnim = state.flagshipIds.has(b.id) ? 0 : 1;
-    return aAnim - bAnim;
-  });
-
-  for (const e of ordered.slice(0, 80)) {
+  for (const item of filtered) {
+    const raw = state.exerciseById.get(item.id);
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `ds-item${e.id === state.selectedExerciseId ? ' active' : ''}`;
-    btn.dataset.exId = e.id;
+    btn.className = `ds-item${item.id === state.selectedExerciseId ? ' active' : ''}`;
+    btn.dataset.exId = item.id;
     btn.innerHTML = `
       <div class="ds-item-title">
-        <span>${e.name}</span>
+        <span>${item.title} <span style="font-weight:500;color:var(--text-secondary)">${item.subtitle}</span></span>
       </div>
-      <div class="ds-item-sub">${e.target} · ${e.equipment}</div>
+      <div class="ds-item-sub">${raw?.target || CATEGORY_LABEL_BY_KEY.get(item.category)} · ${item.equipmentGroup}</div>
     `;
     btn.addEventListener('click', () => {
-      selectExerciseById(e.id);
+      selectExerciseById(item.id);
     });
     list.appendChild(btn);
   }
@@ -785,7 +643,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 function evaluateCurrentFrame() {
-  if (!rig || state.tab === 'rig' || !state.activeExerciseSpec) return;
+  if (!rig || !state.activeExerciseSpec) return;
 
   const spec = state.activeExerciseSpec;
   const evalRes = spec.evaluate(rig, equipment, state.cycle01) || {};
@@ -797,7 +655,6 @@ function evaluateCurrentFrame() {
   });
   state.lastPhysicsResult = physRes;
 
-  // Drive Shader v2 muscle-belly contraction bulge & concentric fiber wave from kinematic pulse + gravity torque
   const pulse = typeof evalRes.pulse === 'number' ? evalRes.pulse : 0.6;
   const load = typeof physRes.load01 === 'number' ? physRes.load01 : 0.6;
   const contraction = THREE.MathUtils.clamp(pulse * 0.68 + load * 0.32, 0.12, 1.0);
@@ -828,7 +685,7 @@ function animate(now) {
 
   let keepLooping = false;
 
-  if (rig && state.tab !== 'rig' && state.playing && state.activeExerciseSpec) {
+  if (rig && state.playing && state.activeExerciseSpec) {
     const spec = state.activeExerciseSpec;
     state.cycle01 = (state.cycle01 + (dt * state.speed) / (spec.cycleSec || 2.7)) % 1;
     syncPhaseSliderUI(state.cycle01, false);
@@ -877,7 +734,7 @@ if (isSoftwareGL) {
 }
 
 // ---------------------------------------------------------------------------
-// 10. Bootstrap Application & Expose Public Reusable Hook
+// 10. Bootstrap Application & Public Studio Hook
 // ---------------------------------------------------------------------------
 async function fetchExercisesCatalog() {
   try {
@@ -913,11 +770,9 @@ async function init() {
     state.exercises = exercisesData;
     state.exerciseById = new Map(state.exercises.map((e) => [e.id, e]));
 
-    buildFeaturedListUI();
-    buildRigSlidersUI();
+    buildFeaturedUI();
     buildDatasetFiltersUI();
 
-    // Parse optional URL parameters (?ex=0..12|id=0662&phase=0..1&style=0..2&tab=animations|rig|dataset&syn=0|1&skel=0|1&bounds=0|1)
     const params = new URLSearchParams(window.location.search);
     if (params.has('syn')) {
       state.showSynergists = params.get('syn') !== '0';
@@ -952,7 +807,7 @@ async function init() {
         state.playing = false;
         updatePlayButton(true);
         state.cycle01 = THREE.MathUtils.clamp(ph, 0, 1);
-        syncPhaseSliderUI(state.cycle01);
+        syncPhaseSliderUI(state.cycle01, true);
       }
     }
 
@@ -972,13 +827,7 @@ async function init() {
       }
     }
 
-    if (params.get('tab') === 'rig') {
-      state.playing = false;
-      updatePlayButton(true);
-      handleTabChange('rig', true);
-    } else if (params.get('tab') === 'dataset') {
-      state.playing = false;
-      updatePlayButton(true);
+    if (params.get('tab') === 'dataset') {
       handleTabChange('dataset', true);
     }
 
@@ -986,7 +835,6 @@ async function init() {
     loader.classList.add('fade-out');
     setTimeout(() => loader.remove(), 350);
 
-    // Expose programmatic API for scripting, automated QA, and downstream integration
     window.__STUDIO__ = {
       rig,
       equipment,
@@ -999,27 +847,24 @@ async function init() {
         state.playing = false;
         updatePlayButton(true);
         state.cycle01 = phase;
-        syncPhaseSliderUI(phase);
+        syncPhaseSliderUI(phase, true);
         selectExerciseById(id, true);
-        renderer.shadowMap.needsUpdate = true;
         renderer.render(scene, camera);
       },
       selectExerciseByIndex: (idx, phase = 0.5) => {
         state.playing = false;
         updatePlayButton(true);
         state.cycle01 = phase;
-        syncPhaseSliderUI(phase);
+        syncPhaseSliderUI(phase, true);
         selectFeaturedIndex(idx, true);
-        renderer.shadowMap.needsUpdate = true;
         renderer.render(scene, camera);
       },
       setPhase: (phase) => {
         state.playing = false;
         updatePlayButton(true);
         state.cycle01 = phase;
-        syncPhaseSliderUI(phase);
+        syncPhaseSliderUI(phase, true);
         evaluateCurrentFrame();
-        renderer.shadowMap.needsUpdate = true;
         renderer.render(scene, camera);
       },
       setStyle: (mode) => {

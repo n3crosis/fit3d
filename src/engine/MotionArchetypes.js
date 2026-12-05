@@ -1,6 +1,22 @@
 import * as THREE from 'three';
 import { HumanBodyRig } from '../body/HumanBodyRig.js';
 import { repWave } from '../animations/ExerciseAnimations.js';
+import {
+  LOWER_BODY_ARCHETYPES,
+  AUDIT_VARIANTS as LOWER_BODY_VARIANTS,
+} from './archetypes/lowerBodyPack.js';
+import {
+  CORE_ARCHETYPES,
+  AUDIT_VARIANTS as CORE_VARIANTS,
+} from './archetypes/corePack.js';
+import {
+  UPPER_BODY_ARCHETYPES,
+  AUDIT_VARIANTS as UPPER_BODY_VARIANTS,
+} from './archetypes/upperBodyPack.js';
+import {
+  ATHLETIC_ARCHETYPES,
+  AUDIT_VARIANTS as ATHLETIC_VARIANTS,
+} from './archetypes/athleticPack.js';
 
 const lerp = THREE.MathUtils.lerp;
 
@@ -966,4 +982,18 @@ export const MOTION_ARCHETYPES = {
       return { pulse: concentric, contraction: t * 0.6 + concentric * 0.4 };
     },
   },
+
+  // 16..40. Modular Biomechanical Motion Packs (Lower Body, Core, Upper Body, Athletic/Cardio)
+  ...LOWER_BODY_ARCHETYPES,
+  ...CORE_ARCHETYPES,
+  ...UPPER_BODY_ARCHETYPES,
+  ...ATHLETIC_ARCHETYPES,
 };
+
+export const PACK_AUDIT_VARIANTS = [
+  ...LOWER_BODY_VARIANTS,
+  ...CORE_VARIANTS,
+  ...UPPER_BODY_VARIANTS,
+  ...ATHLETIC_VARIANTS,
+];
+

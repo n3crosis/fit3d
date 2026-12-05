@@ -1,43 +1,50 @@
 import { MOTION_ARCHETYPES } from './MotionArchetypes.js';
 import { ANIMATED_EXERCISES } from '../animations/ExerciseAnimations.js';
 import { resolveExerciseMuscles } from '../body/ExerciseMuscleMap.js';
+import { COMMERCIAL_BY_ID, FEATURED_GYM_ITEMS } from './CommercialGymCatalog.js';
 
 const FLAGSHIP_BY_ID = new Map(ANIMATED_EXERCISES.map((ex) => [ex.id, ex]));
 
 /**
- * Extra studio-curated showcase exercises compiled purely from MotionArchetypes
- * (demonstrating how porting a brand-new exercise takes just ~6 lines of JSON!).
+ * Curated studio-featured commercial gym IDs across all 7 workout categories.
  */
-export const CURATED_COMPILED_IDS = [
-  '0662', // push-up
-  '0027', // barbell bent over row
-  '0426', // dumbbell standing overhead press
-  '0336', // dumbbell lunge
-  '0001', // 3/4 sit-up
-  '0417', // dumbbell standing calf raise
-];
+export const CURATED_COMPILED_IDS = FEATURED_GYM_ITEMS.filter(
+  (item) => !FLAGSHIP_BY_ID.has(item.id)
+).map((item) => item.id);
 
 /**
  * Classifies ANY of the 1,324 exercise records from `hasaneyldrm/exercises-dataset`
- * into a parameterized biomechanical motion recipe, then compiles it into a
- * ready-to-run 3D animation descriptor!
+ * into one of 40 parameterized biomechanical motion archetypes, then compiles it
+ * into a ready-to-run 3D animation descriptor!
  */
 export function compileExerciseAnimation(exRecord) {
   if (!exRecord) return ANIMATED_EXERCISES[0];
+
+  const curated = COMMERCIAL_BY_ID.get(exRecord.id);
 
   // 1. Use studio-tuned flagship definition if present
   const flagship = FLAGSHIP_BY_ID.get(exRecord.id);
   if (flagship) {
     return {
       ...flagship,
+      displayTitle: curated?.title || flagship.displayTitle,
+      displaySubtitle: curated?.subtitle || flagship.displaySubtitle,
+      category: curated?.category || 'chest',
       source: 'studio',
-      archetype: flagship.id === '0009' ? 'dip'
-        : flagship.id === '0025' ? 'bench_press'
-        : flagship.id === '0043' ? 'squat'
-        : flagship.id === '0652' ? 'pullup'
-        : flagship.id === '0032' ? 'deadlift'
-        : flagship.id === '0294' ? 'biceps_curl'
-        : 'raise_delts',
+      archetype:
+        flagship.id === '0009'
+          ? 'dip'
+          : flagship.id === '0025'
+          ? 'bench_press'
+          : flagship.id === '0043'
+          ? 'squat'
+          : flagship.id === '0652'
+          ? 'pullup'
+          : flagship.id === '0032'
+          ? 'deadlift'
+          : flagship.id === '0294'
+          ? 'biceps_curl'
+          : 'raise_delts',
       modifiers: ['studio-calibrated'],
     };
   }
@@ -59,10 +66,10 @@ export function compileExerciseAnimation(exRecord) {
   }
 
   let pronation = null;
-  if (/\b(hammer|neutral|parallel)\b/.test(name)) {
+  if (/\b(hammer|neutral|parallel|v-bar|rope)\b/.test(name)) {
     pronation = 'neutral';
     modifiers.push('neutral-grip');
-  } else if (/\b(reverse|overhand|pronated)\b/.test(name)) {
+  } else if (/\b(reverse|overhand|pronated|palms down)\b/.test(name)) {
     pronation = 'pronated';
     modifiers.push('overhand');
   } else if (/\b(chin-?up|underhand|supinated|palms up)\b/.test(name)) {
@@ -77,17 +84,139 @@ export function compileExerciseAnimation(exRecord) {
   if (sumo) modifiers.push('sumo');
 
   const isDB = /dumbbell|kettlebell|weighted/.test(eq) || /\b(dumbbell|kettlebell)\b/.test(name);
-  const isBar = /barbell|smith|ez barbell|olympic/.test(eq) || /\b(barbell|ez bar)\b/.test(name);
+  const isBar = /barbell|smith|ez barbell|olympic/.test(eq) || /\b(barbell|ez bar|ez-bar)\b/.test(name);
+  const isCable = /cable/.test(eq) || /\bcable\b/.test(name);
 
-  // Match biomechanical movement archetype
+  // Match one of the 40 specialized biomechanical movement archetypes
   let archetypeKey = null;
   const params = { gripWidth, pronation, alternating, sumo };
 
-  if (/\b(dip|dips)\b/.test(name)) {
+  // --- Cardio, HIIT & Explosive Compound ---
+  if (/\b(mountain climber)\b/.test(name)) {
+    archetypeKey = 'mountain_climber';
+    params.equipmentKind = 'floorMat';
+  } else if (/\b(burpee)\b/.test(name)) {
+    archetypeKey = 'burpee';
+    params.equipmentKind = isDB ? 'dumbbells' : 'none';
+  } else if (/\b(jumping jack|astride jump|star jump)\b/.test(name)) {
+    archetypeKey = 'jumping_jack';
+    params.equipmentKind = 'none';
+  } else if (/\b(jump squat|high knee|skater|sprint|backward jump|box jump|scissor jump)\b/.test(name)) {
+    archetypeKey = 'jump_squat';
+    if (/\b(high knee|sprint)\b/.test(name)) params.variant = 'high_knees';
+    else if (/\bskater\b/.test(name)) params.variant = 'skater_hop';
+    else params.variant = 'jump_squat';
+    params.equipmentKind = isDB ? 'dumbbells' : 'none';
+  } else if (/\b(clean and press|thruster|snatch|clean)\b/.test(name) && !/\bfront squat\b/.test(name)) {
+    archetypeKey = 'clean_and_press';
+    params.variant = /\bsnatch\b/.test(name)
+      ? 'snatch'
+      : /\bthruster\b/.test(name)
+      ? 'thruster'
+      : 'clean_press';
+    params.equipmentKind = isDB && !isBar ? 'dumbbells' : 'freeBarbell';
+  } else if (/\b(kettlebell swing|pull through|swing)\b/.test(name)) {
+    archetypeKey = 'kettlebell_swing';
+    params.equipmentKind = isDB ? 'dumbbells' : 'none';
+
+  // --- Core, Spine & Stability ---
+  } else if (/\b(hanging.*(leg|knee)|arm slingers hanging)\b/.test(name)) {
+    archetypeKey = 'hanging_leg_raise';
+    params.variant = /\bknee\b/.test(name) ? 'knee' : 'straight';
+    params.equipmentKind = 'pullupRig';
+  } else if (/\b(side plank|side bridge)\b/.test(name)) {
+    archetypeKey = 'side_plank';
+    params.equipmentKind = 'floorMat';
+  } else if (/\bplank\b/.test(name)) {
+    archetypeKey = 'plank';
+    params.equipmentKind = 'floorMat';
+  } else if (/\b(russian twist)\b/.test(name)) {
+    archetypeKey = 'russian_twist';
+    params.equipmentKind = isDB ? 'dumbbells' : 'floorMat';
+  } else if (/\b(side bend|woodchop|chop)\b/.test(name)) {
+    archetypeKey = 'side_bend';
+    params.variant = /\b(woodchop|chop)\b/.test(name) ? 'woodchop' : 'side_bend';
+    params.equipmentKind = isDB ? 'dumbbells' : 'none';
+  } else if (/\b(hyperextension|back extension|superman|good morning|bird dog)\b/.test(name)) {
+    archetypeKey = 'back_extension';
+    if (/\bgood morning\b/.test(name)) {
+      params.variant = 'good_morning';
+      params.equipmentKind = isBar ? 'squatRack' : 'none';
+    } else if (/\bbird dog\b/.test(name)) {
+      params.variant = 'bird_dog';
+      params.equipmentKind = 'floorMat';
+    } else {
+      params.variant = 'superman';
+      params.equipmentKind = 'floorMat';
+    }
+
+  // --- Lower Body & Glutes ---
+  } else if (/\b(glute bridge|hip thrust|hip lift)\b/.test(name)) {
+    archetypeKey = 'glute_bridge';
+    params.equipmentKind = isBar ? 'freeBarbell' : 'none';
+  } else if (/\b(leg press)\b/.test(name)) {
+    archetypeKey = 'leg_press';
+    params.equipmentKind = 'benchOnly';
+  } else if (/\b(leg extension)\b/.test(name)) {
+    archetypeKey = 'leg_extension';
+    params.equipmentKind = 'benchOnly';
+  } else if (/\b(leg curl|hamstring curl)\b/.test(name)) {
+    archetypeKey = 'leg_curl';
+    params.equipmentKind = 'benchOnly';
+  } else if (/\b(hip abduction|hip adduction|abductor|adductor|hip extension|donkey kick|glute.*kick)\b/.test(name)) {
+    archetypeKey = 'hip_kickback';
+    if (/\b(abduction|abductor)\b/.test(name)) params.variant = 'abduction';
+    else if (/\b(adduction|adductor)\b/.test(name)) params.variant = 'adduction';
+    else params.variant = 'donkey';
+    params.equipmentKind = 'none';
+  } else if (/\b(front squat|goblet squat|pistol|single leg squat)\b/.test(name)) {
+    archetypeKey = 'front_squat';
+    if (/\b(pistol|single leg squat)\b/.test(name)) {
+      params.variant = 'pistol';
+      params.equipmentKind = 'none';
+    } else if (/\bgoblet\b/.test(name) || (isDB && !isBar)) {
+      params.variant = 'goblet';
+      params.equipmentKind = 'dumbbells';
+    } else {
+      params.variant = 'front';
+      params.equipmentKind = 'freeBarbell';
+    }
+
+  // --- Upper Body Push, Pull & Isolation ---
+  } else if (/\b(dip|dips)\b/.test(name)) {
     archetypeKey = 'dip';
     params.tricepsBias = target === 'triceps';
   } else if (/\b(push-?up|push up)\b/.test(name)) {
     archetypeKey = 'pushup';
+  } else if (/\b(pullover)\b/.test(name)) {
+    archetypeKey = 'pullover';
+    params.equipmentKind = isBar ? 'benchPress' : 'benchDumbbells';
+  } else if (/\b(skull|skullcrusher|lying.*tricep|lying.*extension|french press)\b/.test(name)) {
+    archetypeKey = 'skull_crusher';
+    params.equipmentKind = isDB && !isBar ? 'benchDumbbells' : 'benchPress';
+  } else if (/\b(pushdown)\b/.test(name)) {
+    archetypeKey = 'triceps_pushdown';
+    params.equipmentKind = isDB ? 'dumbbells' : 'none';
+  } else if (/\b(pulldown|pull-down)\b/.test(name)) {
+    archetypeKey = 'lat_pulldown';
+    params.equipmentKind = isCable || !isBar ? 'cablePulldown' : 'freeBarbell';
+  } else if (/\b(pull-?up|chin-?up|muscle-?up)\b/.test(name)) {
+    archetypeKey = 'pullup';
+    if (/\bchin-?up\b/.test(name)) params.pronation = 'supinated';
+  } else if (/\b(upright row|face pull)\b/.test(name)) {
+    archetypeKey = 'upright_row';
+    params.variant = /\bface pull\b/.test(name) ? 'face_pull' : 'upright_row';
+    params.equipmentKind =
+      params.variant === 'face_pull' ? 'none' : isDB ? 'dumbbells' : 'freeBarbell';
+  } else if (/\b(seated.*row|cable.*row|low.*row|v-bar.*row)\b/.test(name)) {
+    archetypeKey = 'seated_row';
+    params.equipmentKind = isDB ? 'dumbbells' : 'benchOnly';
+  } else if (/\b(wrist curl|wrist roller|forearm)\b/.test(name)) {
+    archetypeKey = 'wrist_curl';
+    params.equipmentKind = isBar ? 'freeBarbell' : 'dumbbells';
+    if (!params.pronation) {
+      params.pronation = /\b(reverse|palms down)\b/.test(name) ? 'pronated' : 'supinated';
+    }
   } else if (/\b(bench press|chest press|floor press|incline.*press|decline.*press)\b/.test(name)) {
     archetypeKey = 'bench_press';
     params.equipmentKind = isDB ? 'benchDumbbells' : 'benchPress';
@@ -110,53 +239,54 @@ export function compileExerciseAnimation(exRecord) {
     archetypeKey = 'raise_delts';
     params.plane = 'front';
     modifiers.push('front-plane');
-  } else if (/\b(lateral raise|side raise|rear.*raise|upright row)\b/.test(name)) {
+  } else if (/\b(lateral raise|side raise|rear.*raise)\b/.test(name)) {
     archetypeKey = 'raise_delts';
     params.plane = /\brear\b/.test(name) ? 'rear' : 'lateral';
-  } else if (/\b(pull-?up|chin-?up|muscle-?up|pulldown|pull-down)\b/.test(name)) {
-    archetypeKey = 'pullup';
-    if (/\bchin-?up\b/.test(name)) params.pronation = 'supinated';
-  } else if (/\b(row|face pull|pullover)\b/.test(name)) {
+  } else if (/\brow\b/.test(name)) {
     archetypeKey = 'bent_row';
     params.equipmentKind = isDB ? 'dumbbells' : 'freeBarbell';
   } else if (/\bcurl\b/.test(name) && bodyPart !== 'upper legs') {
     archetypeKey = 'biceps_curl';
     params.equipmentKind = isBar ? 'freeBarbell' : 'dumbbells';
-  } else if (/\b(tricep|pushdown|skull|kickback|french press|overhead extension|lying extension)\b/.test(name)) {
+  } else if (/\b(tricep|kickback|overhead extension)\b/.test(name)) {
     archetypeKey = 'triceps_ext';
     params.variant = /\bkickback\b/.test(name) ? 'kickback' : 'overhead';
     if (params.variant === 'kickback') modifiers.push('kickback');
   } else if (/\b(lunge|split squat|step-?up|bulgarian)\b/.test(name)) {
     archetypeKey = 'lunge';
     params.equipmentKind = isDB ? 'dumbbells' : 'none';
-  } else if (/\b(squat|hack|sissy|thruster)\b/.test(name)) {
+  } else if (/\b(squat|hack|sissy)\b/.test(name)) {
     archetypeKey = 'squat';
     params.equipmentKind = isBar ? 'squatRack' : isDB ? 'dumbbells' : 'none';
-  } else if (/\b(deadlift|good morning|romanian|rdl|hyperextension|swing)\b/.test(name)) {
+  } else if (/\b(deadlift|romanian|rdl)\b/.test(name)) {
     archetypeKey = 'deadlift';
-    params.rdl = /\b(romanian|rdl|stiff|straight|good morning)\b/.test(name);
+    params.rdl = /\b(romanian|rdl|stiff|straight)\b/.test(name);
     if (params.rdl) modifiers.push('hinge-rdl');
     params.equipmentKind = isDB ? 'dumbbells' : 'deadliftPlatform';
   } else if (/\b(calf|heel raise|toe raise)\b/.test(name)) {
     archetypeKey = 'calf_raise';
     params.equipmentKind = isDB ? 'dumbbells' : 'none';
-  } else if (/\b(crunch|sit-?up|sit up|leg raise|knee raise|v-up|jackknife|twist|plank|dead bug|hollow)\b/.test(name)) {
+  } else if (/\b(crunch|sit-?up|sit up|leg raise|knee raise|v-up|jackknife|twist|dead bug|hollow|air bike)\b/.test(name)) {
     archetypeKey = 'core_crunch';
     params.variant = /\b(leg raise|knee raise|v-up|flutter|scissor)\b/.test(name) ? 'leg_raise' : 'crunch';
-    params.twist = /\b(twist|oblique|bicycle|russian)\b/.test(name);
+    params.twist = /\b(twist|oblique|bicycle|air bike)\b/.test(name);
     if (params.twist) modifiers.push('rotational');
   } else {
-    // Smart fallback by anatomical body_part / target so EVERY exercise in the 1,324 dataset is playable!
+    // Smart anatomical fallback for any non-curated dataset record
     if (bodyPart === 'chest') {
       archetypeKey = isBar || isDB ? 'bench_press' : 'pushup';
       params.equipmentKind = isDB ? 'benchDumbbells' : isBar ? 'benchPress' : 'floorMat';
     } else if (bodyPart === 'back') {
-      archetypeKey = target === 'lats' ? 'pullup' : 'bent_row';
-      params.equipmentKind = archetypeKey === 'pullup' ? 'pullupRig' : isDB ? 'dumbbells' : 'freeBarbell';
+      archetypeKey = target === 'lats' ? 'lat_pulldown' : 'bent_row';
+      params.equipmentKind =
+        archetypeKey === 'lat_pulldown' ? 'cablePulldown' : isDB ? 'dumbbells' : 'freeBarbell';
     } else if (bodyPart === 'shoulders') {
       archetypeKey = 'raise_delts';
       params.equipmentKind = 'dumbbells';
-    } else if (bodyPart === 'upper arms' || bodyPart === 'lower arms') {
+    } else if (bodyPart === 'lower arms') {
+      archetypeKey = 'wrist_curl';
+      params.equipmentKind = isBar ? 'freeBarbell' : 'dumbbells';
+    } else if (bodyPart === 'upper arms') {
       archetypeKey = target === 'triceps' ? 'triceps_ext' : 'biceps_curl';
       params.equipmentKind = isBar ? 'freeBarbell' : 'dumbbells';
     } else if (bodyPart === 'lower legs') {
@@ -165,10 +295,16 @@ export function compileExerciseAnimation(exRecord) {
     } else if (bodyPart === 'waist') {
       archetypeKey = 'core_crunch';
       params.equipmentKind = 'floorMat';
+    } else if (bodyPart === 'cardio') {
+      archetypeKey = 'jumping_jack';
+      params.equipmentKind = 'none';
     } else if (target === 'hamstrings') {
       archetypeKey = 'deadlift';
       params.rdl = true;
       params.equipmentKind = isDB ? 'dumbbells' : 'deadliftPlatform';
+    } else if (target === 'glutes') {
+      archetypeKey = 'glute_bridge';
+      params.equipmentKind = isBar ? 'freeBarbell' : 'none';
     } else {
       archetypeKey = 'squat';
       params.equipmentKind = isBar ? 'squatRack' : isDB ? 'dumbbells' : 'none';
@@ -182,15 +318,18 @@ export function compileExerciseAnimation(exRecord) {
 
   const cleanName = exRecord.name.replace(/\b\w/g, (c) => c.toUpperCase());
   const parenMatch = cleanName.match(/^([^(]+)(\(.+\))$/);
-  const displayTitle = parenMatch ? parenMatch[1].trim() : cleanName;
-  const displaySubtitle = parenMatch
-    ? parenMatch[2].trim()
-    : `(${exRecord.equipment.replace(/\b\w/g, (c) => c.toUpperCase())})`;
+  const displayTitle = curated?.title || (parenMatch ? parenMatch[1].trim() : cleanName);
+  const displaySubtitle =
+    curated?.subtitle ||
+    (parenMatch
+      ? parenMatch[2].trim()
+      : `(${exRecord.equipment.replace(/\b\w/g, (c) => c.toUpperCase())})`);
 
   return {
     id: exRecord.id,
     displayTitle,
     displaySubtitle,
+    category: curated?.category || null,
     equipmentKind,
     cycleSec: 2.7,
     camera: arch.defaultCamera,

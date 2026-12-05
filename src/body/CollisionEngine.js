@@ -199,7 +199,12 @@ export function buildEquipmentColliders(equipment, kind) {
         );
       }
     }
-  } else if (kind === 'squatRack' || kind === 'deadliftPlatform' || kind === 'freeBarbell') {
+  } else if (
+    kind === 'squatRack' ||
+    kind === 'deadliftPlatform' ||
+    kind === 'freeBarbell' ||
+    kind === 'cablePulldown'
+  ) {
     const bp = equipment.powerRig.barbell.position;
     capsules.push({
       name: 'barbellShaft',
@@ -335,12 +340,14 @@ export function auditCollisions(rig, equipment, kind = 'none', toleranceM = -0.0
       check('head vs barbell', capsuleCapsuleClearance(body.head, bar));
       check('neck vs barbell', capsuleCapsuleClearance(body.neck, bar));
     }
-  } else if (kind === 'deadliftPlatform' || kind === 'freeBarbell') {
+  } else if (kind === 'deadliftPlatform' || kind === 'freeBarbell' || kind === 'cablePulldown') {
     const bar = eq.capsules[0];
     if (bar) {
-      check('barbellPlates vs floor', bar.a.y - 0.225);
+      if (kind !== 'cablePulldown') {
+        check('barbellPlates vs floor', bar.a.y - 0.225);
+      }
       const keys =
-        kind === 'freeBarbell'
+        kind === 'freeBarbell' || kind === 'cablePulldown'
           ? ['shinL', 'shinR', 'kneeL', 'kneeR', 'thighL', 'thighR', 'pelvis', 'midTorso', 'chest', 'neck', 'head']
           : ['shinL', 'shinR', 'kneeL', 'kneeR', 'thighL', 'thighR'];
       for (const k of keys) {

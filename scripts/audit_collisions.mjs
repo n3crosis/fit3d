@@ -16,7 +16,9 @@ import * as THREE from 'three';
 import { HumanBodyRig } from '../src/body/HumanBodyRig.js';
 import { GymEquipmentManager } from '../src/equipment/GymEquipment.js';
 import { ANIMATED_EXERCISES } from '../src/animations/ExerciseAnimations.js';
-import { MOTION_ARCHETYPES } from '../src/engine/MotionArchetypes.js';
+import { MOTION_ARCHETYPES, PACK_AUDIT_VARIANTS } from '../src/engine/MotionArchetypes.js';
+import { COMMERCIAL_GYM_LIBRARY } from '../src/engine/CommercialGymCatalog.js';
+import { compileExerciseAnimation } from '../src/engine/ExerciseCompiler.js';
 import { HalfPhysicsSolver } from '../src/physics/HalfPhysicsSolver.js';
 
 function loadRigInNode(glbPath, musclesPath) {
@@ -245,11 +247,12 @@ for (const ex of ANIMATED_EXERCISES) {
   auditRunner(`#${ex.id} ${ex.displayTitle}`, ex.equipmentKind, (p) => ex.evaluate(rig, equipment, p), { isDip, fixedHandAnchor });
 }
 
-console.log('\n=== 2. Generalized Motion Archetypes (15 × 41 = 615 Frames via HalfPhysicsSolver) ===\n');
-for (const [key, arch] of Object.entries(MOTION_ARCHETYPES)) {
+const archEntries = Object.entries(MOTION_ARCHETYPES);
+console.log(`\n=== 2. Generalized Motion Archetypes (${archEntries.length} × 41 = ${archEntries.length * 41} Frames) ===\n`);
+for (const [key, arch] of archEntries) {
   totalFrames += SAMPLES + 1;
   const kind = arch.defaultEquipment;
-  const fixedHandAnchor = key === 'dip' || key === 'pullup' || key === 'pushup';
+  const fixedHandAnchor = Boolean(arch.fixedHandAnchor) || key === 'dip' || key === 'pullup' || key === 'pushup';
   auditRunner(`arch:${key}`, kind, (p) => arch.evaluate(rig, equipment, p, { equipmentKind: kind }), {
     isDip: key === 'dip',
     isPushup: key === 'pushup',
@@ -257,7 +260,7 @@ for (const [key, arch] of Object.entries(MOTION_ARCHETYPES)) {
   });
 }
 
-console.log('\n=== 3. Key Equipment & Plane Variants (11 × 41 = 451 Frames) ===\n');
+console.log('\n=== 3. Equipment & Plane Variants ===\n');
 const variants = [
   ['var:bench_press(DB)', 'benchDumbbells', (p) => MOTION_ARCHETYPES.bench_press.evaluate(rig, equipment, p, { equipmentKind: 'benchDumbbells' }), {}],
   ['var:overhead_press(bar)', 'freeBarbell', (p) => MOTION_ARCHETYPES.overhead_press.evaluate(rig, equipment, p, { equipmentKind: 'freeBarbell' }), {}],
@@ -271,9 +274,45 @@ const variants = [
   ['var:deadlift(RDL)', 'deadliftPlatform', (p) => MOTION_ARCHETYPES.deadlift.evaluate(rig, equipment, p, { rdl: true }), {}],
   ['var:deadlift(sumo)', 'deadliftPlatform', (p) => MOTION_ARCHETYPES.deadlift.evaluate(rig, equipment, p, { sumo: true }), {}],
 ];
+for (const v of PACK_AUDIT_VARIANTS) {
+  const arch = MOTION_ARCHETYPES[v.archetype];
+  const kind = v.params?.equipmentKind || arch.defaultEquipment || 'none';
+  variants.push([
+    `var:${v.label}`,
+    kind,
+    (p) => arch.evaluate(rig, equipment, p, { equipmentKind: kind, ...(v.params || {}) }),
+    { fixedHandAnchor: Boolean(v.fixedHandAnchor ?? arch.fixedHandAnchor) },
+  ]);
+}
 for (const [label, kind, fn, opts] of variants) {
   totalFrames += SAMPLES + 1;
   auditRunner(label, kind, fn, opts);
+}
+
+console.log(`\n=== 4. Commercial Gym Library (${COMMERCIAL_GYM_LIBRARY.length} Exercises × 41 = ${COMMERCIAL_GYM_LIBRARY.length * 41} Frames) ===\n`);
+const allExercises = JSON.parse(fs.readFileSync(path.join(rootDir, 'public/data/exercises.json'), 'utf8'));
+const exById = new Map(allExercises.map((e) => [e.id, e]));
+for (const item of COMMERCIAL_GYM_LIBRARY) {
+  const ex = exById.get(item.id);
+  if (!ex) {
+    console.log(`FAIL  gym:${item.id} ${item.title} | MISSING FROM DATASET`);
+    totalViolations++;
+    continue;
+  }
+  const spec = compileExerciseAnimation(ex);
+  totalFrames += SAMPLES + 1;
+  const fixedHandAnchor =
+    spec.archetype === 'dip' ||
+    spec.archetype === 'pullup' ||
+    spec.archetype === 'pushup' ||
+    spec.archetype === 'plank' ||
+    spec.archetype === 'hanging_leg_raise' ||
+    spec.archetype === 'mountain_climber';
+  auditRunner(`gym:${item.title.slice(0, 24)}`, spec.equipmentKind, (p) => spec.evaluate(rig, equipment, p), {
+    isDip: spec.archetype === 'dip',
+    isPushup: spec.archetype === 'pushup',
+    fixedHandAnchor,
+  });
 }
 
 console.log('\n=== Summary ===');

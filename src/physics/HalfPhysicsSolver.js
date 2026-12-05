@@ -180,11 +180,16 @@ export class HalfPhysicsSolver {
       }
 
       // 3. Real Skinned-Surface Barbell Contact & Clearance Projection (Squat back shelf, Deadlift/Row legs!)
-      if (kind === 'deadliftPlatform' || kind === 'squatRack' || kind === 'freeBarbell') {
+      if (
+        kind === 'deadliftPlatform' ||
+        kind === 'squatRack' ||
+        kind === 'freeBarbell' ||
+        kind === 'cablePulldown'
+      ) {
         const bp = equipment.powerRig.barbell.position;
         const barR = 0.0145;
         let barMoved = false;
-        if (bp.y < 0.225) {
+        if (kind !== 'cablePulldown' && bp.y < 0.225) {
           bp.y = 0.225;
           barMoved = true;
           corrections++;
@@ -217,7 +222,7 @@ export class HalfPhysicsSolver {
             barMoved = true;
             corrections++;
           }
-        } else if (kind === 'deadliftPlatform' || kind === 'freeBarbell') {
+        } else if (kind === 'deadliftPlatform' || kind === 'freeBarbell' || kind === 'cablePulldown') {
           let minAllowedZ = bp.z;
           const clearanceR = barR + 0.005;
           if (rig.surfaceProbes?.frontLegs?.length) {
@@ -230,7 +235,7 @@ export class HalfPhysicsSolver {
               }
             });
           }
-          if (kind === 'freeBarbell' && rig.surfaceProbes?.frontChest?.length) {
+          if ((kind === 'freeBarbell' || kind === 'cablePulldown') && rig.surfaceProbes?.frontChest?.length) {
             rig.sampleSurfaceProbes('frontChest', (wx, wy, wz) => {
               if (Math.abs(wx) > 0.30) return;
               const dy = wy - bp.y;
@@ -244,7 +249,7 @@ export class HalfPhysicsSolver {
           const caps = buildBodyCapsules(rig);
           const barCap = { a: new THREE.Vector3(-0.7, bp.y, minAllowedZ), b: new THREE.Vector3(0.7, bp.y, minAllowedZ), r: 0.015 };
           const checkKeys =
-            kind === 'freeBarbell'
+            kind === 'freeBarbell' || kind === 'cablePulldown'
               ? ['shinL', 'shinR', 'kneeL', 'kneeR', 'thighL', 'thighR', 'pelvis', 'midTorso', 'chest', 'neck', 'head']
               : ['shinL', 'shinR', 'kneeL', 'kneeR', 'thighL', 'thighR'];
           for (const k of checkKeys) {

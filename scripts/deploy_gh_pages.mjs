@@ -14,12 +14,13 @@ const distDir = path.join(rootDir, 'dist');
 const shouldPush = !process.argv.includes('--no-push');
 
 function run(cmd, args, opts = {}) {
-  return execFileSync(cmd, args, {
+  const out = execFileSync(cmd, args, {
     cwd: rootDir,
     encoding: 'utf8',
     stdio: opts.stdio || 'pipe',
     env: { ...process.env, ...(opts.env || {}) },
-  }).trim();
+  });
+  return (out || '').trim();
 }
 
 // 1. Build production bundle into dist/
