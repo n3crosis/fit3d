@@ -231,7 +231,7 @@ export class GymEquipmentManager {
   setActive(kind) {
     this.dipTower.group.visible = kind === 'dipTower';
     this.pullupRig.group.visible = kind === 'pullupRig';
-    this.benchRig.group.visible = kind === 'benchPress' || kind === 'benchDumbbells';
+    this.benchRig.group.visible = kind === 'benchPress' || kind === 'benchDumbbells' || kind === 'benchOnly';
     this.benchRig.barbell.visible = kind === 'benchPress';
     this.powerRig.group.visible = kind === 'squatRack' || kind === 'deadliftPlatform' || kind === 'freeBarbell';
     this.dumbbells.group.visible = kind === 'dumbbells' || kind === 'benchDumbbells';

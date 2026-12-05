@@ -519,7 +519,7 @@ for (let off = 0, idx = 0; off < gz.length; off += MAX_CHUNK, idx++) {
   const slice = gz.subarray(off, Math.min(gz.length, off + MAX_CHUNK));
   const fname = `body.zbin.${idx}`;
   fs.writeFileSync(path.join(chunksDir, fname), slice);
-  chunks.push({ url: `/models/chunks/${fname}`, bytes: slice.length });
+  chunks.push({ url: `./models/chunks/${fname}`, bytes: slice.length });
 }
 const manifest = {
   version: 1,

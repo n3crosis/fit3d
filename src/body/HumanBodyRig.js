@@ -256,8 +256,8 @@ export class HumanBodyRig {
   }
 
   static async load(
-    modelUrl = '/models/body_manifest.json',
-    musclesUrl = '/data/muscles.json'
+    modelUrl = './models/body_manifest.json',
+    musclesUrl = './data/muscles.json'
   ) {
     const loader = new GLTFLoader();
 
@@ -270,8 +270,9 @@ export class HumanBodyRig {
         // Fetch all <=460 KB chunks in parallel and verify every chunk's exact byte length
         const buffers = await Promise.all(
           manifest.chunks.map(async (c, i) => {
-            const res = await fetch(c.url);
-            if (!res.ok) throw new Error(`Failed to fetch chunk ${i} (${c.url}): ${res.status}`);
+            const chunkUrl = c.url.startsWith('/') ? `.${c.url}` : c.url;
+            const res = await fetch(chunkUrl);
+            if (!res.ok) throw new Error(`Failed to fetch chunk ${i} (${chunkUrl}): ${res.status}`);
             const ab = await res.arrayBuffer();
             if (ab.byteLength !== c.bytes) {
               throw new Error(

@@ -881,7 +881,7 @@ if (isSoftwareGL) {
 // ---------------------------------------------------------------------------
 async function fetchExercisesCatalog() {
   try {
-    const res = await fetch('/data/exercises.zbin');
+    const res = await fetch('./data/exercises.zbin');
     if (res.ok) {
       const ab = await res.arrayBuffer();
       const bytes = new Uint8Array(ab);
@@ -895,7 +895,7 @@ async function fetchExercisesCatalog() {
   } catch {
     // Fall back to uncompressed JSON below
   }
-  const fallback = await fetch('/data/exercises.json');
+  const fallback = await fetch('./data/exercises.json');
   if (!fallback.ok) throw new Error(`Failed to load exercises catalog: ${fallback.status}`);
   return fallback.json();
 }
@@ -903,7 +903,7 @@ async function fetchExercisesCatalog() {
 async function init() {
   try {
     const [loadedRig, exercisesData] = await Promise.all([
-      HumanBodyRig.load('/models/body_manifest.json', '/data/muscles.json'),
+      HumanBodyRig.load('./models/body_manifest.json', './data/muscles.json'),
       fetchExercisesCatalog(),
     ]);
 

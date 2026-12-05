@@ -174,7 +174,7 @@ export function buildEquipmentColliders(equipment, kind) {
       b: new THREE.Vector3(0.70, 2.18, 0.16),
       r: 0.021,
     });
-  } else if (kind === 'benchPress' || kind === 'benchDumbbells') {
+  } else if (kind === 'benchPress' || kind === 'benchDumbbells' || kind === 'benchOnly') {
     boxes.push({
       name: 'benchPad',
       min: new THREE.Vector3(-0.155, 0.392, -0.73),
@@ -188,7 +188,7 @@ export function buildEquipmentColliders(equipment, kind) {
         b: new THREE.Vector3(0.70, bp.y, bp.z),
         r: 0.015,
       });
-    } else {
+    } else if (kind === 'benchDumbbells') {
       for (const [side, db] of [['L', equipment.dumbbells.left], ['R', equipment.dumbbells.right]]) {
         db.updateWorldMatrix(true, false);
         const headA = new THREE.Vector3(0, 0, 0.105).applyMatrix4(db.matrixWorld);
@@ -305,7 +305,7 @@ export function auditCollisions(rig, equipment, kind = 'none', toleranceM = -0.0
       check('neck vs pullupBar', capsuleCapsuleClearance(body.neck, bar));
       check('chest vs pullupBar', capsuleCapsuleClearance(body.chest, bar));
     }
-  } else if (kind === 'benchPress' || kind === 'benchDumbbells') {
+  } else if (kind === 'benchPress' || kind === 'benchDumbbells' || kind === 'benchOnly') {
     const pad = eq.boxes[0];
     if (pad) {
       for (const k of ['head', 'chest', 'midTorso', 'pelvis']) {
@@ -322,7 +322,7 @@ export function auditCollisions(rig, equipment, kind = 'none', toleranceM = -0.0
         check('chest vs barbell', capsuleCapsuleClearance(body.chest, bar));
         check('midTorso vs barbell', capsuleCapsuleClearance(body.midTorso, bar));
       }
-    } else {
+    } else if (kind === 'benchDumbbells') {
       for (const headCap of eq.capsules) {
         for (const k of ['head', 'neck', 'chest', 'midTorso', 'pelvis', 'thighL', 'thighR']) {
           check(`${headCap.name} vs ${body[k].name}`, capsuleCapsuleClearance(headCap, body[k]));

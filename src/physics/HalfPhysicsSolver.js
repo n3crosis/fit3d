@@ -125,7 +125,7 @@ export class HalfPhysicsSolver {
       }
 
       // 2. Bench pad support projection
-      if (kind === 'benchPress' || kind === 'benchDumbbells') {
+      if (kind === 'benchPress' || kind === 'benchDumbbells' || kind === 'benchOnly') {
         const caps = buildBodyCapsules(rig);
         let maxSink = 0;
         for (const k of ['head', 'chest', 'midTorso', 'pelvis']) {
