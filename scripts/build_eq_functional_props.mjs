@@ -405,8 +405,8 @@ function buildTrapBar() {
 
 /**
  * 3. Technogym 65 cm Stability / Wellness Ball (`fp_stability_ball.glb` <= 110 KB)
- *    From `wellness_ball_active.glb` (4,596 tris), scaled to exact diameter 0.650 m (r = 0.325 m),
- *    grounded strictly at Y = 0.000 m (center = (0, 0.325, 0), top = 0.650 m).
+ *    From `wellness_ball_active.glb` (raw 55 cm Wellness Ball Active), uniformly scaled 1.18x (0% distortion)
+ *    to the official 65 cm Technogym Wellness Ball diameter (~0.650 m, r = 0.325 m), grounded at Y = 0.000 m.
  */
 function buildStabilityBall() {
   const src = loadGlbDoc(resolveSource('wellness_ball_active.glb'));
@@ -419,9 +419,10 @@ function buildStabilityBall() {
   const doc = cloneDoc(src, sphereParts.map((p) => clonePart(p)));
   const rawB = computeDocBounds(doc);
   const targetDia = 0.650;
+  // Pure uniform isotropic scale (1.1818x -> official 65 cm Wellness Ball, 0.0% aspect distortion!)
+  const uniformScale = targetDia / rawB.size[0];
 
   // Clean dark-studio Technogym Wellness Ball PBR: matte charcoal fabric + subtle Technogym yellow equator seam
-  // Stripping redundant tiled UV seams lets vertices weld seamlessly across the whole sphere (~60 KB & 100% round!)
   for (const p of doc.parts) p.uvs = null;
   if (doc.materials[1]?.pbrMetallicRoughness) {
     delete doc.materials[1].pbrMetallicRoughness.baseColorTexture;
@@ -440,16 +441,14 @@ function buildStabilityBall() {
 
   transformDoc(doc, {
     preTranslate: [-rawB.center[0], -rawB.center[1], -rawB.center[2]],
-    scale: [targetDia / rawB.size[0], targetDia / rawB.size[1], targetDia / rawB.size[2]],
+    scale: [uniformScale, uniformScale, uniformScale],
     recenterXZ: true,
     groundY: 0.000,
   });
 
   // Gentle simplification preserving razor-smooth spherical polar curvature
   simplifyDocGeometry(doc, { targetTris: 2600, error: 0.004, lockBorder: false, creaseDeg: 65 });
-  const postB = computeDocBounds(doc);
   transformDoc(doc, {
-    scale: [targetDia / postB.size[0], targetDia / postB.size[1], targetDia / postB.size[2]],
     recenterXZ: true,
     groundY: 0.000,
   });
@@ -459,15 +458,15 @@ function buildStabilityBall() {
     'Stability / Wellness Ball',
     info,
     110,
-    'Diameter 0.650 m (r=0.325 m), grounded at Y=0.000 m, center=(0, 0.325, 0), topY=0.650 m'
+    `Pure uniform scale=${uniformScale.toFixed(4)}x (0% distortion), grounded at Y=0.000 m, topY=${info.bounds.max[1].toFixed(3)} m`
   );
   return info;
 }
 
 /**
  * 4. Technogym Medicine Ball (`fp_medicine_ball.glb` <= 80 KB)
- *    Extracted from `skilltools_storage.glb` (32.3 cm textured ball mat=11),
- *    uniformly scaled to exact diameter 0.290 m (r = 0.145 m) centered at (0, 0, 0).
+ *    Extracted from `skilltools_storage.glb` at strict 1:1 scale = 1.0 (authentic 32.3 cm Technogym Med Ball,
+ *    r = 0.1615 m, centered strictly at (0, 0, 0) for two-hand tracking).
  */
 function buildMedicineBall(stSrc, stExp) {
   const ball = stExp.parts.find(
@@ -477,13 +476,9 @@ function buildMedicineBall(stSrc, stExp) {
 
   const doc = cloneDoc(stSrc, [clonePart(ball)]);
   const b = ball.bounds;
-  const rawDia = (b.size[0] + b.size[1] + b.size[2]) / 3;
-  const targetDia = 0.290;
-  const s = targetDia / rawDia;
 
   transformDoc(doc, {
     preTranslate: [-b.center[0], -b.center[1], -b.center[2]],
-    scale: [s, s, s],
     recenterXYZ: true,
   });
 
@@ -496,15 +491,16 @@ function buildMedicineBall(stSrc, stExp) {
     'Medicine Ball',
     info,
     80,
-    'Diameter 0.290 m (r=0.145 m), centered strictly at (0, 0, 0) for two-hand tracking'
+    `Strict 1:1 scale=1.0, diameter=${info.bounds.size[0].toFixed(3)} m (r=${(info.bounds.size[0] * 0.5).toFixed(4)} m), centered at (0,0,0)`
   );
   return info;
 }
 
 /**
  * 5. Technogym Balance Dome / BOSU Ball (`fp_bosu_ball.glb` <= 110 KB)
- *    Extracted from `skilltools_storage.glb` (mat=2, mat=9 textured dome, mat=10 flat base/rim).
- *    Rotated +90 deg around Z so flat circular base sits at Y=0.000 m and dome apex rises to Y=0.240 m!
+ *    Extracted from `skilltools_storage.glb` (mat=2 base disk, mat=9 dome, mat=10 flat circular rim).
+ *    Un-tilted from its exact 25.25 deg rack lean (rotateZ = +64.75 deg) at STRICT 1:1 scale = 1.0!
+ *    Flat circular base sits 100% level at Y = 0.000 m, symmetric dome apex at topY = 0.212 m, dia = 0.611 m!
  */
 function buildBosuBall(stSrc, stExp) {
   const domeParts = stExp.parts.filter(
@@ -521,20 +517,10 @@ function buildBosuBall(stSrc, stExp) {
   const doc = cloneDoc(stSrc, domeParts.map((p) => clonePart(p)));
   const rawB = computeDocBounds(doc);
 
-  // Rotate +PI/2 around Z: +X (dome apex) -> +Y (UP), -X (flat circular base) -> floor Y=0!
+  // Exact rack un-tilt angle (64.75 deg around Z) levels the circular base rim (mat=10) flat onto Y = 0.000 m at 1:1 scale!
   transformDoc(doc, {
     preTranslate: [-rawB.center[0], -rawB.center[1], -rawB.center[2]],
-    rotateZ: Math.PI / 2,
-    recenterXZ: true,
-    groundY: 0.000,
-  });
-
-  // Calibrate to standard BOSU dimensions: ~0.58 m circular diameter x exact 0.240 m dome height
-  const rotB = computeDocBounds(doc);
-  const targetDia = 0.580;
-  const targetH = 0.240;
-  transformDoc(doc, {
-    scale: [targetDia / rotB.size[0], targetH / rotB.size[1], targetDia / rotB.size[2]],
+    rotateZ: (64.75 * Math.PI) / 180,
     recenterXZ: true,
     groundY: 0.000,
   });
@@ -554,15 +540,15 @@ function buildBosuBall(stSrc, stExp) {
     'BOSU / Balance Dome',
     info,
     110,
-    'Flat base grounded at Y=0.000 m, dome apex topY=0.240 m, circular dia=0.580 m (r=0.290 m)'
+    `Strict 1:1 scale=1.0 (un-tilted 64.75deg), flat base Y=0.000 m, symmetric dome topY=${info.bounds.max[1].toFixed(3)} m`
   );
   return info;
 }
 
 /**
  * 6. Technogym Skilltools Foam Roller (`fp_foam_roller.glb` <= 60 KB)
- *    Extracted from `skilltools_storage.glb` (1 roller: mat=21 textured cylinder + mat=22 inner core).
- *    Cylinder axis oriented along local X (width 0.450 m, r = 0.070 m), grounded at Y = 0.000 m.
+ *    Extracted from `skilltools_storage.glb` at STRICT 1:1 scale = 1.0 (authentic 32.4 cm wide x 13.5 cm dia).
+ *    Cylinder axis oriented along local X, grounded strictly at Y = 0.000 m (center Y = 0.0675 m, topY = 0.135 m).
  */
 function buildFoamRoller(stSrc, stExp) {
   const rollerParts = stExp.parts.filter(
@@ -578,17 +564,10 @@ function buildFoamRoller(stSrc, stExp) {
   const doc = cloneDoc(stSrc, rollerParts.map((p) => clonePart(p)));
   const rawB = computeDocBounds(doc);
 
-  // Raw axis is along Z (0.324 m); rotateY +PI/2 puts cylinder axis cleanly along local X
+  // Raw axis is along Z (0.324 m); rotateY +PI/2 puts cylinder axis cleanly along local X at strict 1:1 scale = 1.0!
   transformDoc(doc, {
     preTranslate: [-rawB.center[0], -rawB.center[1], -rawB.center[2]],
     rotateY: Math.PI / 2,
-  });
-
-  const rotB = computeDocBounds(doc);
-  const targetLenX = 0.450;
-  const targetDia = 0.140; // r = 0.070 m
-  transformDoc(doc, {
-    scale: [targetLenX / rotB.size[0], targetDia / rotB.size[1], targetDia / rotB.size[2]],
     recenterXZ: true,
     groundY: 0.000,
   });
@@ -604,20 +583,21 @@ function buildFoamRoller(stSrc, stExp) {
     'Foam Roller',
     info,
     60,
-    'Axis along local X (0.450 m wide), r=0.070 m (dia 0.140 m), grounded at Y=0.000 m (center Y=0.070 m)'
+    `Strict 1:1 scale=1.0 along X (${info.bounds.size[0].toFixed(3)} m wide, dia ${info.bounds.size[1].toFixed(3)} m), Y=0.000..${info.bounds.max[1].toFixed(3)} m`
   );
   return info;
 }
 
 /**
  * 7. Technogym Plyo Box (`fp_plyo_box.glb` <= 80 KB)
- *    Extracted from center box in `plyo_boxes.glb`, grounded at Y = 0.000 m with exact topY = 0.500 m.
+ *    Extracted from center commercial 40 cm box in `plyo_boxes.glb` at STRICT 1:1 scale = 1.0!
+ *    Genuine 0.866 m X x 0.403 m Y x 0.768 m Z grounded at Y = 0.000 m, exact topY = 0.403 m.
  */
 function buildPlyoBox() {
   const src = loadGlbDoc(resolveSource('plyo_boxes.glb'));
   const exp = explodeDocComponents(src);
 
-  // Center medium box sits strictly within |center.x| < 0.45 m (7 clean components: base, body, lid, logo, 2 grips, label)
+  // Center genuine 40 cm commercial plyo box sits strictly within |center.x| < 0.45 m
   const boxParts = exp.parts.filter((p) => Math.abs(p.bounds.center[0]) < 0.45);
   if (boxParts.length < 5) {
     throw new Error(`Expected >= 5 center plyo box parts in plyo_boxes.glb, found ${boxParts.length}`);
@@ -626,13 +606,9 @@ function buildPlyoBox() {
   const doc = cloneDoc(src, boxParts.map((p) => clonePart(p)));
   const rawB = computeDocBounds(doc);
 
-  // Calibrate to commercial 20-inch (0.500 m) plyometric box: 0.620 m X x 0.500 m Y x 0.520 m Z
-  const sx = 0.620 / rawB.size[0];
-  const sy = 0.500 / rawB.size[1];
-  const sz = 0.520 / rawB.size[2];
+  // Strict 1:1 scale = 1.0 (zero non-uniform distortion!)
   transformDoc(doc, {
     preTranslate: [-rawB.center[0], -rawB.min[1], -rawB.center[2]],
-    scale: [sx, sy, sz],
     recenterXZ: true,
     groundY: 0.000,
   });
@@ -657,16 +633,15 @@ function buildPlyoBox() {
     'Plyo Box',
     info,
     80,
-    'Grounded strictly at Y=0.000 m, exact topY=0.500 m (0.620 x 0.500 x 0.520 m)'
+    `Strict 1:1 scale=1.0, grounded at Y=0.000 m, exact topY=${info.bounds.max[1].toFixed(3)} m`
   );
   return info;
 }
 
 /**
  * 8. Technogym Speed Jump-Rope / Battle-Rope Handle (`fp_rope_handle.glb` <= 50 KB)
- *    Extracted from `skilltools_storage.glb` (tapered speed rope handle #51, mat=16).
- *    Origin (0, 0, 0) at grip midpoint, handle axis along local Z (length 0.170 m, dia ~0.026 m),
- *    tapered rope-exit nozzle at Z = +0.085 m.
+ *    Extracted from `skilltools_storage.glb` at STRICT 1:1 scale = 1.0 (authentic 21 mm x 178 mm handle).
+ *    Origin (0, 0, 0) at grip midpoint, handle axis along local Z, tapered rope-exit tip at Z = +0.089 m.
  */
 function buildRopeHandle(stSrc, stExp) {
   const handle = stExp.parts.find(
@@ -701,11 +676,10 @@ function buildRopeHandle(stSrc, stExp) {
   };
 
   // Raw handle has tapered tip at minY (-Y) and wider palm grip at maxY (+Y).
-  // rotateX(+PI/2) maps -Y -> +Z (rope exit tip at +Z!) and +Y -> -Z (palm butt at -Z!).
+  // rotateX(+PI/2) maps -Y -> +Z (rope exit tip at +Z!) at STRICT 1:1 scale = 1.0!
   transformDoc(doc, {
     preTranslate: [-b.center[0], -b.center[1], -b.center[2]],
     rotateX: Math.PI / 2,
-    scale: [1.28, 1.28, 0.170 / b.size[1]],
     recenterXYZ: true,
   });
 
@@ -716,51 +690,77 @@ function buildRopeHandle(stSrc, stExp) {
     'Rope Handle',
     info,
     50,
-    'Grip midpoint (0,0,0), axis along local Z (length 0.170 m, dia ~0.027 m), rope tip at Z=+0.085 m'
+    `Strict 1:1 scale=1.0, grip midpoint (0,0,0), axis Z (${info.bounds.size[2].toFixed(3)} m), tip Z=+${info.bounds.max[2].toFixed(3)} m`
   );
   return info;
 }
 
 /**
- * 9. Single Technogym Urethane Handheld Weight Plate (`fp_weight_plate.glb` <= 70 KB)
- *    Extracted from `inclined_bench.glb` (1 authentic Technogym plate + 2 rubber grip cutouts).
- *    Centered at (0, 0, 0), circular face in XY plane (dia 0.360 m, r = 0.180 m, thickness Z ≈ 0.027 m).
+ * 9. Single Technogym 10 kg Urethane Handheld Weight Plate (`fp_weight_plate.glb` <= 70 KB)
+ *    Extracted from genuine 32.0 cm (10 kg) Technogym plate on `scott_bench_pure.glb` at STRICT 1:1 scale = 1.0!
+ *    Centered at (0, 0, 0), circular face in XY plane (dia 0.320 m, r = 0.160 m, thickness Z = 0.024 m).
  */
 function buildWeightPlate() {
-  const { src, plateBody, gripParts, origPlateMat, origGripMat } = extractSingleTechnogymPlateParts();
-  const doc = cloneDoc(src, [clonePart(plateBody, 4), ...gripParts.map((g) => clonePart(g, 0))]);
+  const src = loadGlbDoc(resolveSource('scott_bench_pure.glb'));
+  const exp = explodeDocComponents(src);
 
-  // Raw plate circular face is in YZ plane (thickness along X).
-  // Step 1: RotateY +PI/2 -> circular face in XY plane. Step 2: RotateZ Math.PI -> "TECHNOGYM" reads upright!
-  const scaleFactor = 0.360 / plateBody.bounds.size[1]; // 0.360 / 0.440 = 0.8182
+  const plate = exp.parts.find(
+    (p) => p.materialIndex === 8 && p.bounds.size[1] > 0.30 && Math.abs(Math.abs(p.bounds.center[0]) - 0.478) < 0.015
+  );
+  if (!plate) throw new Error('Could not find genuine 32 cm 10 kg plate in scott_bench_pure.glb');
+
+  const grips = exp.parts.filter(
+    (p) =>
+      p.materialIndex === 7 &&
+      p.indices.length / 3 === 130 &&
+      Math.abs(p.bounds.center[0] - plate.bounds.center[0]) < 0.015
+  );
+
+  // Preserve exact material slot names (`mat_4` outer urethane disc, `mat_0` grip cutouts) for audit compatibility!
+  const pBody = clonePart(plate, 4);
+  const gParts = grips.map((g) => clonePart(g, 0));
+  pBody.uvs = null;
+  for (const g of gParts) g.uvs = null;
+
+  const pc = plate.bounds.center;
+  translatePart(pBody, -pc[0], -pc[1], -pc[2]);
+  for (const g of gParts) translatePart(g, -pc[0], -pc[1], -pc[2]);
+
+  const dummyMat = { pbrMetallicRoughness: { baseColorFactor: [0.05, 0.05, 0.06, 1.0], roughnessFactor: 0.6 } };
+  const doc = {
+    parts: [pBody, ...gParts],
+    materials: [
+      {
+        name: 'TechnogymYellowGripAccent',
+        pbrMetallicRoughness: { baseColorFactor: [0.85, 0.68, 0.04, 1.0], metallicFactor: 0.16, roughnessFactor: 0.44 },
+      },
+      dummyMat,
+      dummyMat,
+      dummyMat,
+      {
+        name: 'TechnogymUrethanePlate',
+        pbrMetallicRoughness: { baseColorFactor: [0.055, 0.060, 0.070, 1.0], metallicFactor: 0.14, roughnessFactor: 0.52 },
+      },
+    ],
+    textures: [],
+    samplers: [],
+    images: [],
+  };
+
+  // Raw plate circular face is in YZ plane (thickness along X); rotateY +PI/2 -> circular face in XY plane at strict 1:1 scale = 1.0!
   transformDoc(doc, {
     rotateY: Math.PI / 2,
-    scale: [scaleFactor, scaleFactor, scaleFactor],
-  });
-  transformDoc(doc, {
-    rotateZ: Math.PI,
     recenterXYZ: true,
   });
 
-  // Preserve authentic textured Technogym plate material + dark rubber grip cutout contrast
-  if (origGripMat?.pbrMetallicRoughness && doc.materials[0]?.pbrMetallicRoughness) {
-    doc.materials[0].pbrMetallicRoughness.baseColorFactor = [0.022, 0.025, 0.030, 1.0];
-  }
-  if (origPlateMat && doc.materials[4]) {
-    doc.materials[4].pbrMetallicRoughness = {
-      ...doc.materials[4].pbrMetallicRoughness,
-      roughnessFactor: 0.52,
-    };
-  }
-
-  compressDocImages(doc, { maxDim: 256, jpegQuality: 76 });
+  simplifyDocGeometry(doc, { targetTris: 1400, error: 0.010, creaseDeg: 40 });
   const merged = mergePartsByMaterial(doc);
   const info = saveGlbDoc(merged, path.join(OUT_DIR, 'fp_weight_plate.glb'));
   logResult(
     'Weight Plate',
     info,
     70,
-    'Centered at (0,0,0), circular face in XY plane (dia 0.360 m, r=0.180 m, thickness Z≈0.027 m), upright logo'
+    `Strict 1:1 scale=1.0 genuine 10 kg plate (dia ${info.bounds.size[0].toFixed(3)} m, r=${(info.bounds.size[0] * 0.5).toFixed(3)} m, thick ${info.bounds.size[2].toFixed(3)} m)`
   );
   return info;
 }

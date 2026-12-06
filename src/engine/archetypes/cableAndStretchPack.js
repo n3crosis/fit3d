@@ -184,26 +184,26 @@ export const CABLE_STRETCH_ARCHETYPES = {
         for (const side of ['L', 'R']) {
           const sgn = side === 'L' ? 1 : -1;
           const w = phaseForSide(cycle01, side, params.alternating);
-          const hx = lerp(0.28, 0.22, w.t);
+          const hx = lerp(0.32, 0.25, w.t);
           const hy = lerp(1.48, 1.86, w.t);
-          const hz = lerp(0.18, 0.08, w.t);
+          const hz = lerp(0.22, 0.12, w.t);
           solveMachineHandleIK(
             rig,
             side,
             new THREE.Vector3(sgn * hx, hy, hz),
             ARCH_HAND_Q.overheadDB[side],
-            new THREE.Vector3(sgn * (hx + 0.14), hy - 0.30, hz + 0.14),
+            new THREE.Vector3(sgn * (hx + 0.10), hy - 0.30, hz + 0.24),
             { clavicleElevate: lerp(4, 20, w.t), clavicleProtract: 0, maxBendDeg: 106, maxTwistDeg: 48 }
           );
         }
         return { pulse: concentric, contraction: t * 0.55 + concentric * 0.45 };
       }
 
-      // Staggered-stance Standing Cable Chest Press stepped cleanly forward of DAP towers (full forward press ROM!)
+      // Staggered-stance Standing Cable Chest Press stepped cleanly forward of 1:1 DAP towers (full forward press ROM!)
       const isIncline = variant === 'chest_incline';
       const isDecline = variant === 'chest_decline';
       rig.applyPose({
-        pelvis: { x: 0, y: -0.04, z: 0.14, pitch: isDecline ? 14 : 10 },
+        pelvis: { x: 0, y: -0.04, z: isDecline ? 0.18 : 0.14, pitch: isDecline ? 14 : 10 },
         spine: { flexion: 3, lateral: 0, twist: 0 },
         neck: { nod: -5, turn: 0, tilt: 0 },
       });
@@ -245,20 +245,20 @@ export const CABLE_STRETCH_ARCHETYPES = {
         }
         let hx, hy, hz, poleX, poleY, poleZ;
         if (isDecline) {
-          // High-to-Low Decline Press: y <= 1.13, |x| <= 0.33 -> locked HIGH 1.72m, +20mm D-handle & cable clearance!
-          hx = lerp(0.33, 0.17, w.t);
+          // High-to-Low Decline Press: y <= 1.13, |x| <= 0.33 -> locked HIGH 1.72m, wide clear cables vs 1:1 DAP!
+          hx = lerp(0.32, 0.17, w.t);
           hy = lerp(1.13, 0.98, w.t);
-          hz = lerp(0.24, 0.62, w.t);
-          poleX = hx + 0.18;
-          poleY = lerp(1.04, 1.04, w.t);
-          poleZ = lerp(0.04, 0.34, w.t);
+          hz = lerp(0.28, 0.66, w.t);
+          poleX = hx + 0.12;
+          poleY = lerp(0.94, 0.96, w.t);
+          poleZ = lerp(0.08, 0.38, w.t);
         } else {
           // Flat/Mid Chest Press: full 40cm forward press lockout, locked HIGH 1.72m from frame 0, wide clear cables!
           hx = lerp(0.32, 0.16, w.t);
           hy = lerp(1.14, 1.18, w.t);
           hz = lerp(0.24, 0.64, w.t);
           poleX = hx + 0.18;
-          poleY = lerp(1.06, 1.12, w.t);
+          poleY = lerp(1.00, 1.06, w.t);
           poleZ = lerp(0.04, 0.36, w.t);
         }
         solveMachineHandleIK(
@@ -403,18 +403,18 @@ export const CABLE_STRETCH_ARCHETYPES = {
       }
 
       if (variant === 'rotation') {
-        // Standing Cable Shoulder External / Internal Rotation: hands stay at y=1.08, |x| in [0.18..0.36] -> HIGH pulley (1.72m)
+        // Standing Cable Shoulder External / Internal Rotation: hands sweep cleanly at y=1.12, |x| in [0.405..0.52] -> LOW pulley (0.36m), wide clear cables!
         for (const side of ['L', 'R']) {
           const sgn = side === 'L' ? 1 : -1;
           const w = phaseForSide(cycle01, side, params.alternating);
-          const hx = lerp(0.18, 0.36, w.t);
-          const hz = lerp(0.36, 0.24, w.t);
+          const hx = lerp(0.405, 0.51, w.t);
+          const hz = lerp(0.34, 0.18, w.t);
           solveMachineHandleIK(
             rig,
             side,
-            new THREE.Vector3(sgn * hx, 1.08, hz),
+            new THREE.Vector3(sgn * hx, 1.10, hz),
             CABLE_HAND_Q.curlNeutral[side],
-            new THREE.Vector3(sgn * 0.26, 1.07, 0.02),
+            new THREE.Vector3(sgn * 0.28, 1.06, -0.02),
             { clavicleElevate: 0, clavicleProtract: lerp(4, -6, w.t), maxBendDeg: 102, maxTwistDeg: 44 }
           );
         }
@@ -1012,20 +1012,12 @@ export const CABLE_STRETCH_ARCHETYPES = {
           pelvis: { x: shiftX, y: lerp(-0.08, -0.24, depth), z: lerp(-0.02, -0.10, depth), pitch: lerp(8, 18, depth) },
           spine: { flexion: lerp(2, 6, depth), lateral: -s * 5, twist: 0 },
           neck: { nod: -6, turn: 0, tilt: 0 },
-          armL: {
-            flexion: hasPlate ? lerp(46, 68, depth) : lerp(24, 54, depth),
-            abduction: hasPlate ? 6 : 16,
-            elbowFlex: hasPlate ? 36 : 24,
-            pronation: 95,
-            grip: hasPlate ? 1.0 : 0.1,
-          },
-          armR: {
-            flexion: hasPlate ? lerp(46, 68, depth) : lerp(24, 54, depth),
-            abduction: hasPlate ? 6 : 16,
-            elbowFlex: hasPlate ? 36 : 24,
-            pronation: 95,
-            grip: hasPlate ? 1.0 : 0.1,
-          },
+          ...(hasPlate
+            ? {}
+            : {
+                armL: { flexion: lerp(24, 54, depth), abduction: 16, elbowFlex: 24, pronation: 95, grip: 0.1 },
+                armR: { flexion: lerp(24, 54, depth), abduction: 16, elbowFlex: 24, pronation: 95, grip: 0.1 },
+              }),
         });
         rig.solveLegIK('L', new THREE.Vector3(0.38, 0.066, 0.0), new THREE.Vector3(0.42, 0.44, 0.38), {
           footFlat: true,
@@ -1035,6 +1027,26 @@ export const CABLE_STRETCH_ARCHETYPES = {
           footFlat: true,
           footYaw: -16,
         });
+        if (hasPlate) {
+          // Hold 32 cm 10 kg urethane weight plate cleanly at rim grips (±0.145 m) in front of chest!
+          const chest = rig.getBoneWorldPosition('spine_03', new THREE.Vector3());
+          const plateY = chest.y - 0.04;
+          const plateZ = chest.z + 0.36;
+          for (const side of ['L', 'R']) {
+            const sgn = side === 'L' ? 1 : -1;
+            solveMachineHandleIK(
+              rig,
+              side,
+              new THREE.Vector3(chest.x + sgn * 0.145, plateY, plateZ),
+              CABLE_HAND_Q.curlNeutral[side],
+              new THREE.Vector3(chest.x + sgn * 0.35, plateY - 0.14, plateZ - 0.22),
+              { clavicleElevate: 0, clavicleProtract: 4, maxBendDeg: 98, maxTwistDeg: 44 }
+            );
+          }
+          if (equip && typeof equip.syncDynamicProps === 'function') {
+            equip.syncDynamicProps(rig, 'weightPlate');
+          }
+        }
         return { pulse: 0.3 + 0.7 * depth, contraction: 0.25 + 0.75 * depth };
       }
 
@@ -1242,7 +1254,7 @@ export const CABLE_STRETCH_ARCHETYPES = {
         // Seated Barbell Calf Raise on Flat Bench (`benchFlatBarbell`, barbell resting cleanly across knees!)
         const liftY = lerp(0.0, 0.058, t);
         rig.applyPose({
-          pelvis: { x: 0, y: 0.585 - rig.metrics.pelvisHeight, z: 0.02, pitch: 2 },
+          pelvis: { x: 0, y: 0.598 - rig.metrics.pelvisHeight, z: 0.02, pitch: 2 },
           spine: { flexion: 2, lateral: 0, twist: 0 },
           neck: { nod: -4, turn: 0, tilt: 0 },
         });

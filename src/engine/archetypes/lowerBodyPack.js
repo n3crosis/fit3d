@@ -129,55 +129,60 @@ export const LOWER_BODY_ARCHETYPES = {
     },
   },
 
-  // 2. Seated Leg Extension (Bench Pad Quad Extension, Bilateral or Alternating)
+  // 2. Seated Leg Extension (1:1 Pure Strength Elevated Seat Quad Extension, Bilateral or Alternating)
   leg_extension: {
-    defaultEquipment: 'benchOnly',
-    defaultCamera: { pos: [2.05, 1.38, 2.02], target: [0.0, 0.66, 0.26] },
+    defaultEquipment: 'legExtensionMachine',
+    defaultCamera: { pos: [2.18, 1.54, 2.08], target: [0.0, 0.84, 0.24] },
     evaluate(rig, equip, cycle01, params = {}) {
       const { t, concentric } = repWave(cycle01);
       const wL = phaseForSide(cycle01, 'L', params.alternating);
       const wR = phaseForSide(cycle01, 'R', params.alternating);
 
-      // Seated upright near front edge of floating bench pad (pad top Y = 0.46, Z in [-0.73, 0.45])
+      // Seated on genuine 1:1 elevated Pure Strength seat (Y = 0.56..0.707 m, 15 deg upward slope, Z in [-0.047, 0.481])
+      // with back resting flush against 4-bar adjusted backrest and knees aligned on cam pivot [0, 0.747, 0.501]!
       rig.applyPose({
         pelvis: {
           x: 0,
-          y: 0.585 - rig.metrics.pelvisHeight,
-          z: 0.23,
-          pitch: -7,
+          y: 0.722 - rig.metrics.pelvisHeight,
+          z: 0.142,
+          pitch: -20,
         },
-        spine: { flexion: 4, lateral: 0, twist: 0 },
-        neck: { nod: 4, turn: 0, tilt: 0 },
-        head: { nod: 2, turn: 0, tilt: 0 },
-        // Thighs resting forward over front edge of pad; shins extending smoothly from 92 deg to 8 deg
+        spine: { flexion: -2, lateral: 0, twist: 0 },
+        neck: { nod: 16, turn: 0, tilt: 0 },
+        head: { nod: 8, turn: 0, tilt: 0 },
+        // Thighs follow 15 deg sloped seat flush onto front knee bolster; knees align on pivot Y=0.747m
         legL: {
-          flexion: 82,
-          abduction: 7,
-          externalRot: 3,
-          kneeFlex: lerp(92, 8, wL.t),
-          ankleDorsi: lerp(-6, 12, wL.t),
+          flexion: 81.5,
+          abduction: 6.5,
+          externalRot: 2.5,
+          kneeFlex: lerp(92, 10, wL.t),
+          ankleDorsi: lerp(-24, 6, wL.t),
         },
         legR: {
-          flexion: 82,
-          abduction: 7,
-          externalRot: 3,
-          kneeFlex: lerp(92, 8, wR.t),
-          ankleDorsi: lerp(-6, 12, wR.t),
+          flexion: 81.5,
+          abduction: 6.5,
+          externalRot: 2.5,
+          kneeFlex: lerp(92, 10, wR.t),
+          ankleDorsi: lerp(-24, 6, wR.t),
         },
       });
 
-      // Hands gripping side edges of floating bench pad cleanly outside hips/thighs
+      // Hands grip real 1:1 side handle (+X rubber grip `node_4_c23`) and side rail (-X `node_2_c16`) cleanly outside hips
       for (const side of ['L', 'R']) {
         const sgn = side === 'L' ? 1 : -1;
+        const gripTarget =
+          side === 'L'
+            ? new THREE.Vector3(0.324, 0.705, 0.236)
+            : new THREE.Vector3(-0.278, 0.582, 0.165);
         rig.solveArmIK(
           side,
-          new THREE.Vector3(sgn * 0.215, 0.49, 0.20),
-          new THREE.Vector3(sgn * 0.28, 0.80, 0.04),
+          gripTarget,
+          new THREE.Vector3(sgn * 0.34, 0.85, 0.02),
           {
-            clavicleElevate: -4,
-            clavicleProtract: 2,
-            pronation: 85,
-            wristFlex: -6,
+            clavicleElevate: side === 'R' ? -14 : -4,
+            clavicleProtract: side === 'R' ? 9 : 2,
+            pronation: side === 'L' ? 105 : 85,
+            wristFlex: side === 'L' ? 8 : -6,
             grip: 0.92,
             palmOffset: 0.068,
             maxBendDeg: 100,
@@ -191,55 +196,56 @@ export const LOWER_BODY_ARCHETYPES = {
     },
   },
 
-  // 3. Prone Leg Curl (Face-Down Bench Hamstring Curl, Bilateral or Alternating)
+  // 3. Prone Leg Curl (1:1 Selection 900 Elevated V-Bench Hamstring Curl, Bilateral or Alternating)
   leg_curl: {
-    defaultEquipment: 'benchOnly',
-    defaultCamera: { pos: [2.12, 1.32, -1.78], target: [0.0, 0.62, -0.18] },
+    defaultEquipment: 'legCurlMachine',
+    defaultCamera: { pos: [2.25, 1.56, -1.86], target: [0.0, 0.78, -0.10] },
     evaluate(rig, equip, cycle01, params = {}) {
       const { t, concentric } = repWave(cycle01);
       const wL = phaseForSide(cycle01, 'L', params.alternating);
       const wR = phaseForSide(cycle01, 'R', params.alternating);
 
-      // Prone face-down on floating bench pad (head toward +Z = +0.42, knees right at -Z edge = -0.66)
+      // Prone on genuine 1:1 waist-high V-bench (hip apex Y = 0.748 at Z = -0.19; chest pad slopes -9.8 deg to +Z;
+      // thigh pad slopes -21 deg to -Z; knees sit right at cam pivot [0, 0.647, -0.629])!
       rig.applyPose({
         pelvis: {
           x: 0,
-          y: 0.588 - rig.metrics.pelvisHeight,
-          z: -0.30,
-          pitch: 89,
+          y: 0.858 - rig.metrics.pelvisHeight,
+          z: -0.19,
+          pitch: 99,
         },
-        spine: { flexion: -7, lateral: 0, twist: 0 },
-        neck: { nod: -18, turn: 0, tilt: 0 },
-        head: { nod: -10, turn: 0, tilt: 0 },
-        // Thighs resting smoothly on pad; shins curling upward from 12 deg to 108 deg
+        spine: { flexion: -2, lateral: 0, twist: 0 },
+        neck: { nod: -24, turn: 0, tilt: 0 },
+        head: { nod: -12, turn: 0, tilt: 0 },
+        // Thighs conform flush along -21 deg thigh pad; shins curl smoothly under 1:1 ankle roller
         legL: {
-          flexion: -2,
+          flexion: 32.5,
           abduction: 6.5,
           externalRot: 2,
-          kneeFlex: lerp(12, 108, wL.t),
+          kneeFlex: lerp(22, 108, wL.t),
           ankleDorsi: lerp(-12, 8, wL.t),
         },
         legR: {
-          flexion: -2,
+          flexion: 32.5,
           abduction: 6.5,
           externalRot: 2,
-          kneeFlex: lerp(12, 108, wR.t),
+          kneeFlex: lerp(22, 108, wR.t),
           ankleDorsi: lerp(-12, 8, wR.t),
         },
       });
 
-      // Elbows bent slightly outside the pad while hands grip the front side edges of the bench pad cleanly
+      // Hands reach cleanly around chest pad to grip real 1:1 front handles (`node_3_c4/c5` at X=±0.19, Y=0.415, Z=0.556)
       for (const side of ['L', 'R']) {
         const sgn = side === 'L' ? 1 : -1;
         rig.solveArmIK(
           side,
-          new THREE.Vector3(sgn * 0.19, 0.44, 0.44),
-          new THREE.Vector3(sgn * 0.36, 0.48, 0.22),
+          new THREE.Vector3(sgn * 0.215, 0.422, 0.560),
+          new THREE.Vector3(sgn * 0.37, 0.60, 0.34),
           {
             clavicleElevate: 4,
-            clavicleProtract: 2,
-            pronation: 90,
-            wristFlex: 4,
+            clavicleProtract: 4,
+            pronation: 85,
+            wristFlex: 10,
             grip: 0.92,
             palmOffset: 0.068,
             maxBendDeg: 108,
@@ -253,10 +259,10 @@ export const LOWER_BODY_ARCHETYPES = {
     },
   },
 
-  // 4. 45-Degree Reclined Leg Press (Supine on Bench Pad, Deep Flexion to Lockout)
+  // 4. 45-Degree Reclined Leg Press (1:1 Pure Strength Linear Leg Press, Deep Flexion to Lockout)
   leg_press: {
-    defaultEquipment: 'benchOnly',
-    defaultCamera: { pos: [3.10, 1.54, 2.58], target: [0.0, 0.80, 0.44] },
+    defaultEquipment: 'legPressMachine',
+    defaultCamera: { pos: [3.15, 1.82, 2.05], target: [0.0, 0.78, 0.36] },
     evaluate(rig, equip, cycle01) {
       const { t, concentric } = repWave(cycle01);
 

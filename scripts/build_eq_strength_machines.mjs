@@ -401,7 +401,7 @@ function buildChestPress() {
       if (p.materialIndex === 5 && Math.abs(b.center[0]) > 0.04 && Math.abs(b.center[0]) < 0.14 && b.center[1] > 0.35 && b.center[1] < 0.49 && b.size[2] > 0.40) return true;
       return false;
     },
-    seatShiftY: -0.112,
+    seatShiftY: -0.165,
     dz,
     rawPivotPosSide: [0.5869, 1.6813, 0.0014],
     rawPivotNegSide: [-0.5869, 1.6813, 0.0014],
@@ -412,7 +412,7 @@ function buildChestPress() {
     frameOpts: { targetTris: 5600, protectTris: 260 },
     armOpts: { targetTris: 2000, protectTris: 260 },
   });
-  return { ...meta, seatTopY: 0.468, seatCenterZ: 0.09, backrestFrontZ: -0.18 };
+  return { ...meta, seatTopY: 0.415, seatCenterZ: 0.09, backrestFrontZ: -0.18 };
 }
 
 // ============================================================================
@@ -443,7 +443,7 @@ function buildInclineChestPress() {
       if (p.materialIndex === 1 && Math.abs(b.center[0]) > 0.04 && Math.abs(b.center[0]) < 0.14 && b.center[1] > 0.32 && b.center[1] < 0.45 && b.size[2] > 0.40) return true;
       return false;
     },
-    seatShiftY: -0.055,
+    seatShiftY: -0.110,
     dz,
     rawPivotPosSide: [0.5288, 1.6371, -0.3509],
     rawPivotNegSide: [-0.5288, 1.6371, -0.3509],
@@ -454,7 +454,7 @@ function buildInclineChestPress() {
     frameOpts: { targetTris: 5600, protectTris: 260 },
     armOpts: { targetTris: 2000, protectTris: 260 },
   });
-  return { ...meta, seatTopY: 0.470, seatCenterZ: 0.066, backrestFrontZ: -0.16 };
+  return { ...meta, seatTopY: 0.415, seatCenterZ: 0.066, backrestFrontZ: -0.16 };
 }
 
 // ============================================================================
@@ -484,7 +484,7 @@ function buildShoulderPress() {
       if (p.materialIndex === 2 && b.center[1] > 0.28 && b.center[1] < 0.36 && b.size[2] > 0.32) return true;
       return false;
     },
-    seatShiftY: 0.015,
+    seatShiftY: -0.030,
     dz,
     rawPivotPosSide: [0.2841, 1.3900, -0.5716],
     rawPivotNegSide: [-0.2841, 1.3900, -0.5716],
@@ -495,7 +495,7 @@ function buildShoulderPress() {
     frameOpts: { targetTris: 5800, protectTris: 260 },
     armOpts: { targetTris: 2000, protectTris: 260 },
   });
-  return { ...meta, seatTopY: 0.460, seatCenterZ: 0.055, backrestFrontZ: -0.149 };
+  return { ...meta, seatTopY: 0.415, seatCenterZ: 0.055, backrestFrontZ: -0.149 };
 }
 
 // ============================================================================
@@ -527,7 +527,7 @@ function buildPecFly() {
       if (p.materialIndex === 5 && Math.abs(b.center[0]) < 0.14 && b.min[1] > 0.30 && b.max[1] < 0.64 && b.center[2] > 0.37) return true;
       return false;
     },
-    seatShiftY: -0.189,
+    seatShiftY: -0.241,
     dz,
     rawPivotPosSide: [0.170, 1.880, 0.396],
     rawPivotNegSide: [-0.170, 1.880, 0.396],
@@ -541,7 +541,7 @@ function buildPecFly() {
   });
   return {
     ...meta,
-    seatTopY: 0.470,
+    seatTopY: 0.418,
     seatCenterZ: 0.076,
     backrestFrontZ: -0.126,
     revFlyHandleLocalL: [fmt(0.790 - 0.170), fmt(1.019 - 1.880), fmt(0.315 - 0.396)],
@@ -584,7 +584,7 @@ function buildLateralRaise() {
       if (p.materialIndex === 2 && b.min[1] > 0.28 && b.center[1] < 0.59 && b.center[2] > -0.06 && b.size[1] < 0.35) return true;
       return false;
     },
-    seatShiftY: -0.159,
+    seatShiftY: -0.219,
     dz,
     rawPivotPosSide: [seatX + 0.151, 1.037, -0.365],
     rawPivotNegSide: [seatX - 0.151, 1.037, -0.365],
@@ -598,7 +598,7 @@ function buildLateralRaise() {
   });
   return {
     ...meta,
-    seatTopY: 0.470,
+    seatTopY: 0.410,
     seatCenterZ: 0.054,
     backrestFrontZ: -0.075,
     elbowPadLocalL: [fmt(0.590 - (seatX + 0.151)), fmt(1.067 - 1.037), fmt(0.106 - (-0.365))],
@@ -633,7 +633,7 @@ function buildIsoRow() {
       if (p.materialIndex === 2 && Math.abs(b.center[0]) > 0.04 && Math.abs(b.center[0]) < 0.08 && b.center[1] > 0.30 && b.center[1] < 0.48 && b.size[2] > 0.35) return true;
       return false;
     },
-    seatShiftY: -0.048,
+    seatShiftY: -0.101,
     dz,
     rawPivotPosSide: [0.1703, 1.6004, -0.3045],
     rawPivotNegSide: [-0.1703, 1.6004, -0.3045],
@@ -646,7 +646,7 @@ function buildIsoRow() {
   });
   return {
     ...meta,
-    seatTopY: 0.470,
+    seatTopY: 0.417,
     seatCenterZ: -0.037,
     chestPadRearZ: 0.069,
     chestPadYRange: [0.829, 1.144],
@@ -830,14 +830,14 @@ function buildPulldown() {
       if (p.materialIndex === 1 && b.center[1] > 0.25 && b.center[1] < 0.36 && b.center[2] > 0.58) return true;
       return false;
     },
-    seatShiftY: 0.025,
+    seatShiftY: -0.025,
     isExtraShiftPart: (p) => {
       const b = p.bounds;
       if (p.materialIndex === 4 && b.center[1] > 0.50 && b.center[1] < 0.76) return true;
       if (p.materialIndex === 0 && b.center[1] > 0.56 && b.center[1] < 0.70 && b.center[2] > 0.44 && b.center[2] < 0.56) return true;
       return false;
     },
-    extraShiftY: 0.095,
+    extraShiftY: 0.008,
     dz,
     rawPivotPosSide: [0.1900, 1.2154, -0.2201],
     rawPivotNegSide: [-0.1900, 1.2154, -0.2201],
@@ -850,9 +850,9 @@ function buildPulldown() {
   });
   return {
     ...meta,
-    seatTopY: 0.460,
+    seatTopY: 0.410,
     seatCenterZ: -0.030,
-    thighRollerBottomY: 0.636,
+    thighRollerBottomY: 0.549,
     thighRollerZ: 0.244,
   };
 }
@@ -883,6 +883,8 @@ function buildPullover() {
   const armParts = [];
   for (const p of exp.parts) {
     if (isArmPart(p)) armParts.push(p);
+    // Omit loose unfastened lap-belt loops crossing empty abdomen space (node_2_c8/c9)
+    else if (p.materialIndex === 2 && (p.name === 'node_2_c8' || p.name === 'node_2_c9')) continue;
     else frameParts.push(p);
   }
 
@@ -892,7 +894,12 @@ function buildPullover() {
     if (p.materialIndex === 1 && Math.abs(b.center[0]) < 0.20 && b.center[1] > 0.44 && b.center[1] < 0.62 && b.center[2] > -0.15) return true;
     return false;
   });
-  shiftPartsY(seatParts, -0.225);
+  shiftPartsY(seatParts, -0.280);
+  const seatRailParts = frameParts.filter((p) => {
+    const b = p.bounds;
+    return p.materialIndex === 2 && Math.abs(b.center[0]) < 0.08 && b.min[1] > 0.20 && b.max[1] < 0.54 && b.center[2] > -0.22 && b.center[2] < 0.02;
+  });
+  shiftPartsY(seatRailParts, -0.180);
 
   const dz = 0.04;
   const frameDoc = cloneDoc(raw, frameParts);
@@ -931,96 +938,128 @@ function buildPullover() {
     pivot: pivotWorld.map(fmt),
     axis: [1, 0, 0],
     handleRestLocal: handleRestLocal.map(fmt),
-    seatTopY: fmt(0.697 - 0.225 + dy),
+    seatTopY: fmt(0.697 - 0.280 + dy),
     seatCenterZ: fmt(0.0 + dz),
     backrestFrontZ: fmt(-0.139 + dz),
   };
 }
 
 // ============================================================================
-// 10. ARTIS ARM CURL (`sm_arm_curl_frame.glb` + `sm_arm_curl_arm.glb`)
+// 10. PURE STRENGTH BICEPS PREACHER CURL (`sm_arm_curl_frame.glb` + `sm_arm_curl_arm.glb`)
+//     Swapped from luxury Artis monolith -> basic open-frame yellow Pure Strength plate-loaded
+//     preacher curl at STRICT 1:1 uniform scale = 1.0!
 // ============================================================================
-function buildArtisArmCurl() {
-  console.log('\n[10/13] Artis Arm Curl -> sm_arm_curl_frame.glb + sm_arm_curl_arm.glb');
-  const raw = loadGlbDoc(resolveSource('artis_arm_curl.glb'));
+function buildBicepsPure() {
+  console.log('\n[10/13] Biceps Pure -> sm_arm_curl_frame.glb + sm_arm_curl_arm.glb (1:1 scale)');
+  const raw = loadGlbDoc(resolveSource('biceps_pure.glb'));
   const exp = explodeDocComponents(raw, 2e-4);
 
-  const seatX = 0.140;
-  const isArmPart = (p) => {
-    const m = p.materialIndex;
-    const b = p.bounds;
-    const dx = Math.abs(b.center[0] - seatX);
-    if (b.center[0] < -0.45) return false;
-    // Keep outer stationary circular cam shrouds (node_2_c0/c1) on the static frame so moving arms spin concentrically inside!
-    if (m === 14 && dx > 0.25 && b.center[1] > 0.25 && b.center[1] < 0.78) return true;
-    if (m === 6 && dx > 0.35 && b.center[1] > 0.30 && b.center[1] < 0.55) return true;
-    if (m === 10 && dx > 0.34 && b.center[1] > 0.44 && b.center[1] < 0.87 && b.center[2] > -0.33) return true;
-    return false;
-  };
+  // Raw model faces -Z with seat centered at X=-0.115.
+  // Moving curl arm pivots around its real mechanical elbow bearing at Y=0.850, Z=-0.151 (node_1_c1).
+  // Swiveling EZ-curl handles (node_2_c81/c82 + brackets node_1_c10/c11 + endcaps node_2_c74/c75)
+  // are rotated inward around their real swivel crossbar pin (Y=0.565, Z=-0.337) into ergonomic grip position!
+  const swivelHandleNames = new Set([
+    'node_1_c10', 'node_1_c11',
+    'node_2_c81', 'node_2_c82',
+    'node_2_c74', 'node_2_c75',
+  ]);
+  const armPartNames = new Set([
+    ...swivelHandleNames,
+    'node_1_c0', 'node_1_c1', 'node_1_c26', 'node_1_c30', 'node_2_c41',
+    'node_0_c1', 'node_1_c8', 'node_2_c57', 'node_0_c13',
+  ]);
 
   const frameParts = [];
   const armParts = [];
   for (const p of exp.parts) {
-    if (isArmPart(p)) armParts.push(p);
-    else {
-      if (p.name === 'node_10_c28') p.forceProtect = true; // protect curved console support arm!
+    if (armPartNames.has(p.name)) {
+      // Rotate swiveling handles +85 deg around X at crossbar swivel pin (Y=0.565, Z=-0.337)
+      // so the handles angle naturally upward/inward toward the athlete's wrists on the preacher pad!
+      if (swivelHandleNames.has(p.name)) {
+        const py = 0.565, pz = -0.337;
+        const ang = 1.48; // +85 deg around +X in raw -Z-facing space tilts handles UP & toward athlete (+Z_raw)
+        const c = Math.cos(ang), s = Math.sin(ang);
+        for (let i = 0; i < p.positions.length; i += 3) {
+          const y = p.positions[i + 1] - py;
+          const z = p.positions[i + 2] - pz;
+          p.positions[i + 1] = py + y * c - z * s;
+          p.positions[i + 2] = pz + y * s + z * c;
+        }
+        if (p.normals) {
+          for (let i = 0; i < p.normals.length; i += 3) {
+            const ny = p.normals[i + 1];
+            const nz = p.normals[i + 2];
+            p.normals[i + 1] = ny * c - nz * s;
+            p.normals[i + 2] = ny * s + nz * c;
+          }
+        }
+      }
+      armParts.push(p);
+    } else {
       frameParts.push(p);
     }
   }
 
+  // Adjust telescoping seat down by -0.145 m along chrome seatpost (seatTopY = 0.521 m) so seated 1.75 m
+  // athlete's armpits clear the 1.002 m preacher pad crest and upper arms rest 100% FLUSH on the sloped deck!
   const seatParts = frameParts.filter((p) => {
     const b = p.bounds;
-    if (Math.abs(b.center[0] - seatX) > 0.24) return false;
-    if (p.materialIndex === 8 && b.center[1] < 0.62 && b.center[2] > -0.05) return true;
-    if (p.materialIndex === 5 && b.center[1] < 0.52) return true;
-    if (p.materialIndex === 2 && b.center[1] > 0.43 && b.center[1] < 0.56 && b.center[2] > -0.02) return true;
+    if (Math.abs(b.center[0] - (-0.115)) > 0.24) return false;
+    if (p.materialIndex === 5 && b.center[1] < 0.72 && b.center[2] > 0.08) return true; // seat cushion node_5_c1
+    if (p.materialIndex === 1 && b.center[1] > 0.50 && b.center[1] < 0.65 && b.center[2] > 0.14) return true; // seat pan node_1_c25
+    if (p.materialIndex === 1 && b.min[1] > 0.24 && b.max[1] < 0.62 && b.center[2] > 0.10) return true; // side plates node_1_c35/36
+    if (p.materialIndex === 0 && b.min[1] > 0.22 && b.max[1] < 0.54 && b.center[2] > -0.04 && b.center[2] < 0.10) return true; // lever pin
     return false;
   });
-  shiftPartsY(seatParts, -0.132);
+  shiftPartsY(seatParts, -0.110);
 
-  const dz = -0.06;
+  // Rotate 180 deg around Y (now facing +Z, weight plate horn on -X away from +X/+Z hero camera!),
+  // center seat at X = 0.000, ground strictly at Y = 0.000, shift Z by +0.20!
+  const dz = 0.20;
+  const seatXRaw = -0.115;
   const frameDoc = cloneDoc(raw, frameParts);
-  transformDoc(frameDoc, { preTranslate: [-seatX, 0, 0] });
+  transformDoc(frameDoc, { preTranslate: [-seatXRaw, 0, 0], rotateY: Math.PI });
   const fb0 = computeDocBounds(frameDoc);
   const dy = -fb0.min[1];
   transformDoc(frameDoc, { translate: [0, dy, dz] });
 
-  const rawPivot = [seatX, 0.784, -0.122];
-  const pivotWorld = [0, rawPivot[1] + dy, rawPivot[2] + dz];
-  const armScale = [0.96, 0.76, 0.76];
+  // Pivot in transformed world space (strict 1:1 uniform scale = 1.0!)
+  const rawPivot = [seatXRaw, 0.850, -0.151];
+  const pivotWorld = [0, rawPivot[1] + dy, -rawPivot[2] + dz]; // [0, 0.850, +0.351]
 
   const armDoc = cloneDoc(raw, armParts);
-  transformDoc(armDoc, {
-    preTranslate: [-rawPivot[0], -rawPivot[1], -rawPivot[2]],
-    scale: armScale,
-  });
+  transformDoc(armDoc, { preTranslate: [-rawPivot[0], -rawPivot[1], -rawPivot[2]], rotateY: Math.PI });
 
-  const handleLocalL = [
-    (0.511 - rawPivot[0]) * armScale[0],
-    (0.324 - rawPivot[1]) * armScale[1],
-    (-0.095 - rawPivot[2]) * armScale[2],
-  ];
-  const handleLocalR = [
-    (-0.231 - rawPivot[0]) * armScale[0],
-    (0.324 - rawPivot[1]) * armScale[1],
-    (-0.095 - rawPivot[2]) * armScale[2],
-  ];
-  const handleRestLocal = [0, handleLocalL[1], handleLocalL[2]];
+  // Measure exact transformed silver handle centers (mat=2, node_2_c81/c82) in arm local space!
+  const gripParts = armDoc.parts.filter((p) => p.materialIndex === 2 && p.indices.length > 1000);
+  let sumY = 0, sumZ = 0, cnt = 0;
+  for (const gp of gripParts) {
+    for (let i = 0; i < gp.positions.length; i += 3) {
+      sumY += gp.positions[i + 1];
+      sumZ += gp.positions[i + 2];
+      cnt++;
+    }
+  }
+  const avgY = cnt ? sumY / cnt : -0.20;
+  const avgZ = cnt ? sumZ / cnt : 0.24;
+  const handleLocalL = [0.185, avgY, avgZ];
+  const handleLocalR = [-0.185, avgY, avgZ];
+  const handleRestLocal = [0, avgY, avgZ];
 
   console.log(`  Split: frame=${frameParts.length}, arm=${armParts.length} | pivot=${fmtArr(pivotWorld)} | handleLocalL=${fmtArr(handleLocalL)}`);
   const fRes = finalizeAndSave(frameDoc, 'sm_arm_curl_frame.glb', {
-    targetTris: 6000,
-    protectTris: 300,
-    dropTinyDim: 0.036,
-    error: 0.026,
+    targetTris: 5800,
+    protectTris: 260,
+    dropTinyDim: 0.032,
+    error: 0.024,
     maxDim: 192,
     jpegQuality: 72,
   });
   const aRes = finalizeAndSave(armDoc, 'sm_arm_curl_arm.glb', {
     targetTris: 1900,
-    protectTris: 160,
+    protectTris: 180,
     dropTinyDim: 0.018,
-    error: 0.024,
+    error: 0.022,
     maxDim: 192,
     jpegQuality: 72,
   });
@@ -1033,81 +1072,83 @@ function buildArtisArmCurl() {
     handleRestLocal: handleRestLocal.map(fmt),
     handleLocalL: handleLocalL.map(fmt),
     handleLocalR: handleLocalR.map(fmt),
-    seatTopY: fmt(0.603 - 0.132 + dy),
-    seatCenterZ: fmt(0.125 + dz),
-    backrestFrontZ: fmt(-0.065 + dz),
+    seatTopY: fmt(0.666 - 0.110 + dy),
+    seatCenterZ: fmt(-0.273 + dz),
   };
 }
 
 // ============================================================================
-// 11. ARTIS ARM EXTENSION (`sm_arm_ext_frame.glb` + `sm_arm_ext_arm.glb`)
+// 11. SELECTION 900 ARM EXTENSION (`sm_arm_ext_frame.glb` + `sm_arm_ext_arm.glb`)
+//     Swapped from luxury Artis monolith -> open-frame Selection 900 at STRICT 1:1 uniform scale = 1.0!
 // ============================================================================
-function buildArtisArmExtension() {
-  console.log('\n[11/13] Artis Arm Extension -> sm_arm_ext_frame.glb + sm_arm_ext_arm.glb');
-  const raw = loadGlbDoc(resolveSource('artis_arm_extension.glb'));
+function buildArmExtensionSel900() {
+  console.log('\n[11/13] Arm Extension Selection 900 -> sm_arm_ext_frame.glb + sm_arm_ext_arm.glb (1:1 scale)');
+  const raw = loadGlbDoc(resolveSource('arm_extension_sel900.glb'));
   const exp = explodeDocComponents(raw, 2e-4);
 
-  const seatX = 0.144;
-  const isArmPart = (p) => {
-    const m = p.materialIndex;
-    const b = p.bounds;
-    const dx = Math.abs(b.center[0] - seatX);
-    if (b.center[0] < -0.44) return false;
-    // Keep stationary outer circular cam shrouds (node_6_c0/c1) on static frame!
-    if ((m === 15 || m === 0 || m === 9) && dx > 0.20 && b.center[1] > 1.04 && b.center[2] > -0.32) return true;
-    if (m === 5 && dx > 0.28 && b.center[1] > 0.72 && b.center[2] > -0.41 && b.center[2] < 0.02) return true;
-    if (m === 15 && dx > 0.35 && b.center[1] > 0.75 && b.center[1] < 0.86) return true;
-    return false;
-  };
+  const seatX = 0.142;
+  // Moving arm parts: curved twin side arms (node_4_c4/c5), elbow joints (node_0_c79/c80),
+  // handle shafts (node_2_c6/c7), black rubber grips (node_0_c24/c25), endcaps (node_2_c4/c5),
+  // and concentric pivot collars (node_0_c84/c85, node_4_c32/c33).
+  const armPartNames = new Set([
+    'node_4_c4', 'node_4_c5',
+    'node_0_c79', 'node_0_c80',
+    'node_2_c6', 'node_2_c7',
+    'node_0_c24', 'node_0_c25',
+    'node_2_c4', 'node_2_c5',
+    'node_0_c84', 'node_0_c85',
+    'node_4_c32', 'node_4_c33',
+  ]);
 
   const frameParts = [];
   const armParts = [];
   for (const p of exp.parts) {
-    if (isArmPart(p)) armParts.push(p);
-    else {
-      if (p.name === 'node_5_c28') p.forceProtect = true; // protect curved console support arm!
-      frameParts.push(p);
-    }
+    if (armPartNames.has(p.name)) armParts.push(p);
+    else frameParts.push(p);
   }
 
+  // Slide adjustable seat cushion + pan + yellow lever + slide bracket down -0.245 m along seatpost -> seatTopY=0.417 m!
   const seatParts = frameParts.filter((p) => {
     const b = p.bounds;
     if (Math.abs(b.center[0] - seatX) > 0.24) return false;
-    if (p.materialIndex === 4 && b.center[1] < 0.62 && b.center[2] > 0.00) return true;
-    if (p.materialIndex === 11 && b.center[1] < 0.52) return true;
-    if (p.materialIndex === 6 && b.center[1] > 0.43 && b.center[1] < 0.56 && b.center[2] > 0.03) return true;
+    if (p.materialIndex === 1 && b.center[1] < 0.67 && b.center[2] > -0.02) return true; // seat cushion node_1_c3
+    if (p.materialIndex === 0 && b.min[1] > 0.50 && b.max[1] < 0.64 && b.center[2] > -0.02) return true; // seat pan node_0_c115
+    if (p.materialIndex === 3 && b.min[1] > 0.50 && b.max[1] < 0.60 && b.center[2] > 0.10) return true; // yellow lever node_3_c4
+    if (p.materialIndex === 2 && b.min[1] > 0.50 && b.max[1] < 0.54 && b.center[2] > 0.10) return true; // lever pin node_2_c43
+    if (p.materialIndex === 4 && b.min[1] > 0.30 && b.max[1] < 0.63 && b.center[2] > -0.02) return true; // under-seat brackets node_4_c41/42/50/51
     return false;
   });
-  shiftPartsY(seatParts, -0.130);
+  shiftPartsY(seatParts, -0.245);
 
-  const dz = -0.10;
+  const dz = -0.05;
   const frameDoc = cloneDoc(raw, frameParts);
   transformDoc(frameDoc, { preTranslate: [-seatX, 0, 0] });
   const fb0 = computeDocBounds(frameDoc);
   const dy = -fb0.min[1];
   transformDoc(frameDoc, { translate: [0, dy, dz] });
 
-  const rawPivot = [seatX, 0.778, -0.105];
-  const pivotWorld = [0, rawPivot[1] + dy, rawPivot[2] + dz];
+  const rawPivot = [seatX, 0.785, -0.135];
+  const pivotWorld = [0, rawPivot[1] + dy, rawPivot[2] + dz]; // [0, 0.785, -0.185]
   const armDoc = cloneDoc(raw, armParts);
   transformDoc(armDoc, { preTranslate: [-rawPivot[0], -rawPivot[1], -rawPivot[2]] });
 
-  const handleLocalL = [0.414 - rawPivot[0], 1.109 - rawPivot[1], -0.080 - rawPivot[2]];
-  const handleLocalR = [-0.123 - rawPivot[0], 1.109 - rawPivot[1], -0.080 - rawPivot[2]];
+  // Exact rubber grip centers node_0_c24/c25 (raw [0.396 / -0.114, 1.183, -0.144])
+  const handleLocalL = [0.396 - rawPivot[0], 1.175 - rawPivot[1], -0.135 - rawPivot[2]];
+  const handleLocalR = [-0.114 - rawPivot[0], 1.175 - rawPivot[1], -0.135 - rawPivot[2]];
   const handleRestLocal = [0, handleLocalL[1], handleLocalL[2]];
 
   console.log(`  Split: frame=${frameParts.length}, arm=${armParts.length} | pivot=${fmtArr(pivotWorld)} | handleLocalL=${fmtArr(handleLocalL)}`);
   const fRes = finalizeAndSave(frameDoc, 'sm_arm_ext_frame.glb', {
-    targetTris: 6000,
-    protectTris: 300,
-    dropTinyDim: 0.036,
-    error: 0.026,
-    maxDim: 192,
-    jpegQuality: 72,
+    targetTris: 5000,
+    protectTris: 200,
+    dropTinyDim: 0.040,
+    error: 0.032,
+    maxDim: 160,
+    jpegQuality: 68,
   });
   const aRes = finalizeAndSave(armDoc, 'sm_arm_ext_arm.glb', {
     targetTris: 1900,
-    protectTris: 160,
+    protectTris: 180,
     dropTinyDim: 0.018,
     error: 0.024,
     maxDim: 192,
@@ -1122,9 +1163,9 @@ function buildArtisArmExtension() {
     handleRestLocal: handleRestLocal.map(fmt),
     handleLocalL: handleLocalL.map(fmt),
     handleLocalR: handleLocalR.map(fmt),
-    seatTopY: fmt(0.601 - 0.130 + dy),
-    seatCenterZ: fmt(0.180 + dz),
-    backrestFrontZ: fmt(-0.016 + dz),
+    seatTopY: fmt(0.662 - 0.245 + dy),
+    seatCenterZ: fmt(0.090 + dz),
+    backrestFrontZ: fmt(-0.214 + dz),
   };
 }
 
@@ -1156,7 +1197,7 @@ function buildSeatedDip() {
       if (p.materialIndex === 3 && Math.abs(b.center[0]) < 0.16 && b.center[1] > 0.22 && b.center[1] < 0.34 && b.center[2] > 0.45) return true;
       return false;
     },
-    seatShiftY: 0.055,
+    seatShiftY: 0.010,
     isExtraShiftPart: (p) => {
       const b = p.bounds;
       if (p.materialIndex === 7 && b.center[1] > 0.54) return true;
@@ -1164,7 +1205,7 @@ function buildSeatedDip() {
       if (p.materialIndex === 3 && b.center[1] > 0.62 && b.center[1] < 0.67 && b.center[2] > 0.35 && b.center[2] < 0.40) return true;
       return false;
     },
-    extraShiftY: 0.070,
+    extraShiftY: -0.015,
     dz,
     rawPivotPosSide: [0.3412, 0.8600, -0.1658],
     rawPivotNegSide: [-0.3412, 0.8600, -0.1658],
@@ -1177,9 +1218,9 @@ function buildSeatedDip() {
   });
   return {
     ...meta,
-    seatTopY: 0.458,
+    seatTopY: 0.413,
     seatCenterZ: 0.000,
-    thighRollerBottomY: 0.635,
+    thighRollerBottomY: 0.550,
     thighRollerZ: 0.276,
   };
 }
@@ -1302,8 +1343,8 @@ const SUMMARY = {
   tbarRow: buildTBarRow(),
   leveragePulldown: buildPulldown(),
   pullover: buildPullover(),
-  armCurl: buildArtisArmCurl(),
-  armExtension: buildArtisArmExtension(),
+  armCurl: buildBicepsPure(),
+  armExtension: buildArmExtensionSel900(),
   seatedDip: buildSeatedDip(),
   assistedDipChin: buildAssistedDipChin(),
 };

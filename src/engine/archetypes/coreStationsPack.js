@@ -47,10 +47,63 @@ const HAND_Q = {
   },
 };
 
+function makeAbCrunchHandQuat(side, rotXRad) {
+  const sgn = side === 'L' ? 1 : -1;
+  // Local handle axis [0, 0.94, -0.34] rotated by rotXRad around +X
+  const c = Math.cos(rotXRad);
+  const s = Math.sin(rotXRad);
+  const ay = 0.94 * c - (-0.34) * s;
+  const az = 0.94 * s + (-0.34) * c;
+  const barDir = new THREE.Vector3(0, ay, az).normalize();
+  const palmDir = new THREE.Vector3(-sgn, 0, 0);
+  return HumanBodyRig.makeHandAnchorQuat(side, barDir, palmDir);
+}
+
+function makeRotaryHandQuat(side, yawRad) {
+  const sgn = side === 'L' ? 1 : -1;
+  const barDir = new THREE.Vector3(0, 0.96, -0.28).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), yawRad);
+  const palmDir = new THREE.Vector3(-sgn, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), yawRad);
+  return HumanBodyRig.makeHandAnchorQuat(side, barDir, palmDir);
+}
+
+// Natural athletic arms crossed tightly over upper chest (left hand slightly higher near right collarbone,
+// right hand ~6 cm lower on left pec so hands NEVER self-clip; elbowBend <= 108°, upperarmTwist <= 48°).
+const CHEST_CROSS_ARM_L = {
+  flexion: 36,
+  abduction: 14,
+  internalRot: -42,
+  elbowFlex: 94,
+  pronation: 95,
+  wristFlex: -6,
+  clavicleElevate: -1,
+  clavicleProtract: 12,
+  grip: 0.35,
+};
+const CHEST_CROSS_ARM_R = {
+  flexion: 14,
+  abduction: 14,
+  internalRot: -42,
+  elbowFlex: 90,
+  pronation: 95,
+  wristFlex: -6,
+  clavicleElevate: -5,
+  clavicleProtract: 12,
+  grip: 0.35,
+};
+
 function syncSeatedDumbbells(rig, equip, rotEuler = new THREE.Euler(0, Math.PI / 2, 0)) {
   if (!equip?.dumbbells) return;
   syncDumbbellToHand(rig, 'L', equip.dumbbells.left, rotEuler);
   syncDumbbellToHand(rig, 'R', equip.dumbbells.right, rotEuler);
+}
+
+function syncSeatedBarbell(rig, equip) {
+  if (!equip?.powerRig?.barbell) return;
+  rig.root.updateMatrixWorld(true);
+  const gL = rig.getGripWorldPosition('L', new THREE.Vector3());
+  const gR = rig.getGripWorldPosition('R', new THREE.Vector3());
+  equip.powerRig.barbell.position.addVectors(gL, gR).multiplyScalar(0.5);
+  equip.powerRig.barbell.rotation.set(0, 0, 0);
 }
 
 /**
@@ -58,9 +111,9 @@ function syncSeatedDumbbells(rig, equip, rotEuler = new THREE.Euler(0, Math.PI /
  *   1. preacher_curl          (Scott / Preacher Bench: Barbell, EZ-Bar, Dumbbells, Low-Pulley Cable)
  *   2. roman_chair_extension  (45° Roman Chair: Hyperextension, Weighted, Oblique Side Bend)
  *   3. ghd_exercise           (GHD Bench: Glute-Ham Raise, GHD Sit-Up, Reverse Hyperextension)
- *   4. ab_crunch_machine      (Artis Total Abdominal: Overhead Handles, Chest Pad, Leg-Raise Crunch)
- *   5. rotary_torso_machine   (Artis Rotary Torso: Seated Swiveling Oblique Twist)
- *   6. lower_back_machine     (Artis Lower Back: Seated Lumbar Extension against Pivoting Roller)
+ *   4. ab_crunch_machine      (Selection 700 Abdominal Crunch: Overhead Handles, Chest Pad, Leg-Raise Crunch)
+ *   5. rotary_torso_machine   (Selection 900 Rotary Torso: Rotating Upper Carriage Oblique Twist)
+ *   6. lower_back_machine     (Selection 700 Lower Back: Seated Lumbar Extension against Pivoting Roller)
  *   7. utility_bench_seated   (80° Upright Utility Bench: Shoulder Press, Arnold, Curl, Raises, Triceps, Wrist Curl, Shrug, Kickback)
  *   8. bench_dip_station      (Transverse Flat Bench Dip: Legs Extended & Knees Bent, 0.00 mm fixed palms)
  */
@@ -84,13 +137,10 @@ export const CORE_STATIONS_ARCHETYPES = {
       const isClose = (params.gripWidth || 1.0) < 0.85;
       const abdDeg = isClose ? 4 : isBar ? 10 : 7;
 
-      // Biomechanically authentic Preacher Curl: upper arm stays LOCKED motionless parallel to and flush
-      // ON TOP of the 45° preacher pad (`y + z >= 1.24 >> 1.090`), while ONLY the elbow flexes smoothly!
-      // Guarantees 0 mm pad/chest/rail piercing, 0 DB-forearm collision, and <= 6.5 deg/step smoothness!
       const pose = {
         pelvis: {
           x: 0,
-          y: sp.seatTopY + 0.165 - rig.metrics.pelvisHeight,
+          y: sp.seatTopY + 0.124 - rig.metrics.pelvisHeight,
           z: -0.195,
           pitch: 10,
         },
@@ -119,7 +169,6 @@ export const CORE_STATIONS_ARCHETYPES = {
 
       rig.applyPose(pose);
 
-      // Plant feet solidly outside the Scott bench front rails at floor Y = 0.066 m
       groundSeatedFeet(rig, {
         stanceX: 0.24,
         footY: 0.066,
@@ -129,15 +178,14 @@ export const CORE_STATIONS_ARCHETYPES = {
         toeOut: 12,
       });
 
-      if (isBar && equip?.powerRig?.barbell) {
-        const gL = rig.getGripWorldPosition('L', new THREE.Vector3());
-        const gR = rig.getGripWorldPosition('R', new THREE.Vector3());
-        equip.powerRig.barbell.position.addVectors(gL, gR).multiplyScalar(0.5);
-        equip.powerRig.barbell.rotation.set(0, 0, 0);
+      if (isBar) {
+        syncSeatedBarbell(rig, equip);
       } else if (kind === 'preacherBenchEzBar' && equip?.csEzBar) {
+        rig.root.updateMatrixWorld(true);
         const gL = rig.getGripWorldPosition('L', new THREE.Vector3());
         const gR = rig.getGripWorldPosition('R', new THREE.Vector3());
         equip.csEzBar.position.addVectors(gL, gR).multiplyScalar(0.5);
+        equip.csEzBar.position.y -= 0.014;
         equip.csEzBar.rotation.set(0, 0, 0);
       } else if (isDB) {
         syncSeatedDumbbells(rig, equip);
@@ -148,7 +196,7 @@ export const CORE_STATIONS_ARCHETYPES = {
   },
 
   // ===========================================================================
-  // 2. 45° ROMAN CHAIR / HYPEREXTENSION BENCH
+  // 2. 45° ROMAN CHAIR / HYPEREXTENSION BENCH (STRICT 1:1 `scale = 1.0`)
   // ===========================================================================
   roman_chair_extension: {
     defaultEquipment: 'romanChair',
@@ -159,51 +207,30 @@ export const CORE_STATIONS_ARCHETYPES = {
       const isSideBend = params.variant === 'side_bend';
       const wave = -Math.cos(cycle01 * Math.PI * 2);
 
-      const pitchDeg = isSideBend ? 46 : lerp(102, 46, t);
-      const spineFlex = isSideBend ? 2 : lerp(14, -6, t);
+      const pitchDeg = isSideBend ? 46 : lerp(92, 46, t);
+      const spineFlex = isSideBend ? 2 : lerp(10, -6, t);
       const spineLat = isSideBend ? wave * 28 : 0;
 
       rig.applyPose({
         pelvis: {
           x: 0,
-          y: sp.hipPadCrest[1] + 0.115 - rig.metrics.pelvisHeight,
-          z: sp.hipPadCrest[2] - 0.065,
+          y: sp.hipPadCrest[1] + 0.082 - rig.metrics.pelvisHeight,
+          z: sp.hipPadCrest[2] - 0.092,
           pitch: pitchDeg,
         },
         spine: { flexion: spineFlex, lateral: spineLat, twist: 0 },
         neck: { nod: isSideBend ? 0 : lerp(-4, -10, t), turn: 0, tilt: isSideBend ? -wave * 8 : 0 },
         head: { nod: isSideBend ? 0 : lerp(-2, -6, t), turn: 0, tilt: isSideBend ? -wave * 4 : 0 },
-        // Neat athletic arms folded snugly across lower chest (no awkward forward reach!)
-        armL: {
-          flexion: 10,
-          abduction: 18,
-          internalRot: 36,
-          elbowFlex: 96,
-          pronation: 95,
-          wristFlex: 0,
-          clavicleElevate: -3,
-          clavicleProtract: 4,
-          grip: 0.4,
-        },
-        armR: {
-          flexion: 10,
-          abduction: 18,
-          internalRot: 36,
-          elbowFlex: 96,
-          pronation: 95,
-          wristFlex: 0,
-          clavicleElevate: -3,
-          clavicleProtract: 4,
-          grip: 0.4,
-        },
+        armL: { ...CHEST_CROSS_ARM_L },
+        armR: { ...CHEST_CROSS_ARM_R },
       });
 
       for (const side of ['L', 'R']) {
         const sgn = side === 'L' ? 1 : -1;
         rig.solveLegIK(
           side,
-          new THREE.Vector3(sgn * 0.13, sp.footplateCenter[1] + 0.125, sp.footplateCenter[2] + 0.12),
-          new THREE.Vector3(sgn * 0.14, 0.56, 0.04),
+          new THREE.Vector3(sgn * 0.125, 0.236, -0.352),
+          new THREE.Vector3(sgn * 0.135, 0.54, 0.00),
           { footFlat: false, footPitch: 44, footYaw: sgn * 4, maxTwistDeg: 44 }
         );
       }
@@ -213,11 +240,11 @@ export const CORE_STATIONS_ARCHETYPES = {
   },
 
   // ===========================================================================
-  // 3. GLUTE-HAM DEVELOPER (GHD) BENCH (GHR, GHD Sit-Up, Reverse Hyper)
+  // 3. GLUTE-HAM DEVELOPER (GHD) BENCH (STRICT 1:1 `scale = 1.0`: GHR, Sit-Up, Reverse Hyper)
   // ===========================================================================
   ghd_exercise: {
     defaultEquipment: 'ghdBench',
-    defaultCamera: { pos: [3.22, 1.68, 2.08], target: [0.0, 1.18, 0.08] },
+    defaultCamera: { pos: [3.22, 1.76, 2.08], target: [0.0, 1.26, 0.08] },
     evaluate(rig, equip, cycle01, params = {}) {
       const { t, concentric } = repWave(cycle01);
       const sp = CORE_STATION_SPECS.ghdBench;
@@ -228,43 +255,23 @@ export const CORE_STATIONS_ARCHETYPES = {
         rig.applyPose({
           pelvis: {
             x: 0,
-            y: sp.bolsterTopY + 0.175 - rig.metrics.pelvisHeight,
-            z: sp.bolsterCenter[2] + 0.04,
+            y: sp.bolsterTopY + 0.180 - rig.metrics.pelvisHeight,
+            z: sp.bolsterCenter[2] + 0.042,
             pitch: backPitch,
             yaw: 180,
           },
           spine: { flexion: lerp(-8, 20, t), lateral: 0, twist: 0 },
           neck: { nod: lerp(-6, 14, t), turn: 0, tilt: 0 },
           head: { nod: lerp(-4, 8, t), turn: 0, tilt: 0 },
-          armL: {
-            flexion: lerp(86, 48, t),
-            abduction: 26,
-            internalRot: 0,
-            elbowFlex: lerp(22, 34, t),
-            pronation: 85,
-            wristFlex: 0,
-            clavicleElevate: lerp(6, 0, t),
-            clavicleProtract: 4,
-            grip: 0.2,
-          },
-          armR: {
-            flexion: lerp(86, 48, t),
-            abduction: 26,
-            internalRot: 0,
-            elbowFlex: lerp(22, 34, t),
-            pronation: 85,
-            wristFlex: 0,
-            clavicleElevate: lerp(6, 0, t),
-            clavicleProtract: 4,
-            grip: 0.2,
-          },
+          armL: { ...CHEST_CROSS_ARM_L },
+          armR: { ...CHEST_CROSS_ARM_R },
         });
         for (const side of ['L', 'R']) {
           const sgn = side === 'L' ? 1 : -1;
           rig.solveLegIK(
             side,
-            new THREE.Vector3(-sgn * 0.145, sp.ankleClampCenter[1] + 0.02, sp.ankleClampCenter[2] - 0.01),
-            new THREE.Vector3(-sgn * 0.155, sp.bolsterTopY + 0.22, -0.02),
+            new THREE.Vector3(-sgn * 0.150, 1.116, -0.370),
+            new THREE.Vector3(-sgn * 0.160, 1.245, -0.02),
             { footFlat: false, footPitch: -75, maxTwistDeg: 44 }
           );
         }
@@ -272,12 +279,12 @@ export const CORE_STATIONS_ARCHETYPES = {
       }
 
       if (variant === 'reverse_hyper') {
-        const hipFlex = lerp(70, 4, t);
+        const hipFlex = lerp(32, 18, t);
         rig.applyPose({
           pelvis: {
             x: 0,
-            y: sp.bolsterTopY + 0.205 - rig.metrics.pelvisHeight,
-            z: sp.bolsterCenter[2] + 0.17,
+            y: sp.bolsterTopY + 0.116 - rig.metrics.pelvisHeight,
+            z: sp.bolsterCenter[2] - 0.015,
             pitch: 84,
             yaw: 180,
           },
@@ -287,38 +294,35 @@ export const CORE_STATIONS_ARCHETYPES = {
           legL: { flexion: hipFlex, abduction: 6, externalRot: 4, kneeFlex: lerp(14, 8, t), ankleDorsi: -8 },
           legR: { flexion: hipFlex, abduction: 6, externalRot: 4, kneeFlex: lerp(14, 8, t), ankleDorsi: -8 },
           armL: {
-            flexion: 32,
-            abduction: 32,
-            internalRot: 12,
-            elbowFlex: 84,
+            flexion: 18,
+            abduction: 48,
+            internalRot: 8,
+            elbowFlex: 86,
             pronation: 95,
             wristFlex: 0,
-            clavicleElevate: 0,
+            clavicleElevate: 6,
             clavicleProtract: 4,
-            grip: 0.7,
+            grip: 0.85,
           },
           armR: {
-            flexion: 32,
-            abduction: 32,
-            internalRot: 12,
-            elbowFlex: 84,
+            flexion: 18,
+            abduction: 48,
+            internalRot: 8,
+            elbowFlex: 86,
             pronation: 95,
             wristFlex: 0,
-            clavicleElevate: 0,
+            clavicleElevate: 6,
             clavicleProtract: 4,
-            grip: 0.7,
+            grip: 0.85,
           },
         });
         return { pulse: concentric, contraction: t * 0.65 + concentric * 0.35 };
       }
 
-      // Default: Glute-Ham Raise — shin runs strictly horizontal at `Y = 1.004 m` centered in the
-      // open ankle roller gap `[0.959..1.040]`, feet pressed flush against rear vertical footplate (`Z = -0.453`),
-      // thighs curl cleanly ABOVE `bolsterTopY = 1.118 m` (< 10 mm pad contact!), and arms fold neatly across chest!
-      const kneePivotY = 1.014;
-      const kneePivotZ = -0.05;
-      const thighR = 0.375;
-      const arcDeg = lerp(26, 4, t);
+      const kneePivotY = 1.112;
+      const kneePivotZ = -0.025;
+      const thighR = 0.382;
+      const arcDeg = lerp(34, 16, t);
       const arcRad = arcDeg * DEG;
       const pelvisY = kneePivotY + thighR * Math.cos(arcRad);
       const pelvisZ = kneePivotZ + thighR * Math.sin(arcRad);
@@ -328,42 +332,21 @@ export const CORE_STATIONS_ARCHETYPES = {
           x: 0,
           y: pelvisY - rig.metrics.pelvisHeight,
           z: pelvisZ,
-          pitch: lerp(76, 14, t),
+          pitch: lerp(78, 16, t),
         },
         spine: { flexion: lerp(4, -3, t), lateral: 0, twist: 0 },
         neck: { nod: lerp(-12, -2, t), turn: 0, tilt: 0 },
         head: { nod: lerp(-6, -1, t), turn: 0, tilt: 0 },
-        armL: {
-          flexion: 10,
-          abduction: 18,
-          internalRot: 36,
-          elbowFlex: 96,
-          pronation: 95,
-          wristFlex: 0,
-          clavicleElevate: -3,
-          clavicleProtract: 4,
-          grip: 0.4,
-        },
-        armR: {
-          flexion: 10,
-          abduction: 18,
-          internalRot: 36,
-          elbowFlex: 96,
-          pronation: 95,
-          wristFlex: 0,
-          clavicleElevate: -3,
-          clavicleProtract: 4,
-          grip: 0.4,
-        },
+        armL: { ...CHEST_CROSS_ARM_L },
+        armR: { ...CHEST_CROSS_ARM_R },
       });
 
-      // Plant feet vertically flush against the rear footplate (`Z = -0.453`), shins dead-center at `Y = 1.000 m`!
       for (const side of ['L', 'R']) {
         const sgn = side === 'L' ? 1 : -1;
         rig.solveLegIK(
           side,
-          new THREE.Vector3(sgn * 0.145, 1.000, -0.405),
-          new THREE.Vector3(sgn * 0.155, 1.005, -0.02),
+          new THREE.Vector3(sgn * 0.150, 1.110, -0.425),
+          new THREE.Vector3(sgn * 0.160, 1.114, -0.02),
           { footFlat: true, footPitch: 62, footYaw: 180, maxTwistDeg: 44 }
         );
       }
@@ -373,11 +356,11 @@ export const CORE_STATIONS_ARCHETYPES = {
   },
 
   // ===========================================================================
-  // 4. SEATED ABDOMINAL CRUNCH MACHINE (`abCrunchMachine`, pivoting `cs_ab_crunch_arm`)
+  // 4. SEATED ABDOMINAL CRUNCH MACHINE (Selection 700, strict 1:1 `scale = 1.0`)
   // ===========================================================================
   ab_crunch_machine: {
     defaultEquipment: 'abCrunchMachine',
-    defaultCamera: { pos: [2.25, 1.40, 1.98], target: [0.0, 0.94, 0.02] },
+    defaultCamera: { pos: [1.35, 1.12, 2.75], target: [0.0, 0.90, 0.08] },
     evaluate(rig, equip, cycle01, params = {}) {
       const { t, concentric } = repWave(cycle01);
       const sp = CORE_STATION_SPECS.abCrunch;
@@ -385,69 +368,53 @@ export const CORE_STATIONS_ARCHETYPES = {
       const isLegRaise = variant === 'leg_raise_crunch';
       const isChestPad = variant === 'chest_pad';
 
-      // Approximate live `syncAbCrunch` angle so hands lock directly onto the REAL moving overhead handles!
-      const crunchDeg = lerp(-4, 24, t);
+      const crunchDeg = lerp(-3, isChestPad ? 24 : 23, t);
       const crunchRad = crunchDeg * DEG;
+      equip?.abCrunch?.setArmAngle?.(crunchRad);
 
-      const pose = {
+      rig.applyPose({
         pelvis: {
           x: 0,
-          y: sp.seatTopY + 0.118 - rig.metrics.pelvisHeight,
-          z: sp.seatCenterZ + 0.025,
-          pitch: lerp(-4, 14, t),
+          y: sp.seatTopY + 0.112 - rig.metrics.pelvisHeight,
+          z: sp.seatCenterZ + 0.000,
+          pitch: lerp(-2, isChestPad ? 13 : 12, t),
         },
-        spine: { flexion: lerp(4, 34, t), lateral: 0, twist: 0 },
-        neck: { nod: lerp(0, 14, t), turn: 0, tilt: 0 },
-        head: { nod: lerp(0, 8, t), turn: 0, tilt: 0 },
-      };
+        spine: { flexion: lerp(4, isChestPad ? 22 : 20, t), lateral: 0, twist: 0 },
+        neck: { nod: lerp(0, 10, t), turn: 0, tilt: 0 },
+        head: { nod: lerp(0, 5, t), turn: 0, tilt: 0 },
+      });
 
-      if (isChestPad) {
-        pose.armL = {
-          flexion: 14,
-          abduction: 20,
-          internalRot: 34,
-          elbowFlex: 94,
-          pronation: 95,
-          wristFlex: 0,
-          clavicleElevate: -2,
-          clavicleProtract: 6,
-          grip: 0.8,
-        };
-        pose.armR = { ...pose.armL };
-        rig.applyPose(pose);
-      } else {
-        // Overhead crunch handles: elbows raised forward-up with hands wrapped directly onto the
-        // moving overhead Artis handles right beside temples/shoulders (0 rear-yoke clip, 0 IK flip!)
-        pose.armL = {
-          flexion: lerp(62, 72, t),
-          abduction: 22,
-          internalRot: 6,
-          elbowFlex: lerp(88, 94, t),
-          pronation: 86,
-          wristFlex: 0,
-          clavicleElevate: lerp(12, 8, t),
-          clavicleProtract: lerp(4, 10, t),
-          grip: 1.0,
-        };
-        pose.armR = { ...pose.armL };
-        rig.applyPose(pose);
-      }
-
-      // Position shins & feet strictly IN FRONT OF shin roller (`Z = 0.178..0.336`) and OUTSIDE
-      // center pedestal (`mat_7` `|X| <= 0.055 m`) with 0 mm roller or frame piercing!
       for (const side of ['L', 'R']) {
         const sgn = side === 'L' ? 1 : -1;
         const footPos = isLegRaise
-          ? new THREE.Vector3(sgn * 0.165, lerp(0.38, 0.56, t), lerp(0.45, 0.52, t))
-          : new THREE.Vector3(sgn * 0.165, 0.34, 0.43);
+          ? new THREE.Vector3(sgn * 0.155, lerp(0.326, 0.342, t), lerp(0.515, 0.560, t))
+          : new THREE.Vector3(sgn * 0.155, 0.326, 0.515);
         const kneePole = isLegRaise
-          ? new THREE.Vector3(sgn * 0.185, lerp(0.76, 0.90, t), lerp(0.42, 0.36, t))
-          : new THREE.Vector3(sgn * 0.185, 0.74, 0.42);
+          ? new THREE.Vector3(sgn * 0.175, lerp(0.65, 0.72, t), lerp(0.32, 0.30, t))
+          : new THREE.Vector3(sgn * 0.175, 0.65, 0.32);
         rig.solveLegIK(side, footPos, kneePole, {
-          footFlat: false,
-          footPitch: isLegRaise ? -16 : -8,
-          footYaw: sgn * 6,
+          footFlat: true,
+          footPitch: -12,
+          footYaw: sgn * 5,
           maxTwistDeg: 44,
+        });
+      }
+
+      for (const side of ['L', 'R']) {
+        const sgn = side === 'L' ? 1 : -1;
+        const handleWorld = getAbCrunchHandleWorld(crunchRad, side, new THREE.Vector3());
+        const handQ = makeAbCrunchHandQuat(side, crunchRad);
+        const elbowPole = new THREE.Vector3(
+          sgn * 0.32,
+          handleWorld.y - 0.18,
+          handleWorld.z + 0.12
+        );
+        solveMachineHandleIK(rig, side, handleWorld, handQ, elbowPole, {
+          clavicleElevate: lerp(6, 2, t),
+          clavicleProtract: lerp(4, 8, t),
+          maxBendDeg: 112,
+          maxTwistDeg: 46,
+          fixedInWorld: false,
         });
       }
 
@@ -456,65 +423,62 @@ export const CORE_STATIONS_ARCHETYPES = {
   },
 
   // ===========================================================================
-  // 5. SEATED ROTARY TORSO MACHINE (`rotaryTorsoMachine`, swiveling `cs_rotary_torso_seat`)
+  // 5. SEATED ROTARY TORSO MACHINE (Selection 900, strict 1:1 `scale = 1.0`, rotating upper carriage!)
   // ===========================================================================
   rotary_torso_machine: {
     defaultEquipment: 'rotaryTorsoMachine',
-    fixedHandAnchor: true,
-    defaultCamera: { pos: [2.25, 1.36, 2.08], target: [0.0, 0.78, 0.14] },
+    defaultCamera: { pos: [2.25, 1.38, 2.15], target: [0.0, 0.84, 0.22] },
     evaluate(rig, equip, cycle01) {
       const sp = CORE_STATION_SPECS.rotaryTorso;
-      // `-cos(2πt)` sweeps full right twist (-28°) at p=0.00 -> neutral (0°) at p=0.25 -> full left twist (+28°) at p=0.50!
       const wave = -Math.cos(cycle01 * Math.PI * 2);
       const yawDeg = wave * 28;
       const yawRad = yawDeg * DEG;
 
-      // Pelvis sits cleanly on swiveling seat with slight recline so shoulders sit behind real front handles!
-      const seatRadius = 0.035;
+      equip?.rotaryTorso?.setCarriageYaw?.(yawRad);
+
       rig.applyPose({
         pelvis: {
-          x: Math.sin(yawRad) * seatRadius,
-          y: sp.seatTopY + 0.145 - rig.metrics.pelvisHeight,
-          z: Math.cos(yawRad) * seatRadius - 0.035,
-          pitch: -9,
-          yaw: yawDeg,
+          x: 0,
+          y: sp.seatTopY + 0.112 - rig.metrics.pelvisHeight,
+          z: sp.seatCenterZ - 0.045,
+          pitch: -4,
+          yaw: 0,
         },
-        spine: { flexion: 3, lateral: 0, twist: -yawDeg },
+        spine: { flexion: 2, lateral: 0, twist: yawDeg },
         neck: { nod: 2, turn: 0, tilt: 0 },
         head: { nod: 1, turn: 0, tilt: 0 },
       });
 
-      // Solve legs cleanly rotating WITH `yawRad` strictly OUTSIDE the center vertical knee bolster
+      for (const side of ['L', 'R']) {
+        const sgn = side === 'L' ? 1 : -1;
+        rig.solveLegIK(
+          side,
+          new THREE.Vector3(sgn * 0.160, 0.250, 0.665),
+          new THREE.Vector3(sgn * 0.158, 0.595, 0.485),
+          { footFlat: true, footPitch: -12, footYaw: sgn * 4, maxTwistDeg: 44 }
+        );
+      }
+
       const cosY = Math.cos(yawRad);
       const sinY = Math.sin(yawRad);
       const rotY = (lx, ly, lz) => new THREE.Vector3(lx * cosY + lz * sinY, ly, -lx * sinY + lz * cosY);
       for (const side of ['L', 'R']) {
         const sgn = side === 'L' ? 1 : -1;
-        rig.solveLegIK(
-          side,
-          rotY(sgn * 0.21, 0.18, 0.44),
-          rotY(sgn * 0.22, 0.60, 0.42),
-          { footFlat: false, footPitch: -8, footYaw: yawDeg + sgn * 8, maxTwistDeg: 44 }
-        );
-      }
-
-      // Lock BOTH hands immovably (`0.00 mm / 0.00°`) directly ON TOP OF the real front handles
-      // (`sp.handleWorldL/R`, forearms resting cleanly above `armPadTopY = 0.909 m`!)
-      for (const side of ['L', 'R']) {
-        const sgn = side === 'L' ? 1 : -1;
         const h = side === 'L' ? sp.handleWorldL : sp.handleWorldR;
+        const handleWorld = rotY(h[0], h[1], h[2]);
+        const elbowWorld = rotY(sgn * 0.29, h[1] - 0.21, h[2] - 0.04);
         solveMachineHandleIK(
           rig,
           side,
-          new THREE.Vector3(h[0], 0.945, h[2] + 0.17),
-          HAND_Q.rotaryHandle[side],
-          new THREE.Vector3(sgn * 0.36, 0.965, 0.02),
+          handleWorld,
+          makeRotaryHandQuat(side, yawRad),
+          elbowWorld,
           {
-            clavicleElevate: 0,
-            clavicleProtract: 4,
-            maxBendDeg: 106,
+            clavicleElevate: 4,
+            clavicleProtract: 6,
+            maxBendDeg: 108,
             maxTwistDeg: 46,
-            fixedInWorld: true,
+            fixedInWorld: false,
           }
         );
       }
@@ -525,11 +489,11 @@ export const CORE_STATIONS_ARCHETYPES = {
   },
 
   // ===========================================================================
-  // 6. SEATED LOWER BACK EXTENSION MACHINE (`lowerBackMachine`, pivoting `cs_lower_back_arm`)
+  // 6. SEATED LOWER BACK EXTENSION MACHINE (Selection 700, strict 1:1 `scale = 1.0`)
   // ===========================================================================
   lower_back_machine: {
     defaultEquipment: 'lowerBackMachine',
-    defaultCamera: { pos: [2.28, 1.32, 1.88], target: [0.0, 0.80, 0.04] },
+    defaultCamera: { pos: [2.28, 1.32, 1.94], target: [0.0, 0.80, 0.08] },
     evaluate(rig, equip, cycle01) {
       const { t, concentric } = repWave(cycle01);
       const sp = CORE_STATION_SPECS.lowerBack;
@@ -537,45 +501,24 @@ export const CORE_STATIONS_ARCHETYPES = {
       rig.applyPose({
         pelvis: {
           x: 0,
-          y: sp.seatTopY + 0.12 - rig.metrics.pelvisHeight,
+          y: sp.seatTopY + 0.112 - rig.metrics.pelvisHeight,
           z: sp.seatCenterZ + 0.015,
-          pitch: lerp(24, -10, t),
+          pitch: lerp(24, -12, t),
         },
-        spine: { flexion: lerp(15, -6, t), lateral: 0, twist: 0 },
+        spine: { flexion: lerp(14, -6, t), lateral: 0, twist: 0 },
         neck: { nod: lerp(-8, 6, t), turn: 0, tilt: 0 },
         head: { nod: lerp(-4, 3, t), turn: 0, tilt: 0 },
-        // Neat low chest-folded arms (zero hands-up surrender pose at reclined extension!)
-        armL: {
-          flexion: 8,
-          abduction: 18,
-          internalRot: 36,
-          elbowFlex: 96,
-          pronation: 95,
-          wristFlex: 0,
-          clavicleElevate: -4,
-          clavicleProtract: 4,
-          grip: 0.5,
-        },
-        armR: {
-          flexion: 8,
-          abduction: 18,
-          internalRot: 36,
-          elbowFlex: 96,
-          pronation: 95,
-          wristFlex: 0,
-          clavicleElevate: -4,
-          clavicleProtract: 4,
-          grip: 0.5,
-        },
+        armL: { ...CHEST_CROSS_ARM_L },
+        armR: { ...CHEST_CROSS_ARM_R },
       });
 
       for (const side of ['L', 'R']) {
         const sgn = side === 'L' ? 1 : -1;
         rig.solveLegIK(
           side,
-          new THREE.Vector3(sgn * 0.16, sp.footrestCenter[1] + 0.045, sp.footrestCenter[2]),
-          new THREE.Vector3(sgn * 0.18, 0.62, 0.32),
-          { footFlat: true, footPitch: -36, footYaw: sgn * 6, maxTwistDeg: 44 }
+          new THREE.Vector3(sgn * 0.155, 0.326, 0.515),
+          new THREE.Vector3(sgn * 0.175, 0.65, 0.32),
+          { footFlat: true, footPitch: -12, footYaw: sgn * 5, maxTwistDeg: 44 }
         );
       }
 
@@ -608,7 +551,7 @@ export const CORE_STATIONS_ARCHETYPES = {
       const basePose = {
         pelvis: {
           x: 0,
-          y: sp.seatTopY + 0.122 - rig.metrics.pelvisHeight,
+          y: sp.seatTopY + 0.114 - rig.metrics.pelvisHeight,
           z: sp.seatCenterZ + (isForwardLean || isBehindHeadWork ? 0.045 : 0.015),
           pitch:
             variant === 'kickback'
@@ -681,9 +624,8 @@ export const CORE_STATIONS_ARCHETYPES = {
             maxTwistDeg: 46,
           });
         }
-        if (isBar && equip?.powerRig?.barbell) {
-          equip.powerRig.barbell.position.set(0, avgY, avgZ);
-          equip.powerRig.barbell.rotation.set(0, 0, 0);
+        if (isBar) {
+          syncSeatedBarbell(rig, equip);
         } else if (isDB) {
           syncSeatedDumbbells(rig, equip);
         }
@@ -739,9 +681,8 @@ export const CORE_STATIONS_ARCHETYPES = {
               { clavicleElevate: -2, clavicleProtract: 4, maxBendDeg: 104, maxTwistDeg: 44 }
             );
           }
-          if (isBar && equip?.powerRig?.barbell) {
-            equip.powerRig.barbell.position.set(0, handY, handZ);
-            equip.powerRig.barbell.rotation.set(0, 0, 0);
+          if (isBar) {
+            syncSeatedBarbell(rig, equip);
           }
         } else if (isToPress) {
           rig.applyPose(basePose);
@@ -841,16 +782,12 @@ export const CORE_STATIONS_ARCHETYPES = {
         const pivotY = 1.40;
         const pivotZ = 0.28;
         const r = 0.285;
-        let avgY = 0;
-        let avgZ = 0;
         for (const side of ['L', 'R']) {
           const sgn = side === 'L' ? 1 : -1;
           const w = phaseForSide(cycle01, side, isAlt);
           const ang = lerp(1.38, 0.24, w.t);
           const handY = pivotY + Math.cos(ang) * r;
           const handZ = pivotZ - Math.sin(ang) * r;
-          avgY += handY * 0.5;
-          avgZ += handZ * 0.5;
           const palmDir = new THREE.Vector3(0, Math.sin(ang), Math.cos(ang)).normalize();
           const handQ = HumanBodyRig.makeHandAnchorQuat(side, new THREE.Vector3(-sgn, 0, 0), palmDir);
           solveMachineHandleIK(
@@ -862,9 +799,8 @@ export const CORE_STATIONS_ARCHETYPES = {
             { clavicleElevate: 16, clavicleProtract: 6, maxBendDeg: 106, maxTwistDeg: 46 }
           );
         }
-        if (isBar && equip?.powerRig?.barbell) {
-          equip.powerRig.barbell.position.set(0, avgY, avgZ);
-          equip.powerRig.barbell.rotation.set(0, 0, 0);
+        if (isBar) {
+          syncSeatedBarbell(rig, equip);
         } else if (isDB) {
           syncSeatedDumbbells(rig, equip);
         }
@@ -891,9 +827,8 @@ export const CORE_STATIONS_ARCHETYPES = {
               { clavicleElevate: -4, clavicleProtract: 6, maxBendDeg: 100, maxTwistDeg: 44 }
             );
           }
-          if (isBar && equip?.powerRig?.barbell) {
-            equip.powerRig.barbell.position.set(0, handY, handZ);
-            equip.powerRig.barbell.rotation.set(0, 0, 0);
+          if (isBar) {
+            syncSeatedBarbell(rig, equip);
           }
         } else {
           for (const [side, key] of [

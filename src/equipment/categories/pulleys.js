@@ -4,8 +4,8 @@ import { mountGlbInto, orientSegmentMesh, createConnectorMaterials } from '../eq
 /**
  * Pulleys & Cable Systems Category — Official Technogym Drive GLBs with Live Moving Parts!
  *
- * Mounts processed Drive assets from `public/models/equipment/`:
- *   - `lat_pulldown_machine.glb` + moving `lat_pulldown_bar.glb` (Technogym Artis Lat Machine)
+ * Mounts processed Drive assets from `public/models/equipment/` (all strict 1:1 uniform CAD meters):
+ *   - `lat_pulldown_machine.glb` + moving `lat_pulldown_bar.glb` (Technogym Selection 700 Lat Machine)
  *   - `cable_tower.glb`          + moving `cable_carriage.glb`   (Technogym Adjustable Pulley Tower)
  *   - `dual_pulley.glb`          + twin moving `cable_carriage.glb`s (Technogym Dual Adjustable Pulley)
  *   - `pulley_row_machine.glb`                                   (Technogym Selection 900 Seated Row)
@@ -15,6 +15,7 @@ import { mountGlbInto, orientSegmentMesh, createConnectorMaterials } from '../eq
  *   - `buildCableSystems(mats)`
  *   - `buildRopeAndAnkleCables(mats)`
  *   - `syncPulleys(ctx, rig, kind)`
+ *   - `getAuditMeta(kind)`
  *
  * Safe in both browser (async GLB mounting via `mountGlbInto`) and headless Node.js (`audit_collisions.mjs`).
  */
@@ -27,23 +28,36 @@ const _vE = new THREE.Vector3();
 const _up = new THREE.Vector3(0, 1, 0);
 const _quat = new THREE.Quaternion();
 
-// Calibrated geometry coordinates emitted by `scripts/build_eq_pulleys.mjs`
-const LAT_OVERHEAD_ANCHOR = [0, 2.1487, 0.0685];
-const LAT_BAR_SWIVEL_OFFSET_Y = 0.104;
+// Strict 1:1 calibrated geometry coordinates emitted by `scripts/build_eq_pulleys.mjs`
+const LAT_OVERHEAD_ANCHOR = [0, 2.0574, 0.0522];
+const LAT_BAR_SWIVEL_OFFSET_Y = 0.1074;
 
-const TOWER_CARRIAGE_Z_OFFSET = 0.2147; // distance from chrome rail (Z=0) to carriage pulley wheel exit
-const TOWER_CARRIAGE_MIN_Y = 0.17;
-const TOWER_CARRIAGE_MAX_Y = 1.98;
-const TOWER_TOP_REDIRECT = [0, 2.216, 0.047];
-const TOWER_HEIGHT = 2.2813;
+const TOWER_CARRIAGE_Z_OFFSET = 0.2260; // 1:1 distance from chrome rail (Z=0) to carriage pulley wheel exit
+const TOWER_CARRIAGE_MIN_Y = 0.18;
+const TOWER_CARRIAGE_MAX_Y = 2.08;
+const TOWER_TOP_REDIRECT = [0, 2.333, 0.050];
+const TOWER_HEIGHT = 2.4009;
 
-const DAP_FRAME_Z = -0.46; // places DAP twin chrome rails cleanly behind cableFly athlete
-const DAP_RAIL_X = 0.9167;
+const DAP_FRAME_Z = -0.50; // places 1:1 DAP twin chrome rails + swiveling carriages cleanly behind all cableFly athletes
+const DAP_RAIL_X = 0.66425; // true 1:1 Technogym DAP column half-span (1.3285 m total)
 const DAP_CARRIAGE_MIN_Y = 0.20;
-const DAP_CARRIAGE_MAX_Y = 2.02;
-const DAP_TOP_REDIRECT_Y = 2.20;
+const DAP_CARRIAGE_MAX_Y = 2.06;
+const DAP_TOP_REDIRECT_Y = 2.26;
 
-const ROW_PULLEY_ANCHOR = [0, 0.493, 1.128];
+const ROW_PULLEY_ANCHOR = [0, 0.495, 1.115];
+
+/**
+ * Computes the local Y centerline height of the 1:1 Selection 700 angled lat bar (`lat_pulldown_bar.glb`)
+ * at lateral distance `absX` from the hub so hands at any grip width (narrow, standard 0198, wide 0150)
+ * seat dead-center on the real rubber grip tube.
+ */
+function latBarLocalYAtX(absX) {
+  const x = THREE.MathUtils.clamp(absX, 0.08, 0.59);
+  if (x <= 0.43) {
+    return 0.021 - Math.max(0, x - 0.18) * 0.10;
+  }
+  return -0.003 - (x - 0.45) * 0.42;
+}
 
 function resolveMats(mats) {
   const fallback = createConnectorMaterials();
@@ -77,10 +91,10 @@ function addTorus(parent, radius, tube, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0
 }
 
 /**
- * 1. Grounded Technogym Artis Lat Pulldown Station
+ * 1. Grounded Technogym Selection 700 Lat Pulldown Station (strict 1:1 scale)
  *    Mounts `lat_pulldown_machine.glb` + moving angled `lat_pulldown_bar.glb` + dynamic `liveCable`.
- *    Built-in seat top sits strictly at Y = 0.460 m under athlete pelvis; thigh rollers clear thighs;
- *    overhead pulley outlet sits dead-vertical at (0, 2.1487, 0.0685).
+ *    Built-in seat top sits at Y = 0.455 m under athlete pelvis; telescoping thigh rollers tuned to
+ *    Y_bot = 0.535 m cleanly above distal thighs; overhead pulley stopper sits dead-vertical at (0, 2.0574, 0.0522).
  */
 export function buildLatPulldownStation(mats) {
   const m = resolveMats(mats);
@@ -188,6 +202,7 @@ export function buildCableSystems(mats) {
   addCyl(swivel, 0.019, 0.019, 0.032, m.frame, 0, 0, 0, 0, 0, Math.PI / 2, 18);
   addTorus(swivel, 0.018, 0.004, m.technoYellow, 0, 0, 0, 0, 0, 0, 8, 18);
   const singleCable = new THREE.Mesh(cableGeom, m.cable);
+  singleCable.name = 'CableCordMain';
   singleBarGroup.add(handleShaft, gripL, gripR, swivel, singleCable);
 
   // B. Grounded Technogym Dual Adjustable Pulley (Cable Incline Fly / Cable Low-to-High Fly)
@@ -204,10 +219,10 @@ export function buildCableSystems(mats) {
     const railPivot = new THREE.Group();
     railPivot.name = name;
     railPivot.position.set(railX, 1.72, DAP_FRAME_Z);
-    // Mount `cable_carriage.glb` forward by TOWER_CARRIAGE_Z_OFFSET so its clamp locks strictly onto railPivot!
+    // Mount `cable_carriage.glb` forward by TOWER_CARRIAGE_Z_OFFSET at strict 1:1 scale so its clamp locks onto railPivot!
     mountGlbInto(railPivot, 'cable_carriage.glb', {
       position: [0, 0, TOWER_CARRIAGE_Z_OFFSET],
-      scale: 1.04,
+      scale: 1.0,
     });
     return railPivot;
   };
@@ -215,7 +230,9 @@ export function buildCableSystems(mats) {
   const carriageR = makeDapCarriage('DualPulleyCarriage.R', -DAP_RAIL_X);
 
   const feedCableL = new THREE.Mesh(new THREE.CylinderGeometry(0.0028, 0.0028, 1, 8), m.cable);
+  feedCableL.name = 'CableFeedCordL';
   const feedCableR = new THREE.Mesh(new THREE.CylinderGeometry(0.0028, 0.0028, 1, 8), m.cable);
+  feedCableR.name = 'CableFeedCordR';
 
   // Ergonomic cable D-handles
   const makeDHandle = (name) => {
@@ -233,7 +250,9 @@ export function buildCableSystems(mats) {
   const dHandleL = makeDHandle('CableDHandle.L');
   const dHandleR = makeDHandle('CableDHandle.R');
   const cableL = new THREE.Mesh(cableGeom, m.cable);
+  cableL.name = 'CableCordL';
   const cableR = new THREE.Mesh(cableGeom, m.cable);
+  cableR.name = 'CableCordR';
 
   dualGroup.add(
     dapFrame,
@@ -353,6 +372,7 @@ export function buildRopeAndAnkleCables(mats) {
   addCyl(junction, 0.020, 0.018, 0.036, m.chrome, 0, 0, 0, 0, 0, 0, 18);
   addTorus(junction, 0.019, 0.004, m.technoYellow, 0, 0.022, 0, 0, 0, 0, 8, 18);
   const ropeCable = new THREE.Mesh(cableGeom, m.cable);
+  ropeCable.name = 'CableCordRope';
   ropeGroup.add(tailL, tailR, knobL, knobR, junction, ropeCable);
 
   // B. Cable Ankle Cuff (Cable Hip Adduction / Cable Hip Abduction)
@@ -363,6 +383,7 @@ export function buildRopeAndAnkleCables(mats) {
   addCyl(cuff, 0.0535, 0.0535, 0.010, m.technoYellow, 0, 0.018, 0, 0, 0, 0, 22);
   addTorus(cuff, 0.016, 0.0038, m.chrome, -0.056, 0, 0, 0, Math.PI / 2, 0, 8, 18);
   const ankleCable = new THREE.Mesh(cableGeom, m.cable);
+  ankleCable.name = 'CableCordAnkle';
   ankleGroup.add(cuff, ankleCable);
 
   return {
@@ -392,19 +413,22 @@ export function syncPulleys(ctx, rig, kind) {
     const station = ctx.latPulldownStation;
     if (!station) return;
 
+    const gL = rig.getGripWorldPosition('L', _vA);
+    const gR = rig.getGripWorldPosition('R', _vB);
     // Prefer HalfPhysicsSolver-adjusted barbell position if present; fallback to live grip midpoint
     let bp = ctx.powerRig?.barbell?.position;
     if (!bp) {
-      const gL = rig.getGripWorldPosition('L', _vA);
-      const gR = rig.getGripWorldPosition('R', _vB);
       bp = _vC.addVectors(gL, gR).multiplyScalar(0.5);
     }
 
+    const gripAbsX = (Math.abs(gL.x) + Math.abs(gR.x)) * 0.5;
+    const barShiftY = -latBarLocalYAtX(gripAbsX);
+
     if (station.latBar) {
-      // Lift angled lat bar +3.2 cm so hands seat dead-center on the downward-angled outer grip slopes
-      station.latBar.position.set(bp.x, bp.y + 0.032, bp.z);
+      // Shift 1:1 Selection 700 angled lat bar so hands seat dead-center (< 5 mm) on its real grip tube at any grip width
+      station.latBar.position.set(bp.x, bp.y + barShiftY, bp.z);
     }
-    const barSwivel = _vD.set(bp.x, bp.y + 0.032 + LAT_BAR_SWIVEL_OFFSET_Y, bp.z);
+    const barSwivel = _vD.set(bp.x, bp.y + barShiftY + LAT_BAR_SWIVEL_OFFSET_Y, bp.z);
     orientSegmentMesh(station.liveCable, barSwivel, station.anchorPos);
     return;
   }
@@ -563,3 +587,98 @@ export function syncPulleys(ctx, rig, kind) {
     orientSegmentMesh(ropeAnkle.ankleCable, ringWorld, anchor);
   }
 }
+
+/**
+ * 5. Strict Real-GLB Audit Metadata (`Part::mat_X` cushion/roller/grip/footplate keys & `contactTargets`)
+ *    matching `scripts/audit_real_glb_collisions.mjs` contract.
+ *    Note: `TechnogymLatPulldownMachine` cushion/thigh-roller material is `mat_6` (Selection 700),
+ *    `TechnogymLatPulldownBar` rubber grip bar is `mat_4`, and `TechnogymSelectionRowMachine` seat is `mat_1`
+ *    with angled footplates on `mat_2` & `mat_3`.
+ */
+export function getAuditMeta(kind) {
+  if (kind === 'cablePulldown') {
+    return {
+      groundedParts: ['TechnogymLatPulldownMachine'],
+      cushionMeshes: ['TechnogymLatPulldownMachine::mat_6'],
+      rollerParts: ['TechnogymLatPulldownMachine::mat_6'],
+      gripParts: ['TechnogymLatPulldownBar::mat_4'],
+      movingParts: ['TechnogymLatPulldownBar'],
+      noCollisionParts: ['LatPulldownLiveCable'],
+      nonBlockingParts: ['LatPulldownLiveCable'],
+      contactTargets: [
+        { body: 'hand.L', targetParts: ['TechnogymLatPulldownBar::mat_4'], maxDistMm: 22, label: 'latBar.L' },
+        { body: 'hand.R', targetParts: ['TechnogymLatPulldownBar::mat_4'], maxDistMm: 22, label: 'latBar.R' },
+        { body: 'thigh.L', targetParts: ['TechnogymLatPulldownMachine::mat_6'], maxDistMm: 25, label: 'thighRollerOrSeat.L' },
+        { body: 'thigh.R', targetParts: ['TechnogymLatPulldownMachine::mat_6'], maxDistMm: 25, label: 'thighRollerOrSeat.R' },
+        { body: 'pelvis', targetParts: ['TechnogymLatPulldownMachine::mat_6'], maxDistMm: 45, label: 'latSeat' },
+      ],
+    };
+  }
+  if (kind === 'cableRow') {
+    return {
+      groundedParts: ['TechnogymSelectionRowMachine'],
+      cushionMeshes: ['TechnogymSelectionRowMachine::mat_1'],
+      footplateParts: ['TechnogymSelectionRowMachine::mat_2', 'TechnogymSelectionRowMachine::mat_3'],
+      gripParts: ['TechnogymCableBarSystem'],
+      movingParts: ['TechnogymCableBarSystem'],
+      noCollisionParts: ['CableCordMain'],
+      nonBlockingParts: ['CableCordMain'],
+      contactTargets: [
+        { body: 'hand.L', targetParts: ['TechnogymCableBarSystem'], maxDistMm: 22, label: 'rowBar.L' },
+        { body: 'hand.R', targetParts: ['TechnogymCableBarSystem'], maxDistMm: 22, label: 'rowBar.R' },
+        { body: 'foot.L', targetParts: ['TechnogymSelectionRowMachine::mat_2', 'TechnogymSelectionRowMachine::mat_3'], maxDistMm: 35, label: 'rowFootplate.L' },
+        { body: 'foot.R', targetParts: ['TechnogymSelectionRowMachine::mat_2', 'TechnogymSelectionRowMachine::mat_3'], maxDistMm: 35, label: 'rowFootplate.R' },
+        { body: 'pelvis', targetParts: ['TechnogymSelectionRowMachine::mat_1'], maxDistMm: 45, label: 'rowSeat' },
+      ],
+    };
+  }
+  if (kind === 'cableFly') {
+    return {
+      groundedParts: ['DualPulleyFrame'],
+      gripParts: ['CableDHandle.L', 'CableDHandle.R'],
+      movingParts: ['DualPulleyCarriage.L', 'DualPulleyCarriage.R', 'CableDHandle.L', 'CableDHandle.R'],
+      noCollisionParts: ['CableCordL', 'CableCordR', 'CableFeedCordL', 'CableFeedCordR'],
+      nonBlockingParts: ['CableCordL', 'CableCordR', 'CableFeedCordL', 'CableFeedCordR'],
+      contactTargets: [
+        { body: 'hand.L', targetParts: ['CableDHandle.L'], maxDistMm: 22, label: 'dHandle.L' },
+        { body: 'hand.R', targetParts: ['CableDHandle.R'], maxDistMm: 22, label: 'dHandle.R' },
+      ],
+    };
+  }
+  if (kind === 'cablePushdown') {
+    return {
+      groundedParts: ['CableTowerFrame'],
+      gripParts: ['TechnogymCableBarSystem'],
+      movingParts: ['CableTowerCarriage', 'TechnogymCableBarSystem'],
+      noCollisionParts: ['CableTowerFeedCable', 'CableCordMain'],
+      nonBlockingParts: ['CableTowerFeedCable', 'CableCordMain'],
+      contactTargets: [
+        { body: 'hand.L', targetParts: ['TechnogymCableBarSystem'], maxDistMm: 22, label: 'pushdownBar.L' },
+        { body: 'hand.R', targetParts: ['TechnogymCableBarSystem'], maxDistMm: 22, label: 'pushdownBar.R' },
+      ],
+    };
+  }
+  if (kind === 'cableRopePushdown' || kind === 'cableOverheadRope' || kind === 'cableCrunch') {
+    return {
+      groundedParts: ['CableTowerFrame'],
+      gripParts: ['TechnogymTricepsRope'],
+      movingParts: ['CableTowerCarriage', 'TechnogymTricepsRope'],
+      noCollisionParts: ['CableTowerFeedCable', 'CableCordRope'],
+      nonBlockingParts: ['CableTowerFeedCable', 'CableCordRope'],
+      contactTargets: [
+        { body: 'hand.L', targetParts: ['TechnogymTricepsRope'], maxDistMm: 25, label: 'rope.L' },
+        { body: 'hand.R', targetParts: ['TechnogymTricepsRope'], maxDistMm: 25, label: 'rope.R' },
+      ],
+    };
+  }
+  if (kind === 'cableAnkle' || kind === 'cableAnkleOut') {
+    return {
+      groundedParts: ['CableTowerFrame'],
+      movingParts: ['CableTowerCarriage', 'TechnogymAnkleCuff'],
+      noCollisionParts: ['CableTowerFeedCable', 'CableCordAnkle'],
+      nonBlockingParts: ['CableTowerFeedCable', 'CableCordAnkle'],
+    };
+  }
+  return null;
+}
+

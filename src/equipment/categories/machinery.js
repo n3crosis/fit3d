@@ -24,14 +24,14 @@ const _ftMid = new THREE.Vector3();
 const _shinDir = new THREE.Vector3();
 const _normal = new THREE.Vector3();
 
-// Calibrated geometry parameters emitted by `scripts/build_eq_machinery.mjs`
-const LEG_EXT_PIVOT = [0, 0.4893, 0.5608];
-const LEG_EXT_ROLLER_REST = [0, -0.3252, 0.0545];
+// Calibrated 1:1 CAD geometry parameters emitted by `scripts/build_eq_machinery.mjs`
+const LEG_EXT_PIVOT = [0, 0.747, 0.501];
+const LEG_EXT_ROLLER_REST = [0, -0.346, 0.058];
 
-const LEG_CURL_PIVOT = [0, 0.3998, -0.7061];
-const LEG_CURL_ROLLER_REST = [0.0059, -0.1662, -0.439];
+const LEG_CURL_PIVOT = [0, 0.647, -0.629];
+const LEG_CURL_ROLLER_REST = [0.007, -0.134, -0.354];
 
-const LEG_PRESS_REST_WORLD = [0, 1.1628, 0.8336];
+const LEG_PRESS_REST_WORLD = [0, 1.097, 0.806];
 const LEG_PRESS_RAIL_DIR = [0, 0.6424, 0.7664];
 const LEG_PRESS_PLATE_NORMAL = [0, 0.423, 0.906];
 
@@ -162,7 +162,7 @@ export function buildLegExtensionMachine() {
 
       armGroup.rotation.x = solvePivotingRollerAngleX(pivotPos, rollerRestLocal, _knMid, _ftMid, {
         anterior: true,
-        contactOffset: 0.124,
+        contactOffset: 0.135,
       });
     },
   };
@@ -205,7 +205,7 @@ export function buildLegCurlMachine() {
 
       armGroup.rotation.x = solvePivotingRollerAngleX(pivotPos, rollerRestLocal, _knMid, _ftMid, {
         anterior: false,
-        contactOffset: 0.122,
+        contactOffset: 0.104,
       });
     },
   };

@@ -107,9 +107,9 @@ export const CARDIO_MACHINE_ARCHETYPES = {
       const sinT = Math.sin(theta);
       const cosT = Math.cos(theta);
 
-      // Pelvis seated cleanly over narrow saddle nose so descending thighs clear wide rear saddle wings (0 deep pad sink!)
-      const pelvisY = M.saddleSeatY + 0.165;
-      const pelvisZ = M.saddleZ + 0.040;
+      // Pelvis seated cleanly ON TOP of Technogym Cycle 1:1 saddle (`mat_16`, Y=0.850, Z=-0.293)
+      const pelvisY = M.saddleSeatY + 0.120;
+      const pelvisZ = M.saddleZ + 0.025;
       const torsoPitch = isWalk ? 18 : 24;
 
       rig.applyPose({
@@ -145,15 +145,15 @@ export const CARDIO_MACHINE_ARCHETYPES = {
         );
       }
 
-      // Fixed handlebar grips on upper front horns with elbows held cleanly ABOVE rear aero loop (0.00 mm drift!)
+      // Fixed handlebar grips squarely on Technogym Cycle rubber sleeves (`BikeFrame::mat_17` @ [±0.252, 1.195, +0.315])!
       for (const side of ['L', 'R']) {
         const sgn = side === 'L' ? 1 : -1;
-        const grip = side === 'L' ? M.handlebarTopGripL : M.handlebarTopGripR;
+        const grip = side === 'L' ? M.handlebarGripL : M.handlebarGripR;
         rig.solveAnchoredHandIK(
           side,
-          new THREE.Vector3(grip[0] + sgn * 0.006, grip[1] + 0.025, grip[2] + 0.005),
+          new THREE.Vector3(grip[0] + sgn * 0.002, grip[1] - 0.004, grip[2] - 0.012),
           CARDIO_HAND_Q.bikeHandlebar[side],
-          new THREE.Vector3(sgn * 0.35, 1.32, 0.08),
+          new THREE.Vector3(sgn * 0.35, 1.28, 0.08),
           {
             clavicleElevate: 3,
             clavicleProtract: 6,
@@ -174,11 +174,10 @@ export const CARDIO_MACHINE_ARCHETYPES = {
   },
 
   // ---------------------------------------------------------------------------
-  // 2. ELLIPTICAL / CROSS TRAINER (Artis Synchro)
+  // 2. ELLIPTICAL / CROSS TRAINER (Technogym Elliptical 1:1)
   // ---------------------------------------------------------------------------
   elliptical_stride: {
     defaultEquipment: 'ellipticalMachine',
-    // Crisp side-rear 3/4 view keeping EllipticalArmL completely outside all 4 torso/head sightlines!
     defaultCamera: { pos: [2.85, 1.38, -0.85], target: [0.0, 1.05, 0.14] },
     evaluate(rig, equip, cycle01, params = {}) {
       const c = ((cycle01 % 1) + 1) % 1;
@@ -194,9 +193,9 @@ export const CARDIO_MACHINE_ARCHETYPES = {
       const sinP = Math.sin(phi);
       const cosP = Math.cos(phi);
 
-      // Smooth C-infinity double-frequency vertical gait oscillation over pedal ellipse center
-      const pelvisY = (isCycle ? 1.068 : 1.078) - 0.020 * Math.cos(2 * phi);
-      const pelvisZ = 0.085;
+      // Smooth C-infinity gait matched to 1:1 Technogym Elliptical low 0.285m pedal orbit (0 leg hyperextension!)
+      const pelvisY = (isCycle ? 1.008 : 1.016) - 0.018 * Math.cos(2 * phi);
+      const pelvisZ = isCycle ? -0.008 : 0.052;
       const torsoPitch = isCycle ? 10 : 6;
 
       rig.applyPose({
@@ -214,7 +213,7 @@ export const CARDIO_MACHINE_ARCHETYPES = {
         head: { nod: isCycle ? -3 : -2, turn: 1.0 * cosP, tilt: 0 },
       });
 
-      // Feet locked flat onto counter-phased orbiting footplates (0.0 mm drift!)
+      // Feet locked flat onto counter-phased orbiting footplates (0..10 mm!)
       const [, cy, cz] = M.pedalEllipseCenter;
       for (const side of ['L', 'R']) {
         const sgn = side === 'L' ? 1 : -1;
@@ -228,7 +227,7 @@ export const CARDIO_MACHINE_ARCHETYPES = {
         );
       }
 
-      // Hands locked onto exact counter-phased swinging arm grips (matching `ellipticalMachine.setPhase`)
+      // Hands locked onto exact counter-phased swinging arm grips (`EllipticalArmL/R::mat_9`)
       const [, pivY, pivZ] = M.armPivotWorld;
       const rotL = -cosP * M.armSwingMaxRad;
       const rotR = cosP * M.armSwingMaxRad;
@@ -247,12 +246,12 @@ export const CARDIO_MACHINE_ARCHETYPES = {
           side,
           new THREE.Vector3(gx, gy, gz),
           makeEllipticalHandQuat(side, rot),
-          new THREE.Vector3(sgn * 0.38, gy - 0.24, gz - 0.22),
+          new THREE.Vector3(sgn * 0.36, gy - 0.24, gz - 0.22),
           {
             clavicleElevate: 3,
-            clavicleProtract: 4,
+            clavicleProtract: 6,
             grip: 1.0,
-            maxBendDeg: 104,
+            maxBendDeg: 108,
             maxTwistDeg: 44,
             fixedInWorld: false,
           }
@@ -268,7 +267,7 @@ export const CARDIO_MACHINE_ARCHETYPES = {
   },
 
   // ---------------------------------------------------------------------------
-  // 3. STEPMILL / STAIR CLIMBER (Artis Climb)
+  // 3. STEPMILL / STAIR CLIMBER (Climb Excite 1:1)
   // ---------------------------------------------------------------------------
   stepmill_climb: {
     defaultEquipment: 'stepmillMachine',
@@ -278,51 +277,48 @@ export const CARDIO_MACHINE_ARCHETYPES = {
       const c = ((cycle01 % 1) + 1) % 1;
       const M = CARDIO_METRICS.stepmillMachine;
 
-      // Synchronize cycling stair treads smoothly downward to match stance foot descent (2 steps per L+R cycle)
       const stepPhase = (2 * c) % 1;
       const stepOffset = 0.5 - 0.5 * Math.cos(Math.PI * stepPhase);
       equip?.stepmillMachine?.setStepOffset?.(stepOffset);
 
-      const [loX, loY, loZ] = M.activeClimbLowerStepWorld; // [0, 0.4875, -0.328]
-      const [, hiY, hiZ] = M.activeClimbUpperStepWorld;    // [0, 0.6940, -0.0695]
+      const [loX, loY, loZ] = M.activeClimbLowerStepWorld;
+      const [, hiY, hiZ] = M.activeClimbUpperStepWorld;
       const footX = 0.118;
 
-      // Pelvis centered cleanly back on the climbing steps so shins clear upper step nose & arms stay above handrails!
       const doubleWave = Math.cos(TWO_PI * 2 * c);
       const singleWave = Math.sin(TWO_PI * c);
-      const pelvisY = 1.305 + 0.020 * doubleWave;
+      const pelvisY = 1.305 + 0.018 * doubleWave;
       const pelvisZ = -0.268;
 
       rig.applyPose({
         pelvis: pelvisOffset(0, pelvisY, pelvisZ, {
           pitch: 10,
-          roll: 2.0 * singleWave,
-          yaw: 1.8 * Math.cos(TWO_PI * c),
+          roll: 1.8 * singleWave,
+          yaw: 1.6 * Math.cos(TWO_PI * c),
         }),
         spine: {
           flexion: 3,
-          lateral: -1.2 * singleWave,
-          twist: -2.0 * Math.cos(TWO_PI * c),
+          lateral: -1.0 * singleWave,
+          twist: -1.8 * Math.cos(TWO_PI * c),
         },
         neck: { nod: -5, turn: 0, tilt: 0 },
         head: { nod: -3, turn: 0, tilt: 0 },
       });
 
-      // C-infinity stance descent + C2 high-cleared swing onto upper step (zero shin vs upper-step nosing clip!)
       for (const [side, p] of [
         ['L', c],
         ['R', (c + 0.5) % 1],
       ]) {
         const sgn = side === 'L' ? 1 : -1;
         const a = TWO_PI * p;
-        const sStance = 0.5 + 0.5 * Math.cos(a); // 1 at upper step (p=0), 0 at lower step (p=0.5)
-        const wSwing = Math.max(0, -Math.sin(a)); // >0 during swing recovery (p in 0.5..1.0)
+        const sStance = 0.5 + 0.5 * Math.cos(a);
+        const wSwing = Math.max(0, -Math.sin(a));
         const smoothSwing = wSwing * wSwing * (3 - 2 * wSwing);
-        const liftY = 0.125 * smoothSwing;
-        const clearZ = -0.058 * wSwing * wSwing; // clears stair nosing cleanly
+        const liftY = 0.120 * smoothSwing;
+        const clearZ = -0.056 * wSwing * wSwing;
 
         const soleY = lerp(loY, hiY, sStance) + liftY;
-        const soleZ = lerp(loZ, hiZ, sStance) - 0.048 + clearZ;
+        const soleZ = lerp(loZ, hiZ, sStance) - 0.056 + clearZ;
 
         rig.solveLegIK(
           side,
@@ -332,21 +328,20 @@ export const CARDIO_MACHINE_ARCHETYPES = {
         );
       }
 
-      // Hands resting cleanly ON TOP of side handrails with elbows held ABOVE & OUTSIDE rail (0.00 mm drift, 0 rail clip!)
+      // Hands locked cleanly ON TOP of Climb Excite side handrails (`StepmillFrame::mat_10` @ [±0.248, 1.592, +0.155])!
       for (const side of ['L', 'R']) {
         const sgn = side === 'L' ? 1 : -1;
-        const grip = side === 'L' ? M.handrailGripL : M.handrailGripR;
         rig.solveAnchoredHandIK(
           side,
-          new THREE.Vector3(grip[0] + sgn * 0.042, grip[1] + 0.058, grip[2] + 0.22),
+          new THREE.Vector3(sgn * 0.248, 1.592, 0.155),
           CARDIO_HAND_Q.stepmillRail[side],
-          new THREE.Vector3(sgn * 0.48, 1.78, -0.10),
+          new THREE.Vector3(sgn * 0.44, 1.68, -0.08),
           {
             clavicleElevate: 2,
             clavicleProtract: 4,
             grip: 0.9,
-            maxBendDeg: 104,
-            maxTwistDeg: 44,
+            maxBendDeg: 108,
+            maxTwistDeg: 48,
             fixedInWorld: true,
           }
         );
@@ -515,7 +510,7 @@ export const CARDIO_MACHINE_ARCHETYPES = {
   },
 
   // ---------------------------------------------------------------------------
-  // 6. UPPER BODY ERGOMETER / "HANDS BIKE" (Top Excite)
+  // 6. UPPER BODY ERGOMETER / "HANDS BIKE" (Top Excite 1:1)
   // ---------------------------------------------------------------------------
   upper_body_erg: {
     defaultEquipment: 'upperBodyErg',
@@ -524,21 +519,18 @@ export const CARDIO_MACHINE_ARCHETYPES = {
       const c = ((cycle01 % 1) + 1) % 1;
       const M = CARDIO_METRICS.upperBodyErg;
 
-      // Forward arm-cycling angle: Left grip orbits 3 -> 6 -> 9 -> 12 -> 3 o'clock
       const theta = -TWO_PI * c;
       equip?.upperBodyErg?.setCrankAngle?.(theta);
 
       const sinT = Math.sin(theta);
       const cosT = Math.cos(theta);
 
-      // Pelvis raised cleanly ON TOP of sloped Top Excite perch (`seatTopY = 0.6391`) while feet rest
-      // flush ON TOP of the machine's 41 mm built-in ribbed footrest deck -> 0 thigh sink, 0 foot sink,
-      // and 0.0 mm hand-to-crank lock across all 4 quadrants (0/90/180/270 deg)!
-      const pelvisY = M.seatTopY + 0.150;
-      const pelvisZ = M.seatZ + 0.060;
+      // Pelvis flush ON TOP of Top Excite 1:1 sloped seat (`mat_6` y=0.650 @ z=-0.39), thighs clear front lip!
+      const pelvisY = 0.772;
+      const pelvisZ = -0.392;
 
       rig.applyPose({
-        pelvis: pelvisOffset(0, pelvisY, pelvisZ, { pitch: 12 }),
+        pelvis: pelvisOffset(0, pelvisY, pelvisZ, { pitch: 10 }),
         spine: {
           flexion: 4,
           lateral: -1.0 * sinT,
@@ -548,17 +540,17 @@ export const CARDIO_MACHINE_ARCHETYPES = {
         head: { nod: -4, turn: -0.8 * cosT, tilt: 0 },
       });
 
-      // Feet planted cleanly ON TOP of Top Excite's 41 mm built-in footrest deck (`Y=0.041 -> ankleY=0.116`)!
+      // Feet planted on Top Excite's footrest deck with knees elevated cleanly above the sloped front seat lip!
       groundSeatedFeet(rig, {
-        stanceX: M.footFloorX,
-        footY: 0.116,
-        footZ: -0.04,
-        kneeY: 0.62,
-        kneeZ: 0.02,
-        toeOut: 10,
+        stanceX: 0.28,
+        footY: 0.215,
+        footZ: -0.02,
+        kneeY: 0.78,
+        kneeZ: 0.04,
+        toeOut: 12,
       });
 
-      // Hands locked to exact rotating chest-height crank handles across all 4 quadrants!
+      // Hands locked 0..14 mm onto Top Excite 1:1 revolving cylindrical crank grips (`UpperErgCrank::mat_11`)!
       const [, cy, cz] = M.crankCenter;
       const r = M.crankRadius;
       for (const side of ['L', 'R']) {
@@ -572,9 +564,9 @@ export const CARDIO_MACHINE_ARCHETYPES = {
           new THREE.Vector3(sgn * 0.38, hy - 0.18, hz - 0.24),
           {
             clavicleElevate: 0,
-            clavicleProtract: 5 + 4 * (sgn * cosT),
+            clavicleProtract: 6 + 4 * (sgn * cosT),
             grip: 1.0,
-            maxBendDeg: 110,
+            maxBendDeg: 112,
             maxTwistDeg: 44,
             fixedInWorld: false,
           }
@@ -599,15 +591,12 @@ export const CARDIO_MACHINE_ARCHETYPES = {
       const c = ((cycle01 % 1) + 1) % 1;
       const M = CARDIO_METRICS.rowErgMachine;
 
-      // Smooth C-infinity rowing stroke: c=0 catch -> c=0.5 finish -> c=1 catch
       const u = smoothCycle(c);
       const driveWave = Math.max(0, Math.sin(TWO_PI * c));
 
-      // Subtle authentic rowing sequencing (legs initiate drive, arms initiate recovery) without clamps
       const uSeat = u;
       const uArm = Math.min(1, Math.max(0, u - 0.08 * Math.sin(TWO_PI * c)));
 
-      // Pelvis glides smoothly on sloped monorail (`seatTopY(z) = seatRefTopY + railSlope * (z - seatRefZ)`)
       const seatZ = lerp(M.seatCatchZ - 0.10, M.seatFinishZ, uSeat);
       const seatTopY = M.seatRefTopY + M.railSlopeDyDz * (seatZ - M.seatRefZ);
       const pelvisY = seatTopY + 0.112;
@@ -620,14 +609,14 @@ export const CARDIO_MACHINE_ARCHETYPES = {
         head: { nod: lerp(-6, 5, u), turn: 0, tilt: 0 },
       });
 
-      // Feet pressed cleanly FLUSH ON TOP of the 44° angled Skillrow footstretchers (0 foot/shin piercing!)
+      // Feet pressed cleanly FLUSH ON TOP of the 44° angled Skillrow footstretchers (`RowerFrame::mat_1`)!
       const footX = M.footstretcherX + 0.008;
       for (const side of ['L', 'R']) {
         const sgn = side === 'L' ? 1 : -1;
         rig.solveLegIK(
           side,
-          new THREE.Vector3(sgn * footX, 0.432, -0.114),
-          new THREE.Vector3(sgn * lerp(0.175, 0.140, uSeat), lerp(0.70, 0.54, uSeat), lerp(-0.04, -0.32, uSeat)),
+          new THREE.Vector3(sgn * footX, 0.390, -0.056),
+          new THREE.Vector3(sgn * lerp(0.175, 0.140, uSeat), lerp(0.70, 0.54, uSeat), lerp(-0.02, -0.30, uSeat)),
           { footFlat: true, footPitch: -M.footPitchDeg, footYaw: sgn * 5, maxTwistDeg: 44 }
         );
       }

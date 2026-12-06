@@ -209,10 +209,14 @@ export function buildEquipmentColliders(equipment, kind) {
     });
   } else if (isFlatBench || isAngledBench) {
     if (isFlatBench) {
+      const padTopY =
+        kind === 'legExtensionMachine' ? 0.60 :
+        kind === 'legCurlMachine' ? 0.635 :
+        0.46;
       boxes.push({
         name: 'benchPad',
-        min: new THREE.Vector3(-0.155, 0.392, -0.73),
-        max: new THREE.Vector3(0.155, 0.46, 0.45),
+        min: new THREE.Vector3(-0.155, padTopY - 0.068, -0.73),
+        max: new THREE.Vector3(0.155, padTopY, 0.45),
       });
     }
     if (isBenchBar) {

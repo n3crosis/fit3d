@@ -51,41 +51,41 @@ export const FP_CONSTANTS = {
   stabilityBall: {
     diameter: 0.65,
     radius: 0.325,
-    centerY: 0.325,
-    topY: 0.65,
+    centerY: 0.322,
+    topY: 0.644,
   },
   medicineBall: {
-    diameter: 0.29,
-    radius: 0.145,
+    diameter: 0.323,
+    radius: 0.1615,
   },
   bosuBall: {
-    diameter: 0.58,
-    radius: 0.29,
-    topY: 0.24,
+    diameter: 0.611,
+    radius: 0.3055,
+    topY: 0.212,
   },
   foamRoller: {
-    width: 0.45,
-    diameter: 0.14,
-    radius: 0.07,
-    centerY: 0.07,
-    topY: 0.14,
+    width: 0.324,
+    diameter: 0.135,
+    radius: 0.0675,
+    centerY: 0.0675,
+    topY: 0.135,
   },
   plyoBox: {
-    widthX: 0.62,
-    heightY: 0.5,
-    depthZ: 0.52,
-    topY: 0.5,
+    widthX: 0.866,
+    heightY: 0.403,
+    depthZ: 0.768,
+    topY: 0.403,
   },
   ropeHandle: {
-    lengthZ: 0.17,
-    radius: 0.0135,
-    tipLocalZ: 0.085,
+    lengthZ: 0.178,
+    radius: 0.0105,
+    tipLocalZ: 0.089,
   },
   weightPlate: {
-    diameter: 0.36,
-    radius: 0.18,
-    thicknessZ: 0.027,
-    gripOffsetX: 0.145,
+    diameter: 0.32,
+    radius: 0.16,
+    thicknessZ: 0.024,
+    gripOffsetX: 0.125,
   },
   abWheel: {
     wheelRadius: 0.09,
@@ -233,6 +233,7 @@ function buildProceduralAbWheel(mats) {
     mats.chrome
   );
   axle.rotation.z = Math.PI / 2;
+  axle.name = 'FP_AbWheelAxle';
   group.add(axle);
 
   for (const sgn of [-1, 1]) {
@@ -247,6 +248,7 @@ function buildProceduralAbWheel(mats) {
 
     const endCap = new THREE.Mesh(new THREE.SphereGeometry(FP_CONSTANTS.abWheel.handleRadius, 10, 8), rimMat);
     endCap.position.x = sgn * FP_CONSTANTS.abWheel.handleHalfSpanX;
+    endCap.name = sgn < 0 ? 'FP_AbWheelGripR' : 'FP_AbWheelGripL';
     group.add(endCap);
   }
 
@@ -325,6 +327,7 @@ function buildProceduralTireAndHammer(mats) {
   hammerGroup.name = 'FP_SledgeHammer';
   const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.019, FP_CONSTANTS.tireHammer.hammerLength, 14), handleMat);
   shaft.position.y = 0.09;
+  shaft.name = 'FP_SledgeHammerShaft';
   hammerGroup.add(shaft);
 
   const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.022, 0.07, 12), mats.technoYellow);
@@ -490,8 +493,10 @@ function buildRopeSystems(mats) {
   climbGroup.name = 'FP_ClimbRope';
   const climbShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.021, 3.2, 12), climbMat);
   climbShaft.position.y = 1.6;
+  climbShaft.name = 'FP_ClimbRopeShaft';
   const climbCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.1, 12), mats.frameDark);
   climbCollar.position.y = 3.18;
+  climbCollar.name = 'FP_ClimbRopeCollar';
   climbGroup.add(climbShaft, climbCollar);
   group.add(climbGroup);
 
@@ -643,6 +648,12 @@ export function createFunctionalPropsModule(mats) {
     bosuBall.position.set(0, 0, 0);
     foamRoller.position.set(0, 0, 0);
     plyoBox.position.set(0, 0, 0);
+    stabilityBall.userData.activeVariant = null;
+    bosuBall.userData.activeVariant = null;
+    foamRoller.userData.activeVariant = null;
+    plyoBox.userData.activeVariant = null;
+    weightPlate.userData.activeVariant = null;
+    medicineBall.userData.activeVariant = null;
     ezBar.userData.manualPose = false;
     trapBar.userData.manualPose = false;
     medicineBall.userData.manualPose = false;
@@ -848,10 +859,10 @@ export function createFunctionalPropsModule(mats) {
     const gR = rig.getGripWorldPosition('R', _vB);
     const span = gL.distanceTo(gR);
 
-    // If athlete is in plank (hands near floor), rest plate flat on upper back instead of between hands
+    // If athlete is in plank (hands near floor), rest plate flat cleanly flush on upper back (chest r=0.118 + plate half=0.014 -> +0.144)
     if (gL.y < 0.18 && gR.y < 0.18) {
       const sp = rig.getBoneWorldPosition('spine_03', _vC);
-      weightPlate.position.set(sp.x, sp.y + 0.125, sp.z);
+      weightPlate.position.set(sp.x, sp.y + 0.144, sp.z);
       weightPlate.rotation.set(Math.PI / 2, 0, 0);
       return;
     }
@@ -919,17 +930,17 @@ export function createFunctionalPropsModule(mats) {
       _vB.lerpVectors(fR, aR, 0.84);
       const spanVec = _xAxis.subVectors(_vA, _vB);
       const spanLen = spanVec.length();
-      if (spanLen > 0.16) {
+      if (spanLen > 0.12) {
         spanVec.divideScalar(spanLen);
-        const trim = 0.064; // clears shin capsule radius (0.046 m) + band radius (0.008 m) cleanly
+        const trim = 0.036; // wraps snugly around lower-shin ankle surface (r=0.046 m) -> <= 18 mm contact!
         _vC.copy(_vA).addScaledVector(spanVec, -trim);
         _vD.copy(_vB).addScaledVector(spanVec, trim);
         _vE.copy(_vC);
         _vF.copy(_vD);
-        _vC.z += 0.064;
-        _vD.z += 0.064;
-        _vE.z -= 0.064;
-        _vF.z -= 0.064;
+        _vC.z += 0.042;
+        _vD.z += 0.042;
+        _vE.z -= 0.042;
+        _vF.z -= 0.042;
         orientSegmentMesh(bands.segBase, _vC, _vD);
         orientSegmentMesh(bands.segLoop2, _vE, _vF);
       }
@@ -1055,12 +1066,18 @@ export function createFunctionalPropsModule(mats) {
 
     if (kind === 'tireFlip') {
       // Exact grounded rigid pivot around far edge (Z = farZ, Y = 0):
-      // Rotating +tilt around +X lifts the near (-Z) edge UP to Y = 2*r*sin(tilt), Z = farZ - 2*r*cos(tilt)
-      // while keeping the far (+Z) edge strictly grounded at Y = 0.000 m right in front of the athlete's hands!
+      // Near top rim grip point (xLocal=±0.28, yLocal=0.32, zLocal=-0.42) moves along:
+      //   worldY(tilt) = (r - zLocal)*sin(tilt) + yLocal*cos(tilt) = 0.98*sin(tilt) + 0.32*cos(tilt)
+      //   = 1.03092 * sin(tilt + 0.31559)
+      // Solving analytically for tilt keeps BOTH palms <= 5 mm locked to the real pivoting tire rim!
       const avgY = (gL.y + gR.y) * 0.5;
-      const tilt = THREE.MathUtils.clamp((avgY - 0.30) / 0.62, 0, 1) * 0.78;
       const r = FP_CONSTANTS.tireHammer.tireOuterR;
       const farZ = FP_CONSTANTS.tireHammer.tireCenterZ + r;
+      const A = r - -0.42; // 0.98
+      const B = 0.32;
+      const amp = Math.hypot(A, B);
+      const phi = Math.atan2(B, A);
+      const tilt = THREE.MathUtils.clamp(Math.asin(THREE.MathUtils.clamp(avgY / amp, -1, 1)) - phi, 0, 0.85);
       tireHammer.tireGroup.position.set(0, r * Math.sin(tilt), farZ - r * Math.cos(tilt));
       tireHammer.tireGroup.rotation.set(tilt, 0, 0);
       return;
@@ -1149,8 +1166,8 @@ export function createFunctionalPropsModule(mats) {
       const pz = plyoBox.position.z;
       boxes.push({
         name: 'plyoBox',
-        min: new THREE.Vector3(px - 0.30, 0, pz - 0.25),
-        max: new THREE.Vector3(px + 0.30, FP_CONSTANTS.plyoBox.topY - 0.015, pz + 0.25),
+        min: new THREE.Vector3(px - 0.425, 0, pz - 0.375),
+        max: new THREE.Vector3(px + 0.425, FP_CONSTANTS.plyoBox.topY - 0.015, pz + 0.375),
         checkKeys: ['head', 'neck', 'chest', 'midTorso', 'pelvis'],
       });
     } else if (kind === 'bandAnchorLow' || kind === 'bandAnchorMid' || kind === 'bandAnchorHigh') {
@@ -1173,7 +1190,7 @@ export function createFunctionalPropsModule(mats) {
           type: 'sphere',
           center: [stabilityBall.position.x, FP_CONSTANTS.stabilityBall.centerY, stabilityBall.position.z],
           radius: FP_CONSTANTS.stabilityBall.radius,
-          margin: 0.02,
+          margin: 0.012,
           bodyKeys: ['pelvis', 'midTorso', 'chest'],
         },
       };
@@ -1235,109 +1252,327 @@ export function createFunctionalPropsModule(mats) {
       case 'ezBarIncline':
       case 'ezBarDecline':
         return {
-          gripParts: ['FP_EzBar'],
+          gripParts: ['FP_EzBar::mat_0', 'FP_EzBar::mat_1'],
+          contactTargets: [
+            { body: 'hand.L', targetParts: ['FP_EzBar::mat_0'], maxDistMm: 22, label: 'ez_bar_knurled_shaft_L' },
+            { body: 'hand.R', targetParts: ['FP_EzBar::mat_0'], maxDistMm: 22, label: 'ez_bar_knurled_shaft_R' },
+          ],
           movingParts: [{ name: 'FP_EzBar', ref: ezBar, expectedAxis: 'pos', minDelta: 0.02 }],
         };
       case 'trapBar':
         return {
-          gripParts: ['FP_TrapBar'],
+          gripParts: ['FP_TrapBar::mat_0'],
+          contactTargets: [
+            { body: 'hand.L', targetParts: ['FP_TrapBar::mat_0'], maxDistMm: 22, label: 'trap_bar_handle_L' },
+            { body: 'hand.R', targetParts: ['FP_TrapBar::mat_0'], maxDistMm: 22, label: 'trap_bar_handle_R' },
+          ],
           movingParts: [{ name: 'FP_TrapBar', ref: trapBar, expectedAxis: 'pos', minDelta: 0.04 }],
         };
       case 'stabilityBall':
       case 'stabilityBallDumbbells':
-      case 'stabilityBallEzBar':
+      case 'stabilityBallEzBar': {
+        const v = stabilityBall.userData.activeVariant || 'crunch';
+        const ballMeshes = ['FP_StabilityBall::mat_1', 'FP_StabilityBall::mat_2'];
+        const contactTargets = [];
+        const gripParts = [];
+        let cushionBodies;
+        if (v === 'seated_press' || v === 'seated_curl') {
+          contactTargets.push({ body: 'pelvis', targetParts: ['FP_StabilityBall::mat_1'], maxDistMm: 25, label: 'ball_seated_pelvis' });
+          cushionBodies = { 'FP_StabilityBall::mat_1': ['pelvis', 'thigh.L', 'thigh.R'], 'FP_StabilityBall::mat_2': ['pelvis', 'thigh.L', 'thigh.R'] };
+        } else if (v === 'pike_rollout') {
+          contactTargets.push(
+            { body: 'shin.L', targetParts: ['FP_StabilityBall::mat_1'], maxDistMm: 25, label: 'ball_pike_shin_L' },
+            { body: 'shin.R', targetParts: ['FP_StabilityBall::mat_1'], maxDistMm: 25, label: 'ball_pike_shin_R' }
+          );
+          cushionBodies = { 'FP_StabilityBall::mat_1': ['shin.L', 'shin.R', 'foot.L', 'foot.R'], 'FP_StabilityBall::mat_2': ['shin.L', 'shin.R', 'foot.L', 'foot.R'] };
+        } else if (v === 'glute_bridge') {
+          contactTargets.push(
+            { body: 'foot.L', targetParts: ['FP_StabilityBall::mat_1'], maxDistMm: 25, label: 'ball_bridge_heel_L' },
+            { body: 'foot.R', targetParts: ['FP_StabilityBall::mat_1'], maxDistMm: 25, label: 'ball_bridge_heel_R' }
+          );
+          cushionBodies = { 'FP_StabilityBall::mat_1': ['foot.L', 'foot.R', 'shin.L', 'shin.R'], 'FP_StabilityBall::mat_2': ['foot.L', 'foot.R', 'shin.L', 'shin.R'] };
+        } else if (v === 'back_extension') {
+          contactTargets.push({ body: 'pelvis', targetParts: ['FP_StabilityBall::mat_1'], maxDistMm: 25, label: 'ball_back_ext_hips' });
+          cushionBodies = { 'FP_StabilityBall::mat_1': ['pelvis', 'midTorso', 'thigh.L', 'thigh.R'], 'FP_StabilityBall::mat_2': ['pelvis', 'midTorso', 'thigh.L', 'thigh.R'] };
+        } else if (v === 'pushup') {
+          gripParts.push('FP_StabilityBall::mat_1');
+          contactTargets.push(
+            { body: 'hand.L', targetParts: ['FP_StabilityBall::mat_1'], maxDistMm: 22, label: 'ball_pushup_hand_L' },
+            { body: 'hand.R', targetParts: ['FP_StabilityBall::mat_1'], maxDistMm: 22, label: 'ball_pushup_hand_R' }
+          );
+          cushionBodies = { 'FP_StabilityBall::mat_1': ['hand.L', 'hand.R'], 'FP_StabilityBall::mat_2': ['hand.L', 'hand.R'] };
+        } else {
+          // 'crunch'
+          contactTargets.push({ body: 'midTorso', targetParts: ['FP_StabilityBall::mat_1'], maxDistMm: 20, label: 'ball_crunch_lower_back' });
+          cushionBodies = { 'FP_StabilityBall::mat_1': ['pelvis', 'midTorso', 'chest'], 'FP_StabilityBall::mat_2': ['pelvis', 'midTorso', 'chest'] };
+        }
+        if (kind === 'stabilityBallEzBar') {
+          gripParts.push('FP_EzBar::mat_0');
+          contactTargets.push(
+            { body: 'hand.L', targetParts: ['FP_EzBar::mat_0'], maxDistMm: 22, label: 'ball_ez_bar_L' },
+            { body: 'hand.R', targetParts: ['FP_EzBar::mat_0'], maxDistMm: 22, label: 'ball_ez_bar_R' }
+          );
+        }
         return {
           groundedParts: ['FP_StabilityBall'],
-          cushionMeshes: ['FP_StabilityBall'],
-          gripParts: kind === 'stabilityBallEzBar' ? ['FP_EzBar'] : [],
+          cushionMeshes: ballMeshes,
+          cushionBodies,
+          gripParts,
+          contactTargets,
           movingParts:
             kind === 'stabilityBallEzBar'
               ? [{ name: 'FP_EzBar', ref: ezBar, expectedAxis: 'pos', minDelta: 0.02 }]
               : [],
         };
+      }
       case 'medicineBall':
         return {
-          gripParts: ['FP_MedicineBall'],
+          gripParts: ['FP_MedicineBall::mat_11'],
+          contactTargets: [
+            { body: 'hand.L', targetParts: ['FP_MedicineBall::mat_11'], maxDistMm: 22, label: 'medball_grip_L' },
+            { body: 'hand.R', targetParts: ['FP_MedicineBall::mat_11'], maxDistMm: 22, label: 'medball_grip_R' },
+          ],
           movingParts: [{ name: 'FP_MedicineBall', ref: medicineBall, expectedAxis: 'pos', minDelta: 0.02 }],
         };
       case 'medicineBallMat':
         return {
           groundedParts: ['FP_MedicineBall'],
-          gripParts: ['FP_MedicineBall'],
+          gripParts: ['FP_MedicineBall::mat_11'],
+          contactTargets: [
+            { body: 'hand.L', targetParts: ['FP_MedicineBall::mat_11'], maxDistMm: 22, label: 'medball_pushup_L' },
+            { body: 'hand.R', targetParts: ['FP_MedicineBall::mat_11'], maxDistMm: 22, label: 'medball_pushup_R' },
+          ],
         };
       case 'bosuBall':
-      case 'bosuBallDumbbells':
+      case 'bosuBallDumbbells': {
+        const v = bosuBall.userData.activeVariant || 'squat';
+        const domeMeshes = ['FP_BosuBall::mat_9', 'FP_BosuBall::mat_10'];
+        if (v === 'pushup') {
+          return {
+            groundedParts: ['FP_BosuBall'],
+            cushionMeshes: domeMeshes,
+            cushionBodies: { 'FP_BosuBall::mat_9': ['hand.L', 'hand.R'], 'FP_BosuBall::mat_10': ['hand.L', 'hand.R'] },
+            gripParts: domeMeshes,
+            contactTargets: [
+              { body: 'hand.L', targetParts: domeMeshes, maxDistMm: 22, label: 'bosu_pushup_hand_L' },
+              { body: 'hand.R', targetParts: domeMeshes, maxDistMm: 22, label: 'bosu_pushup_hand_R' },
+            ],
+          };
+        }
+        if (v === 'crunch') {
+          return {
+            groundedParts: ['FP_BosuBall'],
+            cushionMeshes: ['FP_BosuBall::mat_9'],
+            cushionBodies: { 'FP_BosuBall::mat_9': ['pelvis'] },
+            contactTargets: [
+              { body: 'pelvis', targetParts: ['FP_BosuBall::mat_9'], maxDistMm: 25, label: 'bosu_crunch_pelvis' },
+            ],
+          };
+        }
         return {
           groundedParts: ['FP_BosuBall'],
-          cushionMeshes: ['FP_BosuBall'],
-          footplateParts: ['FP_BosuBall'],
+          footplateParts: domeMeshes,
+          contactTargets: [
+            { body: 'foot.L', targetParts: domeMeshes, maxDistMm: 25, label: 'bosu_squat_foot_L' },
+            { body: 'foot.R', targetParts: domeMeshes, maxDistMm: 25, label: 'bosu_squat_foot_R' },
+          ],
         };
-      case 'foamRoller':
+      }
+      case 'foamRoller': {
+        const v = foamRoller.userData.activeVariant || 'back_roll';
+        const rollerMeshes = ['FP_FoamRoller::mat_21', 'FP_FoamRoller::mat_22'];
+        if (v === 'body_saw') {
+          return {
+            groundedParts: ['FP_FoamRoller'],
+            cushionMeshes: rollerMeshes,
+            cushionBodies: {
+              'FP_FoamRoller::mat_21': ['shin.L', 'shin.R', 'foot.L', 'foot.R'],
+              'FP_FoamRoller::mat_22': ['shin.L', 'shin.R', 'foot.L', 'foot.R'],
+            },
+            contactTargets: [
+              { body: 'shin.L', targetParts: rollerMeshes, maxDistMm: 20, label: 'roller_bodysaw_shin_L' },
+              { body: 'shin.R', targetParts: rollerMeshes, maxDistMm: 20, label: 'roller_bodysaw_shin_R' },
+            ],
+          };
+        }
+        if (v === 'hip_roll') {
+          return {
+            groundedParts: ['FP_FoamRoller'],
+            cushionMeshes: rollerMeshes,
+            cushionBodies: { 'FP_FoamRoller::mat_21': ['pelvis'], 'FP_FoamRoller::mat_22': ['pelvis'] },
+            contactTargets: [
+              { body: 'pelvis', targetParts: rollerMeshes, maxDistMm: 25, label: 'roller_hip_pelvis' },
+            ],
+          };
+        }
         return {
           groundedParts: ['FP_FoamRoller'],
-          cushionMeshes: ['FP_FoamRoller'],
+          cushionMeshes: rollerMeshes,
+          cushionBodies: {
+            'FP_FoamRoller::mat_21': ['chest', 'midTorso'],
+            'FP_FoamRoller::mat_22': ['chest', 'midTorso'],
+          },
+          contactTargets: [
+            { body: 'chest', targetParts: rollerMeshes, maxDistMm: 25, label: 'roller_back_thoracic' },
+          ],
         };
+      }
       case 'plyoBox':
-      case 'plyoBoxDumbbells':
+      case 'plyoBoxDumbbells': {
+        const v = plyoBox.userData.activeVariant || 'step_up';
+        if (v === 'incline_pushup') {
+          return {
+            groundedParts: ['FP_PlyoBox'],
+            gripParts: ['FP_PlyoBox::mat_0'],
+            contactTargets: [
+              { body: 'hand.L', targetParts: ['FP_PlyoBox::mat_0'], maxDistMm: 22, label: 'plyo_pushup_hand_L' },
+              { body: 'hand.R', targetParts: ['FP_PlyoBox::mat_0'], maxDistMm: 22, label: 'plyo_pushup_hand_R' },
+            ],
+          };
+        }
+        if (v === 'split_squat') {
+          return {
+            groundedParts: ['FP_PlyoBox'],
+            footplateParts: ['FP_PlyoBox::mat_0'],
+            contactTargets: [
+              { body: 'foot.L', targetParts: ['FP_PlyoBox::mat_0'], maxDistMm: 28, label: 'plyo_split_squat_rear_foot' },
+            ],
+          };
+        }
+        if (v === 'box_jump') {
+          return {
+            groundedParts: ['FP_PlyoBox'],
+            footplateParts: ['FP_PlyoBox::mat_0'],
+            contactTargets: [
+              { body: 'foot.L', targetParts: ['FP_PlyoBox::mat_0'], maxDistMm: 28, phases: [0.5], label: 'plyo_box_jump_land_L' },
+              { body: 'foot.R', targetParts: ['FP_PlyoBox::mat_0'], maxDistMm: 28, phases: [0.5], label: 'plyo_box_jump_land_R' },
+            ],
+          };
+        }
         return {
           groundedParts: ['FP_PlyoBox'],
-          footplateParts: ['FP_PlyoBox'],
+          footplateParts: ['FP_PlyoBox::mat_0'],
+          contactTargets: [
+            { body: 'foot.R', targetParts: ['FP_PlyoBox::mat_0'], maxDistMm: 28, label: 'plyo_stepup_lead_foot' },
+            { body: 'foot.L', targetParts: ['FP_PlyoBox::mat_0'], maxDistMm: 28, phases: [0.5], label: 'plyo_stepup_trail_foot' },
+          ],
         };
+      }
       case 'weightPlate':
         return {
-          gripParts: ['FP_WeightPlate'],
+          gripParts: ['FP_WeightPlate::mat_4', 'FP_WeightPlate::mat_0'],
+          contactTargets: [
+            { body: 'hand.L', targetParts: ['FP_WeightPlate::mat_4'], maxDistMm: 22, label: 'weight_plate_rim_L' },
+            { body: 'hand.R', targetParts: ['FP_WeightPlate::mat_4'], maxDistMm: 22, label: 'weight_plate_rim_R' },
+          ],
           movingParts: [{ name: 'FP_WeightPlate', ref: weightPlate, expectedAxis: 'pos', minDelta: 0.02 }],
         };
       case 'weightPlateMat':
         return {
-          gripParts: ['FP_WeightPlate'],
-          cushionMeshes: ['FP_WeightPlate'],
+          gripParts: [],
+          skipAutoGripLinkage: true,
+          cushionMeshes: ['FP_WeightPlate::mat_4'],
+          cushionBodies: { 'FP_WeightPlate::mat_4': ['chest', 'midTorso'] },
+          contactTargets: [
+            { body: 'chest', targetParts: ['FP_WeightPlate::mat_4'], maxDistMm: 25, label: 'weighted_plank_back_plate' },
+          ],
         };
       case 'abWheel':
         return {
-          gripParts: ['FP_AbWheel', 'FP_AbWheelGripL', 'FP_AbWheelGripR'],
+          gripParts: ['FP_AbWheelGripL', 'FP_AbWheelGripR', 'FP_AbWheelAxle'],
+          contactTargets: [
+            { body: 'hand.L', targetParts: ['FP_AbWheelGripL'], maxDistMm: 20, label: 'abwheel_grip_L' },
+            { body: 'hand.R', targetParts: ['FP_AbWheelGripR'], maxDistMm: 20, label: 'abwheel_grip_R' },
+          ],
           movingParts: [{ name: 'FP_AbWheel', ref: abWheel, expectedAxis: 'pos', minDelta: 0.04 }],
         };
       case 'jumpRope':
         return {
-          gripParts: ['FP_RopeHandleL', 'FP_RopeHandleR'],
+          gripParts: ['FP_RopeHandleL::mat_0', 'FP_RopeHandleR::mat_0'],
+          contactTargets: [
+            { body: 'hand.L', targetParts: ['FP_RopeHandleL::mat_0'], maxDistMm: 20, label: 'jumprope_handle_L' },
+            { body: 'hand.R', targetParts: ['FP_RopeHandleR::mat_0'], maxDistMm: 20, label: 'jumprope_handle_R' },
+          ],
+          noCollisionParts: [...jumpRopeSegNames],
           nonBlockingParts: ['FP_JumpRope', 'FP_RopeHandleL', 'FP_RopeHandleR', ...jumpRopeSegNames],
           movingParts: [{ name: 'FP_RopeHandleL', ref: ropes.handleL, expectedAxis: 'pos', minDelta: 0.01 }],
         };
       case 'battleRope':
         return {
           groundedParts: ['FP_BattleRopeAnchor'],
-          gripParts: ['FP_RopeHandleL', 'FP_RopeHandleR'],
+          gripParts: ['FP_RopeHandleL::mat_0', 'FP_RopeHandleR::mat_0'],
+          contactTargets: [
+            { body: 'hand.L', targetParts: ['FP_RopeHandleL::mat_0'], maxDistMm: 20, label: 'battlerope_handle_L' },
+            { body: 'hand.R', targetParts: ['FP_RopeHandleR::mat_0'], maxDistMm: 20, label: 'battlerope_handle_R' },
+          ],
+          noCollisionParts: [...battleRopeSegNames],
           nonBlockingParts: ['FP_BattleRope', 'FP_RopeHandleL', 'FP_RopeHandleR', ...battleRopeSegNames],
           movingParts: [{ name: 'FP_RopeHandleL', ref: ropes.handleL, expectedAxis: 'pos', minDelta: 0.03 }],
         };
       case 'ropeClimb':
         return {
-          gripParts: ['FP_ClimbRope'],
-          nonBlockingParts: ['FP_ClimbRope'],
+          gripParts: ['FP_ClimbRopeShaft'],
+          contactTargets: [
+            { body: 'hand.L', targetParts: ['FP_ClimbRopeShaft'], maxDistMm: 22, label: 'climb_rope_hand_L' },
+            { body: 'hand.R', targetParts: ['FP_ClimbRopeShaft'], maxDistMm: 22, label: 'climb_rope_hand_R' },
+          ],
+          nonBlockingParts: ['FP_ClimbRope', 'FP_ClimbRopeShaft'],
         };
       case 'stretchStrap':
         return {
-          gripParts: ['FP_StretchStrap', 'FP_StretchStrapL', 'FP_StretchStrapR'],
+          gripParts: ['FP_StretchStrapL', 'FP_StretchStrapR'],
+          noCollisionParts: ['FP_StretchStrapL', 'FP_StretchStrapR'],
+          contactTargets: [
+            { body: 'hand.L', targetParts: ['FP_StretchStrapL'], maxDistMm: 20, label: 'stretch_strap_hand_L' },
+            { body: 'hand.R', targetParts: ['FP_StretchStrapR'], maxDistMm: 20, label: 'stretch_strap_hand_R' },
+            { body: 'foot.L', targetParts: ['FP_StretchStrapL'], maxDistMm: 25, label: 'stretch_strap_foot_L' },
+            { body: 'foot.R', targetParts: ['FP_StretchStrapR'], maxDistMm: 25, label: 'stretch_strap_foot_R' },
+          ],
           nonBlockingParts: ['FP_StretchStrap', 'FP_StretchStrapL', 'FP_StretchStrapR'],
         };
       case 'tireHammer':
         return {
           groundedParts: ['FP_TractorTire'],
-          gripParts: ['FP_SledgeHammer'],
+          gripParts: ['FP_SledgeHammerShaft'],
+          contactTargets: [
+            { body: 'hand.L', targetParts: ['FP_SledgeHammerShaft'], maxDistMm: 22, label: 'sledgehammer_shaft_L' },
+            { body: 'hand.R', targetParts: ['FP_SledgeHammerShaft'], maxDistMm: 22, label: 'sledgehammer_shaft_R' },
+          ],
           movingParts: [{ name: 'FP_SledgeHammer', ref: tireHammer.hammerGroup, expectedAxis: 'pos', minDelta: 0.05 }],
         };
       case 'tireFlip':
         return {
           groundedParts: ['FP_TractorTire'],
-          gripParts: ['FP_TractorTire', 'FP_TractorTireMesh'],
+          gripParts: ['FP_TractorTireMesh'],
+          contactTargets: [
+            { body: 'hand.L', targetParts: ['FP_TractorTireMesh'], maxDistMm: 22, label: 'tire_flip_rim_L' },
+            { body: 'hand.R', targetParts: ['FP_TractorTireMesh'], maxDistMm: 22, label: 'tire_flip_rim_R' },
+          ],
           movingParts: [{ name: 'FP_TractorTire', ref: tireHammer.tireGroup, expectedAxis: 'rot', minDelta: 0.05 }],
         };
       default:
+        if (kind === 'bandAnkleLoop') {
+          return {
+            groundedParts: [],
+            gripParts: [],
+            skipAutoGripLinkage: true,
+            noCollisionParts: ['FP_BandStrandBase', 'FP_BandStrandLoop2'],
+            contactTargets: [
+              { body: 'shin.L', targetParts: ['FP_BandStrandBase', 'FP_BandStrandLoop2'], maxDistMm: 28, label: 'ankle_band_shin_L' },
+              { body: 'shin.R', targetParts: ['FP_BandStrandBase', 'FP_BandStrandLoop2'], maxDistMm: 28, label: 'ankle_band_shin_R' },
+            ],
+            nonBlockingParts: ['FP_BandStrandBase', 'FP_BandStrandLoop2'],
+          };
+        }
         if (kind.startsWith('band')) {
           return {
             groundedParts: bands.anchorPost.visible ? ['FP_BandAnchorPost'] : [],
             gripParts: ['FP_BandHandleL', 'FP_BandHandleR'],
+            noCollisionParts: ['FP_BandStrandL', 'FP_BandStrandR', 'FP_BandStrandBase', 'FP_BandStrandLoop2'],
+            contactTargets: [
+              { body: 'hand.L', targetParts: ['FP_BandHandleL'], maxDistMm: 20, label: 'band_handle_L' },
+              { body: 'hand.R', targetParts: ['FP_BandHandleR'], maxDistMm: 20, label: 'band_handle_R' },
+            ],
             nonBlockingParts: [
               'FP_BandHandleL',
               'FP_BandHandleR',

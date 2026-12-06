@@ -35,8 +35,8 @@ export const LOWER_BODY_MACHINES_META = Object.freeze({
     railZ: 0.0,
     railAngleDeg: 0.0,
     railDir: [0, 1, 0],
-    clearInteriorWidthM: 1.2455,
-    guideRodX: 0.671,
+    clearInteriorWidthM: 1.175,
+    guideRodX: 0.633,
     barMinY: 0.23,
     barMaxY: 2.04,
     barRestY: 1.42,
@@ -50,78 +50,89 @@ export const LOWER_BODY_MACHINES_META = Object.freeze({
     },
   },
   hackSquat: {
-    restAnchorWorld: [0, 1.1904, -0.8976],
+    restAnchorWorld: [0, 1.24, -0.91],
     railDir: [0, 0.6459, -0.7634],
     railAngleDeg: 40.2364,
-    footplateCenterWorld: [0, 0.6528, 0.4109],
-    backrestCenterWorld: [0, 0.9379, -0.7344],
-    shoulderPadHalfSpacingX: 0.1795,
+    footplateCenterWorld: [0, 0.68, 0.453],
+    backrestCenterWorld: [0, 0.977, -0.74],
+    shoulderPadHalfSpacingX: 0.187,
     slideRangeM: [-0.48, 0.16],
   },
   seatedLegCurl: {
-    pivotPos: [0, 0.489, 0.4765],
-    rollerRestLocal: [0, -0.288, -0.1818],
-    armLenM: 0.3406,
-    seatTopY: 0.461,
-    seatCenterZ: 0.2494,
-    backrestFrontZ: 0.0972,
-    thighPadBottomY: 0.6341,
+    pivotPos: [0, 0.752, 0.539],
+    rollerRestLocal: [0, -0.346, 0.017],
+    armLenM: 0.3464,
+    seatTopY: 0.606,
+    seatCenterZ: 0.061,
+    backrestFrontZ: -0.095,
+    thighPadBottomY: 0.778,
+    handleWorldL: [0.269, 0.548, 0.080],
   },
   hipAbductor: {
     mode: 'abductor',
-    pivotL: [0.0987, 0.1336, 0.1548],
-    pivotR: [-0.0987, 0.1336, 0.1548],
-    padCenterLocalL: [0.0982, 0.1752, 0.2786],
-    padCenterLocalR: [-0.0973, 0.1752, 0.2786],
-    seatTopY: 0.461,
-    seatCenterZ: 0.2008,
-    backrestFrontZ: 0.0076,
+    pivotL: [0.104, 0.16, 0.121],
+    pivotR: [-0.104, 0.16, 0.121],
+    padCenterLocalL: [0.0441, 0.4955, 0.3772],
+    padCenterLocalR: [-0.0437, 0.4955, 0.3775],
+    footpegLocalL: [-0.0188, 0.0785, 0.409],
+    footpegLocalR: [0.0192, 0.0785, 0.4093],
+    handleWorldL: [0.2679, 0.5296, 0.0986],
+    seatTopY: 0.600,
+    seatCenterZ: 0.169,
+    backrestFrontZ: 0.007,
   },
   hipAdductor: {
     mode: 'adductor',
-    pivotL: [0.0987, 0.1336, 0.1548],
-    pivotR: [-0.0987, 0.1336, 0.1548],
-    padCenterLocalL: [0.2163, 0.1747, 0.2213],
-    padCenterLocalR: [-0.2153, 0.1747, 0.2213],
-    seatTopY: 0.461,
-    seatCenterZ: 0.2008,
-    backrestFrontZ: 0.0076,
+    pivotL: [0.104, 0.16, 0.133],
+    pivotR: [-0.104, 0.16, 0.133],
+    padCenterLocalL: [0.1432, 0.4954, 0.353],
+    padCenterLocalR: [-0.1426, 0.4954, 0.353],
+    footpegLocalL: [0.2131, 0.0772, 0.3458],
+    footpegLocalR: [-0.2125, 0.0772, 0.3458],
+    handleWorldL: [0.2679, 0.5296, 0.1109],
+    seatTopY: 0.600,
+    seatCenterZ: 0.169,
+    backrestFrontZ: 0.007,
   },
   seatedCalf: {
-    pivotPos: [0, 0.3393, -0.0882],
-    kneePadBottomLocal: [0, 0.1795, 0.324],
-    seatTopY: 0.4611,
-    seatCenterZ: -0.1119,
-    footplateTopWorld: [0, 0.1723, 0.4618],
+    pivotPos: [0, 0.39, -0.116],
+    kneePadBottomLocal: [0, 0.314, 0.341],
+    handleGripLocalL: [0.22, 0.537, 0.2859],
+    seatTopY: 0.530,
+    seatCenterZ: -0.141,
+    footplateTopWorld: [0, 0.198, 0.463],
   },
   standingCalf: {
-    pivotPos: [0, 1.3576, 0.3413],
-    shoulderPadBottomLocal: [0, 0.2138, -0.306],
-    shoulderPadBottomWorldRestY: 1.5715,
-    shoulderPadHalfSpacingX: 0.1724,
-    footBlockTopWorld: [0, 0.1458, 0.0588],
-    handleWorldRest: [0.255, 1.5974, 0.2628],
+    pivotPos: [0, 1.323, 0.337],
+    shoulderPadBottomLocal: [0, 0.198, -0.300],
+    shoulderPadBottomWorldRestY: 1.521,
+    shoulderPadHalfSpacingX: 0.169,
+    footBlockTopWorld: [0, 0.135, 0.060],
+    handleGripLocalL: [0.2716, 0.1388, 0.0181],
+    handleWorldRest: [0.2716, 1.4618, 0.3551],
   },
   rearKick: {
-    pivotPos: [-0.3581, 1.5312, -0.057],
-    footplateRestLocal: [0.3581, -1.104, -0.1978],
-    chestPadCenterWorld: [0, 0.8928, 0.3098],
-    standingPlatformY: 0.1008,
+    pivotPos: [-0.373, 1.595, -0.061],
+    footplateRestLocal: [0.373, -1.150, -0.206],
+    chestPadCenterWorld: [0, 0.930, 0.321],
+    standingPlatformY: 0.0,
   },
   hipThrust: {
-    pivotPos: [-0.3708, 0.819, -0.589],
-    rollerRestLocal: [0.3708, -0.0711, 0.5958],
-    rollerRadiusM: 0.081,
-    backPadFrontTopWorld: [0, 0.7389, -0.2911],
-    footplateCenterWorld: [0, 0.4086, 0.5],
+    pivotPos: [-0.412, 0.910, -0.660],
+    rollerRestLocal: [0.412, -0.079, 0.662],
+    topHandleLocalY: 0.0502,
+    topHandleLocalZ: 0.6767,
+    rollerRadiusM: 0.090,
+    backPadFrontTopWorld: [0, 0.821, -0.329],
+    footplateCenterWorld: [0, 0.454, 0.550],
   },
   leverageDeadlift: {
-    pivotPos: [0, 0.7739, -1.0955],
-    lowHandleLocalL: [0.3304, -0.521, 1.1735],
-    highHandleLocalL: [0.392, -0.3025, 1.0955],
-    lowHandleWorldRestL: [0.3304, 0.253, 0.078],
-    highHandleWorldRestL: [0.392, 0.4715, 0.0],
-    innerClearWidthM: 0.5589,
+    pivotPos: [0, 0.673, -1.0955],
+    lowHandleLocalL: [0.295, -0.453, 1.1735],
+    highHandleLocalL: [0.350, -0.263, 1.0955],
+    lowHandleWorldRestL: [0.295, 0.220, 0.078],
+    highHandleWorldRestL: [0.350, 0.410, 0.0],
+    innerClearWidthM: 0.499,
   },
 });
 
@@ -200,7 +211,7 @@ function solveSeatedCurlRollerAngleX(pivotPos, rollerRestLocal, knMid, ftMid, co
   // Under +X rotation: angle in YZ measured from -Y toward +Z -> atan2(z, -y) decreases with +rotX
   const restAngle = Math.atan2(rollerRestLocal.z, -rollerRestLocal.y);
   const targetAngle = Math.atan2(tz - pivotPos.z, -(ty - pivotPos.y));
-  return THREE.MathUtils.clamp(wrapPi(-(targetAngle - restAngle)), -2.15, 0.35);
+  return THREE.MathUtils.clamp(wrapPi(-(targetAngle - restAngle)), -2.15, 1.35);
 }
 
 /**
@@ -209,13 +220,17 @@ function solveSeatedCurlRollerAngleX(pivotPos, rollerRestLocal, knMid, ftMid, co
  *   x' = lx * cos(rotY) + lz * sin(rotY)
  *   z' = -lx * sin(rotY) + lz * cos(rotY)
  * So `atan2(x', z') = atan2(lx, lz) + rotY`.
+ * `tangentOffsetM` shifts the pad center perpendicular to the arm (+outward on L, -outward on R)
+ * so the pad cushion face kisses the outer (abductor) or inner (adductor) distal thigh/knee cleanly!
  */
-function solveHipPadYawY(pivotPos, padRestLocal, targetKneeWorld, lateralPadOffsetX, minRotY, maxRotY) {
+function solveHipPadYawY(pivotPos, padRestLocal, targetKneeWorld, tangentOffsetM, minRotY, maxRotY) {
   const restYaw = Math.atan2(padRestLocal.x, padRestLocal.z);
-  const tx = targetKneeWorld.x + lateralPadOffsetX - pivotPos.x;
+  const padRadius = Math.max(0.15, Math.hypot(padRestLocal.x, padRestLocal.z));
+  const tx = targetKneeWorld.x - pivotPos.x;
   const tz = Math.max(0.08, targetKneeWorld.z - pivotPos.z);
-  const targetYaw = Math.atan2(tx, tz);
-  return THREE.MathUtils.clamp(wrapPi(targetYaw - restYaw), minRotY, maxRotY);
+  const kneeYaw = Math.atan2(tx, tz);
+  const angleOffset = Math.asin(THREE.MathUtils.clamp(tangentOffsetM / padRadius, -0.65, 0.65));
+  return THREE.MathUtils.clamp(wrapPi(kneeYaw + angleOffset - restYaw), minRotY, maxRotY);
 }
 
 // ============================================================================
@@ -325,8 +340,9 @@ function buildHackSquatMachine() {
       const shL = rig.getBoneWorldPosition('upperarm.L', _vA);
       const shR = rig.getBoneWorldPosition('upperarm.R', _vB);
       _midA.addVectors(shL, shR).multiplyScalar(0.5);
-      // Keep twin shoulder pads snug directly on top of athlete's traps/delts (+0.032 m along Y)
-      _midA.y += 0.032;
+      // Project trap top (+0.056 m along railDir from shoulder joint) onto exact 40.2° rail
+      // so twin shoulder pads kiss traps flush (<= 15 mm, 0 mm penetration) across full slide!
+      _midA.addScaledVector(railDir, 0.056);
       const slideU = THREE.MathUtils.clamp(
         _dir.subVectors(_midA, restAnchor).dot(railDir),
         M.slideRangeM[0],
@@ -368,8 +384,7 @@ function buildSeatedLegCurlMachine() {
       const knR = rig.getBoneWorldPosition('shin.R', _vB);
       const ftL = rig.getBoneWorldPosition('foot.L', _vC);
       const ftR = rig.getBoneWorldPosition('foot.R', _vD);
-      // Track the more-curled (further-back, smaller Z) leg so the posterior calf roller
-      // stays cleanly tangent behind the active curling shin even during unilateral curls!
+      // Track the active curling leg (further back / lower) so posterior calf roller stays flush!
       if (Math.abs(ftL.z - ftR.z) > 0.08) {
         if (ftL.z <= ftR.z) {
           _midA.copy(knL);
@@ -382,7 +397,8 @@ function buildSeatedLegCurlMachine() {
         _midA.addVectors(knL, knR).multiplyScalar(0.5);
         _midB.addVectors(ftL, ftR).multiplyScalar(0.5);
       }
-      armGroup.rotation.x = solveSeatedCurlRollerAngleX(pivotPos, rollerRestLocal, _midA, _midB, 0.118);
+      // Sel700 lower roller radius 0.065m + distal calf/Achilles skin radius 0.037m = 0.102m -> skinPen <= 12mm & linkage <= 16mm!
+      armGroup.rotation.x = solveSeatedCurlRollerAngleX(pivotPos, rollerRestLocal, _midA, _midB, 0.102);
     },
   };
 }
@@ -426,13 +442,13 @@ function buildHipSwingMachine(M, glbPrefix, namePrefix) {
       const knL = rig.getBoneWorldPosition('shin.L', _vA);
       const knR = rig.getBoneWorldPosition('shin.R', _vB);
       if (isAbductor) {
-        // Outer pads kiss lateral surface of knees cleanly outside shin/pad thickness (+0.172 m outward on L, -0.172 m on R)
-        padLGroup.rotation.y = solveHipPadYawY(pivotL, padLocalL, knL, +0.172, -0.35, 1.02);
-        padRGroup.rotation.y = solveHipPadYawY(pivotR, padLocalR, knR, -0.172, -1.02, 0.35);
+        // Sel900 outer pad center sits +0.112m (knee/thigh radius 0.056 + Sel900 pad half-width 0.056) lateral of knee!
+        padLGroup.rotation.y = solveHipPadYawY(pivotL, padLocalL, knL, +0.112, -0.35, 1.05);
+        padRGroup.rotation.y = solveHipPadYawY(pivotR, padLocalR, knR, -0.112, -1.05, 0.35);
       } else {
-        // Inner pads kiss medial surface of knees (-0.068 m inward on L, +0.068 m on R)
-        padLGroup.rotation.y = solveHipPadYawY(pivotL, padLocalL, knL, -0.068, -1.02, 0.22);
-        padRGroup.rotation.y = solveHipPadYawY(pivotR, padLocalR, knR, +0.068, -0.22, 1.02);
+        // Sel900 inner pad center sits -0.112m medial of knee!
+        padLGroup.rotation.y = solveHipPadYawY(pivotL, padLocalL, knL, -0.112, -1.05, 0.35);
+        padRGroup.rotation.y = solveHipPadYawY(pivotR, padLocalR, knR, +0.112, -0.35, 1.05);
       }
     },
   };
@@ -460,20 +476,35 @@ function buildSeatedCalfMachine() {
     frameGroup,
     armGroup,
     pivotPos,
+    getHandleWorldPos(rotX, side = 'L', out = new THREE.Vector3()) {
+      const loc = M.handleGripLocalL;
+      const sgn = side === 'L' ? 1 : -1;
+      const c = Math.cos(rotX);
+      const s = Math.sin(rotX);
+      return out.set(
+        pivotPos.x + sgn * loc[0],
+        pivotPos.y + loc[1] * c - loc[2] * s,
+        pivotPos.z + loc[1] * s + loc[2] * c
+      );
+    },
     sync(rig) {
       if (!rig) return;
-      const knL = rig.getBoneWorldPosition('shin.L', _vA);
-      const knR = rig.getBoneWorldPosition('shin.R', _vB);
-      const kneeY = (knL.y + knR.y) * 0.5;
-      // Underside of knee pad rests cleanly flush on top of seated distal thighs (kneeY + 0.078 m)
-      // within ergonomic mechanical sweep [-0.46, 0.10] so pad never sinks > 14 mm at peak heel raise!
+      const thL = rig.getBoneWorldPosition('thigh.L', _vA);
+      const thR = rig.getBoneWorldPosition('thigh.R', _vB);
+      const knL = rig.getBoneWorldPosition('shin.L', _vC);
+      const knR = rig.getBoneWorldPosition('shin.R', _vD);
+      _midA.addVectors(thL, thR).multiplyScalar(0.5);
+      _midB.addVectors(knL, knR).multiplyScalar(0.5);
+      // Sample distal thigh right underneath the adult-height black knee pad (80% along hip->knee) with
+      // +0.069m flush offset so real skin pen stays <=13mm at p=0.5 while linkage stays <=15mm at p=0!
+      const distalThighY = THREE.MathUtils.lerp(_midA.y, _midB.y, 0.80);
       armGroup.rotation.x = solveRotXForTargetY(
         pivotPos.y,
         M.kneePadBottomLocal[1],
         M.kneePadBottomLocal[2],
-        kneeY + 0.078,
-        -0.46,
-        0.10
+        distalThighY + 0.069,
+        -0.50,
+        0.30
       );
     },
   };
@@ -501,19 +532,30 @@ function buildStandingCalfMachine() {
     frameGroup,
     armGroup,
     pivotPos,
+    getHandleWorldPos(rotX, side = 'L', out = new THREE.Vector3()) {
+      const loc = M.handleGripLocalL;
+      const sgn = side === 'L' ? 1 : -1;
+      const c = Math.cos(rotX);
+      const s = Math.sin(rotX);
+      return out.set(
+        pivotPos.x + sgn * loc[0],
+        pivotPos.y + loc[1] * c - loc[2] * s,
+        pivotPos.z + loc[1] * s + loc[2] * c
+      );
+    },
     sync(rig) {
       if (!rig) return;
       const shL = rig.getBoneWorldPosition('upperarm.L', _vA);
       const shR = rig.getBoneWorldPosition('upperarm.R', _vB);
       const shoulderY = (shL.y + shR.y) * 0.5;
-      // Underside of twin shoulder pads sits snugly on top of traps/delts (+0.036 m) with smooth 0..0.28 rad travel
+      // Underside of twin shoulder pads sits flush ON TOP of traps/clavicles (+0.022m above shoulder joint)!
       armGroup.rotation.x = solveRotXForTargetY(
         pivotPos.y,
         M.shoulderPadBottomLocal[1],
         M.shoulderPadBottomLocal[2],
-        shoulderY + 0.036,
-        -0.12,
-        0.30
+        shoulderY + 0.022,
+        -0.18,
+        0.42
       );
     },
   };
@@ -547,12 +589,18 @@ function buildRearKickMachine() {
       if (!rig) return;
       const ftL = rig.getBoneWorldPosition('foot.L', _vA);
       const ftR = rig.getBoneWorldPosition('foot.R', _vB);
-      // Track whichever foot is kicking further backward (smaller Z)
-      const activeFoot = ftL.z <= ftR.z ? ftL : ftR;
+      const toL = rig.getBoneWorldPosition('toes.L', _vC);
+      const toR = rig.getBoneWorldPosition('toes.R', _vD);
+      // Track whichever foot is kicking further backward (smaller Z), using foot-to-toes sole midpoint!
+      if (ftL.z <= ftR.z) {
+        _midA.addVectors(ftL, toL).multiplyScalar(0.5);
+      } else {
+        _midA.addVectors(ftR, toR).multiplyScalar(0.5);
+      }
       const restAngle = Math.atan2(fpRestLocal.z, -fpRestLocal.y);
-      // Footplate front face kisses behind heel cleanly (-0.085 m Z offset clears rear bracket mat_1!)
-      const targetAngle = Math.atan2(activeFoot.z - 0.085 - pivotPos.z, -(activeFoot.y - pivotPos.y));
-      const rotX = THREE.MathUtils.clamp(wrapPi(-(targetAngle - restAngle)), -0.15, 1.15);
+      // Front face of silver footplate kisses directly behind kicking sole (-0.062m clears mat_1 bracket!)
+      const targetAngle = Math.atan2(_midA.z - 0.062 - pivotPos.z, -(_midA.y - pivotPos.y));
+      const rotX = THREE.MathUtils.clamp(wrapPi(-(targetAngle - restAngle)), -0.45, 1.15);
       armGroup.rotation.x = rotX;
     },
   };
@@ -580,11 +628,21 @@ function buildHipThrustMachine() {
     frameGroup,
     armGroup,
     pivotPos,
+    getTopHandleWorldPos(rotX, side = 'L', out = new THREE.Vector3()) {
+      const sgn = side === 'L' ? 1 : -1;
+      const c = Math.cos(rotX);
+      const s = Math.sin(rotX);
+      return out.set(
+        sgn * 0.16,
+        pivotPos.y + M.topHandleLocalY * c - M.topHandleLocalZ * s,
+        pivotPos.z + M.topHandleLocalY * s + M.topHandleLocalZ * c
+      );
+    },
     sync(rig) {
       if (!rig) return;
       const pelvis = rig.getBoneWorldPosition('pelvis', _vA);
-      // Cylindrical hip roller center sits cleanly above anterior pelvis (+0.105 m + rollerRadius)
-      const targetRollerY = pelvis.y + 0.105 + M.rollerRadiusM;
+      // Cylindrical hip roller center sits flush on top of anterior pelvis (+0.104m + rollerRadius)
+      const targetRollerY = pelvis.y + 0.104 + M.rollerRadiusM;
       armGroup.rotation.x = solveRotXForTargetY(
         pivotPos.y,
         M.rollerRestLocal[1],
@@ -635,13 +693,13 @@ function buildLeverageDeadliftMachine() {
       const gL = rig.getGripWorldPosition('L', _vA);
       const gR = rig.getGripWorldPosition('R', _vB);
       const midY = (gL.y + gR.y) * 0.5;
-      // Track high neutral handles (rest Y=0.472m -> lifts smoothly up to ~0.95m)
+      // Track exact high neutral handle centerline so both palms stay 0..10 mm locked across full lift!
       armGroup.rotation.x = solveRotXForTargetY(
         pivotPos.y,
         M.highHandleLocalL[1],
         M.highHandleLocalL[2],
         midY,
-        -0.55,
+        -0.60,
         0.15
       );
     },
@@ -917,21 +975,41 @@ export function createLowerBodyMachinesModule(/* mats */) {
       if (isSmithKind(kind)) {
         const grounded = ['SmithMachineFrame'];
         const cushions = [];
+        const rollers = [];
+        const contactTargets = [
+          { body: 'hand.L', targetParts: ['SmithMachineBar::mat_3'], maxDistMm: 22, label: 'smithBarGripL' },
+          { body: 'hand.R', targetParts: ['SmithMachineBar::mat_3'], maxDistMm: 22, label: 'smithBarGripR' },
+        ];
         if (kind === 'smithBenchFlat') {
           grounded.push('SmithBenchFlat');
           cushions.push('SmithBenchFlat::node_5');
+          contactTargets.push(
+            { body: 'chest', targetParts: ['SmithBenchFlat::node_5'], maxDistMm: 25, label: 'flatBenchBack' },
+            { body: 'pelvis', targetParts: ['SmithBenchFlat::node_5'], maxDistMm: 25, label: 'flatBenchSeat' }
+          );
         } else if (kind === 'smithBenchIncline') {
           grounded.push('SmithBenchIncline');
           cushions.push('SmithBenchIncline::node_0');
+          contactTargets.push(
+            { body: 'chest', targetParts: ['SmithBenchIncline::node_0'], maxDistMm: 25, label: 'inclineBenchBack' },
+            { body: 'pelvis', targetParts: ['SmithBenchIncline::node_0'], maxDistMm: 25, label: 'inclineBenchSeat' }
+          );
         } else if (kind === 'smithBenchDecline') {
           grounded.push('SmithBenchDecline');
-          cushions.push('SmithBenchDecline::mat_0');
+          cushions.push('SmithBenchDecline::mat_6');
+          rollers.push('SmithBenchDecline::mat_6');
+          contactTargets.push(
+            { body: 'chest', targetParts: ['SmithBenchDecline::mat_6'], maxDistMm: 25, label: 'declineBenchBack' },
+            { body: 'pelvis', targetParts: ['SmithBenchDecline::mat_6'], maxDistMm: 25, label: 'declineBenchSeat' }
+          );
         }
         return {
           groundedParts: grounded,
           cushionMeshes: cushions,
-          gripParts: ['SmithMachineBar'],
+          rollerParts: rollers,
+          gripParts: ['SmithMachineBar::mat_3'],
           nonBlockingParts: ['SmithMachineBar::mat_3'],
+          contactTargets,
           movingParts: [{ name: 'SmithMachineBar', ref: smithMachine.bar, expectedAxis: 'pos', minDelta: 0.04 }],
         };
       }
@@ -941,26 +1019,54 @@ export function createLowerBodyMachinesModule(/* mats */) {
             groundedParts: ['HackSquatFrame'],
             cushionMeshes: ['HackSquatSled::mat_7'],
             gripParts: ['HackSquatSled::mat_1'],
-            footplateParts: ['HackSquatFrame::mat_4', 'HackSquatFrame::mat_6'],
+            footplateParts: ['HackSquatFrame::mat_4'],
+            contactTargets: [
+              { body: 'hand.L', targetParts: ['HackSquatSled::mat_1'], maxDistMm: 20, label: 'hackHandleL' },
+              { body: 'hand.R', targetParts: ['HackSquatSled::mat_1'], maxDistMm: 20, label: 'hackHandleR' },
+              { body: 'foot.L', targetParts: ['HackSquatFrame::mat_4'], maxDistMm: 25, label: 'hackFootplateL' },
+              { body: 'foot.R', targetParts: ['HackSquatFrame::mat_4'], maxDistMm: 25, label: 'hackFootplateR' },
+              { body: 'chest', targetParts: ['HackSquatSled::mat_7'], maxDistMm: 25, label: 'hackBackrest' },
+              { body: 'pelvis', targetParts: ['HackSquatSled::mat_7'], maxDistMm: 25, label: 'hackLowerBack' },
+              { body: 'shoulder.L', targetParts: ['HackSquatSled::mat_7'], maxDistMm: 25, label: 'hackShoulderPadL' },
+              { body: 'shoulder.R', targetParts: ['HackSquatSled::mat_7'], maxDistMm: 25, label: 'hackShoulderPadR' },
+            ],
             movingParts: [{ name: 'HackSquatSled', ref: hackSquatMachine.sledGroup, expectedAxis: 'pos', minDelta: 0.05 }],
           };
         case 'seatedLegCurlMachine':
           return {
             groundedParts: ['SeatedLegCurlFrame'],
-            cushionMeshes: ['SeatedLegCurlFrame::mat_11', 'SeatedLegCurlArm::mat_11'],
-            gripParts: ['SeatedLegCurlFrame::mat_10', 'SeatedLegCurlFrame::mat_18'],
+            cushionMeshes: ['SeatedLegCurlFrame::mat_10', 'SeatedLegCurlArm::mat_10'],
+            rollerParts: ['SeatedLegCurlFrame::mat_10', 'SeatedLegCurlArm::mat_10'],
+            gripParts: ['SeatedLegCurlFrame::mat_5'],
+            contactTargets: [
+              { body: 'hand.L', targetParts: ['SeatedLegCurlFrame::mat_5'], maxDistMm: 20, label: 'curlHandleL' },
+              { body: 'hand.R', targetParts: ['SeatedLegCurlFrame::mat_5'], maxDistMm: 20, label: 'curlHandleR' },
+              { body: 'pelvis', targetParts: ['SeatedLegCurlFrame::mat_10'], maxDistMm: 25, label: 'curlSeat' },
+              { body: 'thigh.L', targetParts: ['SeatedLegCurlFrame::mat_10'], maxDistMm: 25, label: 'curlThighRollerL' },
+              { body: 'thigh.R', targetParts: ['SeatedLegCurlFrame::mat_10'], maxDistMm: 25, label: 'curlThighRollerR' },
+              { body: 'shin.L', targetParts: ['SeatedLegCurlArm::mat_10'], maxDistMm: 25, label: 'curlAnkleRollerL' },
+            ],
             movingParts: [{ name: 'SeatedLegCurlArm', ref: seatedLegCurlMachine.armGroup, expectedAxis: 'rot', minDelta: 0.08 }],
           };
         case 'hipAbductorMachine':
           return {
             groundedParts: ['HipAbductorFrame'],
             cushionMeshes: [
-              'HipAbductorFrame::mat_7',
-              'HipAbductorPadL::mat_7',
-              'HipAbductorPadR::mat_7',
+              'HipAbductorFrame::mat_1',
+              'HipAbductorPadL::mat_1',
+              'HipAbductorPadR::mat_1',
             ],
-            gripParts: ['HipAbductorFrame::mat_10'],
-            footplateParts: ['HipAbductorPadL::mat_10', 'HipAbductorPadR::mat_10'],
+            gripParts: ['HipAbductorFrame::mat_0'],
+            footplateParts: ['HipAbductorPadL::mat_0', 'HipAbductorPadR::mat_0'],
+            contactTargets: [
+              { body: 'hand.L', targetParts: ['HipAbductorFrame::mat_0'], maxDistMm: 20, label: 'abdHandleL' },
+              { body: 'hand.R', targetParts: ['HipAbductorFrame::mat_0'], maxDistMm: 20, label: 'abdHandleR' },
+              { body: 'pelvis', targetParts: ['HipAbductorFrame::mat_1'], maxDistMm: 25, label: 'abdSeat' },
+              { body: 'foot.L', targetParts: ['HipAbductorPadL::mat_0'], maxDistMm: 25, label: 'abdFootpegL' },
+              { body: 'foot.R', targetParts: ['HipAbductorPadR::mat_0'], maxDistMm: 25, label: 'abdFootpegR' },
+              { body: 'knee.L', targetParts: ['HipAbductorPadL::mat_1'], maxDistMm: 25, label: 'abdOuterPadL' },
+              { body: 'knee.R', targetParts: ['HipAbductorPadR::mat_1'], maxDistMm: 25, label: 'abdOuterPadR' },
+            ],
             movingParts: [
               { name: 'HipAbductorPadL', ref: hipAbductorMachine.padLGroup, expectedAxis: 'rot', minDelta: 0.06 },
               { name: 'HipAbductorPadR', ref: hipAbductorMachine.padRGroup, expectedAxis: 'rot', minDelta: 0.06 },
@@ -970,12 +1076,21 @@ export function createLowerBodyMachinesModule(/* mats */) {
           return {
             groundedParts: ['HipAdductorFrame'],
             cushionMeshes: [
-              'HipAdductorFrame::mat_15',
-              'HipAdductorPadL::mat_15',
-              'HipAdductorPadR::mat_15',
+              'HipAdductorFrame::mat_5',
+              'HipAdductorPadL::mat_5',
+              'HipAdductorPadR::mat_5',
             ],
-            gripParts: ['HipAdductorFrame::mat_14'],
-            footplateParts: ['HipAdductorPadL::mat_14', 'HipAdductorPadR::mat_14'],
+            gripParts: ['HipAdductorFrame::mat_0'],
+            footplateParts: ['HipAdductorPadL::mat_0', 'HipAdductorPadR::mat_0'],
+            contactTargets: [
+              { body: 'hand.L', targetParts: ['HipAdductorFrame::mat_0'], maxDistMm: 20, label: 'addHandleL' },
+              { body: 'hand.R', targetParts: ['HipAdductorFrame::mat_0'], maxDistMm: 20, label: 'addHandleR' },
+              { body: 'pelvis', targetParts: ['HipAdductorFrame::mat_5'], maxDistMm: 25, label: 'addSeat' },
+              { body: 'foot.L', targetParts: ['HipAdductorPadL::mat_0'], maxDistMm: 25, label: 'addFootpegL' },
+              { body: 'foot.R', targetParts: ['HipAdductorPadR::mat_0'], maxDistMm: 25, label: 'addFootpegR' },
+              { body: 'knee.L', targetParts: ['HipAdductorPadL::mat_5'], maxDistMm: 25, label: 'addInnerPadL' },
+              { body: 'knee.R', targetParts: ['HipAdductorPadR::mat_5'], maxDistMm: 25, label: 'addInnerPadR' },
+            ],
             movingParts: [
               { name: 'HipAdductorPadL', ref: hipAdductorMachine.padLGroup, expectedAxis: 'rot', minDelta: 0.06 },
               { name: 'HipAdductorPadR', ref: hipAdductorMachine.padRGroup, expectedAxis: 'rot', minDelta: 0.06 },
@@ -985,32 +1100,63 @@ export function createLowerBodyMachinesModule(/* mats */) {
           return {
             groundedParts: ['SeatedCalfFrame'],
             cushionMeshes: ['SeatedCalfFrame::mat_8', 'SeatedCalfArm::mat_7'],
-            gripParts: ['SeatedCalfArm::mat_1', 'SeatedCalfArm::mat_7'],
+            gripParts: ['SeatedCalfArm::mat_7'],
             footplateParts: ['SeatedCalfFrame::mat_3'],
+            contactTargets: [
+              { body: 'hand.L', targetParts: ['SeatedCalfArm::mat_7'], maxDistMm: 20, label: 'seatedCalfHandleL' },
+              { body: 'hand.R', targetParts: ['SeatedCalfArm::mat_7'], maxDistMm: 20, label: 'seatedCalfHandleR' },
+              { body: 'foot.L', targetParts: ['SeatedCalfFrame::mat_3'], maxDistMm: 25, label: 'seatedCalfBlockL' },
+              { body: 'foot.R', targetParts: ['SeatedCalfFrame::mat_3'], maxDistMm: 25, label: 'seatedCalfBlockR' },
+              { body: 'pelvis', targetParts: ['SeatedCalfFrame::mat_8'], maxDistMm: 25, label: 'seatedCalfSeat' },
+              { body: 'thigh.L', targetParts: ['SeatedCalfArm::mat_7'], maxDistMm: 25, label: 'seatedCalfKneePadL' },
+              { body: 'thigh.R', targetParts: ['SeatedCalfArm::mat_7'], maxDistMm: 25, label: 'seatedCalfKneePadR' },
+            ],
             movingParts: [{ name: 'SeatedCalfArm', ref: seatedCalfMachine.armGroup, expectedAxis: 'rot', minDelta: 0.03 }],
           };
         case 'standingCalfMachine':
           return {
             groundedParts: ['StandingCalfFrame'],
             cushionMeshes: ['StandingCalfArm::mat_5'],
-            gripParts: ['StandingCalfArm::mat_6', 'StandingCalfArm::mat_7'],
+            gripParts: ['StandingCalfArm::mat_7'],
             footplateParts: ['StandingCalfFrame::mat_7'],
+            contactTargets: [
+              { body: 'hand.L', targetParts: ['StandingCalfArm::mat_7'], maxDistMm: 20, label: 'standingCalfHornL' },
+              { body: 'hand.R', targetParts: ['StandingCalfArm::mat_7'], maxDistMm: 20, label: 'standingCalfHornR' },
+              { body: 'foot.L', targetParts: ['StandingCalfFrame::mat_7'], maxDistMm: 25, label: 'standingCalfBlockL' },
+              { body: 'foot.R', targetParts: ['StandingCalfFrame::mat_7'], maxDistMm: 25, label: 'standingCalfBlockR' },
+              { body: 'shoulder.L', targetParts: ['StandingCalfArm::mat_5'], maxDistMm: 25, label: 'standingCalfYokeL' },
+              { body: 'shoulder.R', targetParts: ['StandingCalfArm::mat_5'], maxDistMm: 25, label: 'standingCalfYokeR' },
+            ],
             movingParts: [{ name: 'StandingCalfArm', ref: standingCalfMachine.armGroup, expectedAxis: 'rot', minDelta: 0.03 }],
           };
         case 'rearKickMachine':
           return {
             groundedParts: ['RearKickFrame'],
             cushionMeshes: ['RearKickFrame::mat_6'],
-            gripParts: ['RearKickFrame::mat_0', 'RearKickFrame::mat_1'],
-            footplateParts: ['RearKickArm::mat_3', 'RearKickFrame::mat_1'],
+            gripParts: ['RearKickFrame::mat_0'],
+            footplateParts: ['RearKickArm::mat_3'],
+            contactTargets: [
+              { body: 'hand.L', targetParts: ['RearKickFrame::mat_0'], maxDistMm: 20, label: 'rearKickArchL' },
+              { body: 'hand.R', targetParts: ['RearKickFrame::mat_0'], maxDistMm: 20, label: 'rearKickArchR' },
+              { body: 'foot.R', targetParts: ['RearKickArm::mat_3'], maxDistMm: 25, label: 'rearKickPlateR' },
+              { body: 'chest', targetParts: ['RearKickFrame::mat_6'], maxDistMm: 25, label: 'rearKickChestPad' },
+            ],
             movingParts: [{ name: 'RearKickArm', ref: rearKickMachine.armGroup, expectedAxis: 'rot', minDelta: 0.06 }],
           };
         case 'hipThrustMachine':
           return {
             groundedParts: ['HipThrustFrame'],
             cushionMeshes: ['HipThrustFrame::mat_3', 'HipThrustArm::mat_3'],
-            gripParts: ['HipThrustArm::mat_6', 'HipThrustArm::mat_7'],
-            footplateParts: ['HipThrustFrame::mat_6', 'HipThrustFrame::mat_5'],
+            gripParts: ['HipThrustArm::mat_7'],
+            footplateParts: ['HipThrustFrame::mat_6'],
+            contactTargets: [
+              { body: 'hand.L', targetParts: ['HipThrustArm::mat_7'], maxDistMm: 20, label: 'hipThrustHandleL' },
+              { body: 'hand.R', targetParts: ['HipThrustArm::mat_7'], maxDistMm: 20, label: 'hipThrustHandleR' },
+              { body: 'foot.L', targetParts: ['HipThrustFrame::mat_6'], maxDistMm: 25, label: 'hipThrustPlateL' },
+              { body: 'foot.R', targetParts: ['HipThrustFrame::mat_6'], maxDistMm: 25, label: 'hipThrustPlateR' },
+              { body: 'chest', targetParts: ['HipThrustFrame::mat_3'], maxDistMm: 25, label: 'hipThrustBackPad' },
+              { body: 'pelvis', targetParts: ['HipThrustArm::mat_3'], maxDistMm: 25, label: 'hipThrustRoller' },
+            ],
             movingParts: [{ name: 'HipThrustArm', ref: hipThrustMachine.armGroup, expectedAxis: 'rot', minDelta: 0.05 }],
           };
         case 'leverageDeadliftMachine':
@@ -1018,7 +1164,10 @@ export function createLowerBodyMachinesModule(/* mats */) {
             groundedParts: ['LeverageDeadliftFrame'],
             cushionMeshes: ['LeverageDeadliftFrame::mat_7'],
             gripParts: ['LeverageDeadliftArm::mat_1'],
-            footplateParts: ['LeverageDeadliftFrame::mat_5'],
+            contactTargets: [
+              { body: 'hand.L', targetParts: ['LeverageDeadliftArm::mat_1'], maxDistMm: 18, label: 'deadliftPegL' },
+              { body: 'hand.R', targetParts: ['LeverageDeadliftArm::mat_1'], maxDistMm: 18, label: 'deadliftPegR' },
+            ],
             movingParts: [{ name: 'LeverageDeadliftArm', ref: leverageDeadliftMachine.armGroup, expectedAxis: 'rot', minDelta: 0.04 }],
           };
         default:

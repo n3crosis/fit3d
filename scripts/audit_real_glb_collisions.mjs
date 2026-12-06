@@ -1,10 +1,32 @@
 #!/usr/bin/env node
 /**
- * Tier-3 Real 3D GLB Mesh Collision, Articulation, Floor-Clearance & Camera-Occlusion Auditor
+ * Tier-3 Real 3D GLB Mesh Collision, Physical Linkage, Articulation, Floor-Clearance & Camera-Occlusion Auditor
  *
  * Production-grade headless Chrome CDP (SwiftShader WebGL) auditor running against
  * built `dist/` with real `HumanBodyRig` skinned vertices + all mounted Technogym `.glb`
  * equipment meshes (including lazy-loaded plugin category modules via `collectAuditMeta(kind)`).
+ *
+ * Module `getAuditMeta(kind)` contract:
+ *   - `groundedParts`: string[]      Part groups checked for floor clearance (Y = 0)
+ *   - `floorParts`: string[]         Floor mats/platforms (`floor_surface` classification)
+ *   - `gripParts`: string[]          ONLY exempts `hand.L`/`hand.R` from collision AND auto-enforces
+ *                                    hand-to-grip physical linkage (`<= 30 mm`, unless `skipAutoGripLinkage: true`)
+ *   - `footplateParts`: string[]     ONLY exempts `foot.L`/`foot.R` as soft `pad_contact` (never shin/knee)
+ *   - `rollerParts` / `cushionMeshes`: string[]
+ *                                    Soft flush `pad_contact` ONLY (`<= 16 mm` skin pen, `<= 18 mm` capsule,
+ *                                    `pierced === false`) for legitimately supported limbs; never metal struts
+ *   - `nonBlockingParts`: string[]   Camera-occlusion rays ONLY (never suppresses physical collisions)
+ *   - `noCollisionParts`: string[]   Explicit opt-in for thin non-solid visual cords/straps/bands
+ *   - `contactTargets`: Array<{
+ *       body: 'hand.L'|'hand.R'|'foot.L'|'foot.R'|'knee.L'|'knee.R'|'thigh.L'|'thigh.R'|
+ *             'elbow.L'|'elbow.R'|'upperArm.L'|'upperArm.R'|'forearm.L'|'forearm.R'|
+ *             'chest'|'spine_03'|'pelvis'|'shin.L'|'shin.R'|'shoulder.L'|'shoulder.R'|...,
+ *       targetParts: string[],       // partGroup or 'Part::mat_X' mesh keys
+ *       maxDistMm?: number,          // defaults: 30 hand, 38 foot, 45 pad/roller/saddle
+ *       label?: string,
+ *       phases?: number[],
+ *     }>
+ *   - `skipAutoGripLinkage?: boolean`, `autoGripMaxDistMm?: number`, `cushionBodies?: Record<string, string[]>`
  *
  * Modes:
  *   --mode=curated            All curated `COMMERCIAL_GYM_LIBRARY` exercises (default)
@@ -28,9 +50,27 @@ import { spawn } from 'child_process';
 import * as THREE from 'three';
 import { HumanBodyRig } from '../src/body/HumanBodyRig.js';
 import { GymEquipmentManager } from '../src/equipment/GymEquipment.js';
+import { getAuditMeta as getPulleysAuditMeta } from '../src/equipment/categories/pulleys.js';
 import { COMMERCIAL_GYM_LIBRARY, COMMERCIAL_BY_ID } from '../src/engine/CommercialGymCatalog.js';
 import { compileExerciseAnimation } from '../src/engine/ExerciseCompiler.js';
 import { HalfPhysicsSolver } from '../src/physics/HalfPhysicsSolver.js';
+
+const PULLEY_AUDIT_KINDS = [
+  'cablePulldown',
+  'cableRow',
+  'cableFly',
+  'cablePushdown',
+  'cableRopePushdown',
+  'cableOverheadRope',
+  'cableCrunch',
+  'cableAnkle',
+  'cableAnkleOut',
+];
+const PULLEYS_AUDIT_META = Object.fromEntries(
+  PULLEY_AUDIT_KINDS.map((k) => [k, typeof getPulleysAuditMeta === 'function' ? getPulleysAuditMeta(k) : null]).filter(
+    ([, v]) => Boolean(v)
+  )
+);
 
 const REPO_ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const DIST_DIR = path.join(REPO_ROOT, 'dist');
@@ -338,7 +378,7 @@ function selectTargetExercises() {
  * articulation, and camera occlusion audit function.
  */
 function buildBrowserAuditExpression(exercises, phases) {
-  async function runInBrowser(exerciseList, phaseList) {
+  async function runInBrowser(exerciseList, phaseList, fallbackMetaByKind) {
     const S = window.__STUDIO__;
     if (!S) throw new Error('window.__STUDIO__ not initialized');
 
@@ -737,7 +777,7 @@ function buildBrowserAuditExpression(exercises, phases) {
       'LegCurlArm::mat_9',
       'LegPressFrame::mat_7',
       'TechnogymSelectionRowMachine::mat_1',
-      'TechnogymLatPulldownMachine::mat_17',
+      'TechnogymLatPulldownMachine::mat_6',
     ]);
 
     const LEGACY_GROUNDED_PARTS = new Set([
@@ -776,7 +816,130 @@ function buildBrowserAuditExpression(exercises, phases) {
       return false;
     }
 
-    function classifyContact(capKey, m, hitPos, kind, exId, modSets) {
+    const ARM_PAD_CUSHION_KINDS = new Set([
+      'armCurlMachine',
+      'armExtensionMachine',
+      'pulloverMachine',
+      'lateralRaiseMachine',
+      'rotaryTorsoMachine',
+      'preacherBenchBarbell',
+      'preacherBenchDumbbells',
+      'preacherBenchEzBar',
+      'preacherBenchCable',
+      'utilityBenchDumbbells',
+      'utilityBenchBarbell',
+      'utilityBenchEzBar',
+      'utilityBenchOnly',
+      'smithBenchFlat',
+      'smithBenchIncline',
+      'smithBenchDecline',
+      'stabilityBall',
+      'stabilityBallDumbbells',
+      'stabilityBallEzBar',
+      'bosuBall',
+      'bosuBallDumbbells',
+      'foamRoller',
+      'weightPlateMat',
+    ]);
+
+    function normalizeBodyKey(bodyName) {
+      if (!bodyName) return '';
+      const s = String(bodyName).trim();
+      const map = {
+        handL: 'hand.L',
+        handR: 'hand.R',
+        footL: 'foot.L',
+        footR: 'foot.R',
+        toesL: 'toes.L',
+        toesR: 'toes.R',
+        ankleL: 'ankle.L',
+        ankleR: 'ankle.R',
+        kneeL: 'knee.L',
+        kneeR: 'knee.R',
+        thighL: 'thigh.L',
+        thighR: 'thigh.R',
+        shinL: 'shin.L',
+        shinR: 'shin.R',
+        elbowL: 'elbow.L',
+        elbowR: 'elbow.R',
+        upperArmL: 'upperArm.L',
+        upperArmR: 'upperArm.R',
+        'upperarm.L': 'upperArm.L',
+        'upperarm.R': 'upperArm.R',
+        forearmL: 'forearm.L',
+        forearmR: 'forearm.R',
+        shoulderL: 'shoulder.L',
+        shoulderR: 'shoulder.R',
+        'clavicle.L': 'shoulder.L',
+        'clavicle.R': 'shoulder.R',
+      };
+      return map[s] || s;
+    }
+
+    function bodyNameToCapKeys(bodyName) {
+      const b = normalizeBodyKey(bodyName);
+      switch (b) {
+        case 'hand.L': return ['handL'];
+        case 'hand.R': return ['handR'];
+        case 'foot.L':
+        case 'toes.L':
+        case 'ankle.L': return ['footL'];
+        case 'foot.R':
+        case 'toes.R':
+        case 'ankle.R': return ['footR'];
+        case 'knee.L': return ['kneeL'];
+        case 'knee.R': return ['kneeR'];
+        case 'thigh.L': return ['thighL'];
+        case 'thigh.R': return ['thighR'];
+        case 'shin.L': return ['shinL'];
+        case 'shin.R': return ['shinR'];
+        case 'elbow.L': return ['forearmL', 'upperArmL'];
+        case 'elbow.R': return ['forearmR', 'upperArmR'];
+        case 'upperArm.L': return ['upperArmL'];
+        case 'upperArm.R': return ['upperArmR'];
+        case 'forearm.L': return ['forearmL'];
+        case 'forearm.R': return ['forearmR'];
+        case 'shoulder.L': return ['chest', 'upperArmL'];
+        case 'shoulder.R': return ['chest', 'upperArmR'];
+        case 'chest':
+        case 'spine_03':
+        case 'back':
+        case 'upperBack': return ['chest', 'midTorso'];
+        case 'midTorso':
+        case 'spine_02':
+        case 'spine_01': return ['midTorso'];
+        case 'pelvis':
+        case 'hips':
+        case 'glutes': return ['pelvis'];
+        case 'head': return ['head'];
+        case 'neck': return ['neck'];
+        default: return [];
+      }
+    }
+
+    function matchesTargetSpec(m, targetStr) {
+      if (!targetStr) return false;
+      if (targetStr.includes('::')) {
+        if (`${m.partGroup}::${m.meshName}` === targetStr) return true;
+        for (let i = 0; i < m.chain.length; i++) {
+          if (`${m.chain[i]}::${m.meshName}` === targetStr) return true;
+        }
+        return false;
+      }
+      return m.partGroup === targetStr || m.meshName === targetStr || m.chain.includes(targetStr);
+    }
+
+    function isBarePartAllowedForPad(part, partMeshCount) {
+      // Bare partGroup names in cushionMeshes/rollerParts are ONLY permitted for pure single/prop
+      // cushions (e.g. FP_StabilityBall, FP_BosuBall, FP_FoamRoller, RowerSeat). Multi-mesh
+      // machine frames/arms/sleds MUST declare exact `Part::mat_X` mesh keys so metal frame
+      // struts are NEVER accidentally exempted!
+      if (partMeshCount <= 1) return true;
+      if (partMeshCount <= 3 && !/(Frame|Arm|Sled|Rack|Tower|Station)/i.test(part)) return true;
+      return false;
+    }
+
+    function classifyContact(capKey, m, hitPos, kind, exId, modSets, partMeshCount = 1) {
       const isHand = capKey === 'handL' || capKey === 'handR';
       const isFoot = capKey === 'footL' || capKey === 'footR';
       const part = m.partGroup;
@@ -786,6 +949,11 @@ function buildBrowserAuditExpression(exercises, phases) {
       // Module-declared audit metadata (Wave 1+ self-contained equipment categories!)
       if (modSets) {
         if (modSets.floorParts.has(part)) return 'floor_surface';
+
+        // Explicit non-solid visual cords (separate from camera-only nonBlockingParts!)
+        if (modSets.noCollisionParts.has(part) || modSets.noCollisionParts.has(meshKey)) return 'ignore';
+
+        // gripParts ONLY exempts hand.L / hand.R — NEVER forearm, upperArm, chest, head, thigh, shin!
         if (isHand && (modSets.gripParts.has(part) || modSets.gripParts.has(meshKey))) return 'ignore';
         if (isHand && modSets.gripZones.length > 0) {
           for (const z of modSets.gripZones) {
@@ -797,17 +965,55 @@ function buildBrowserAuditExpression(exercises, phases) {
             }
           }
         }
+
+        // footplateParts ONLY exempts foot.L / foot.R — NEVER shin or knee!
         if (isFoot && (modSets.footplateParts.has(part) || modSets.footplateParts.has(meshKey))) return 'pad_contact';
-        if (
-          (capKey === 'shinL' || capKey === 'shinR' || capKey === 'footL' || capKey === 'footR' || capKey === 'thighL' || capKey === 'thighR' || capKey === 'kneeL' || capKey === 'kneeR') &&
-          (modSets.rollerParts.has(part) || modSets.rollerParts.has(meshKey))
-        ) {
-          return 'pad_contact';
+
+        const explicitBodiesForMesh = modSets.contactBodiesByTarget.get(meshKey) || modSets.contactBodiesByTarget.get(part) || null;
+        const isExplicitContactBody = Boolean(explicitBodiesForMesh && explicitBodiesForMesh.has(capKey));
+
+        // rollerParts: soft flush contact ONLY for supported leg/roller limbs (or explicit contactTargets),
+        // NEVER for metal frame struts or unintended upper-body limbs!
+        const matchesRoller =
+          modSets.rollerParts.has(meshKey) ||
+          (modSets.rollerParts.has(part) && isBarePartAllowedForPad(part, partMeshCount));
+        if (matchesRoller) {
+          const isRollerLimb =
+            capKey === 'shinL' || capKey === 'shinR' ||
+            capKey === 'footL' || capKey === 'footR' ||
+            capKey === 'thighL' || capKey === 'thighR' ||
+            capKey === 'kneeL' || capKey === 'kneeR' ||
+            isExplicitContactBody;
+          if (isRollerLimb) return 'pad_contact';
         }
-        if (modSets.cushionMeshes.has(meshKey) || modSets.cushionMeshes.has(part)) {
-          return 'pad_contact';
+
+        // cushionMeshes: soft flush contact ONLY for limbs legitimately supported by that pad,
+        // NEVER for metal frame struts!
+        const matchesCushion =
+          modSets.cushionMeshes.has(meshKey) ||
+          (modSets.cushionMeshes.has(part) && isBarePartAllowedForPad(part, partMeshCount));
+        if (matchesCushion) {
+          const customAllowed = modSets.cushionBodies.get(meshKey) || modSets.cushionBodies.get(part) || null;
+          if (customAllowed) {
+            if (customAllowed.has(capKey) || isExplicitContactBody) return 'pad_contact';
+          } else {
+            const isCoreSupportLimb =
+              capKey === 'pelvis' || capKey === 'midTorso' || capKey === 'chest' ||
+              capKey === 'head' || capKey === 'neck' ||
+              capKey === 'thighL' || capKey === 'thighR' ||
+              capKey === 'kneeL' || capKey === 'kneeR';
+            const isPureProp = part.startsWith('FP_');
+            const isArmSupportLimb =
+              (capKey === 'upperArmL' || capKey === 'upperArmR' || capKey === 'forearmL' || capKey === 'forearmR') &&
+              (ARM_PAD_CUSHION_KINDS.has(kind) || isPureProp || isExplicitContactBody);
+            const isOtherExplicit =
+              isExplicitContactBody || (isPureProp && (isHand || isFoot || capKey === 'shinL' || capKey === 'shinR'));
+            if (isCoreSupportLimb || isArmSupportLimb || isOtherExplicit) {
+              return 'pad_contact';
+            }
+          }
         }
-        if (modSets.nonBlockingParts.has(part) && (isHand || isFoot)) return 'ignore';
+        // NOTE: modSets.nonBlockingParts is intentionally NOT checked here — it ONLY exempts camera occlusion rays!
       }
 
       // Legacy classification rules (preserved 100% intact for existing 5 categories)
@@ -865,8 +1071,33 @@ function buildBrowserAuditExpression(exercises, phases) {
       return 'collision';
     }
 
+    function getSkinProbesForCapsule(cap) {
+      const direct = skinProbeData.byRegion[cap.key];
+      if (direct && direct.length > 0) return direct;
+      if (cap.key === 'kneeL' || cap.key === 'kneeR') {
+        const side = cap.key === 'kneeL' ? 'L' : 'R';
+        const srcA = skinProbeData.byRegion[`thigh${side}`] || [];
+        const srcB = skinProbeData.byRegion[`shin${side}`] || [];
+        const out = [];
+        const kx = cap.a.x, ky = cap.a.y, kz = cap.a.z;
+        const maxR2 = 0.11 * 0.11;
+        for (let i = 0; i < srcA.length; i++) {
+          const p = srcA[i];
+          const dx = p.wx - kx, dy = p.wy - ky, dz = p.wz - kz;
+          if (dx * dx + dy * dy + dz * dz <= maxR2) out.push(p);
+        }
+        for (let i = 0; i < srcB.length; i++) {
+          const p = srcB[i];
+          const dx = p.wx - kx, dy = p.wy - ky, dz = p.wz - kz;
+          if (dx * dx + dy * dy + dz * dz <= maxR2) out.push(p);
+        }
+        return out;
+      }
+      return null;
+    }
+
     function measureSkinPenetrationMm(cap, eqMeshesForPart) {
-      const regProbes = skinProbeData.byRegion[cap.key];
+      const regProbes = getSkinProbesForCapsule(cap);
       if (!regProbes || regProbes.length === 0) return { maxSkinPenMm: 0, clippedVerts: 0 };
       const ax = cap.a.x, ay = cap.a.y, az = cap.a.z;
       const abx = cap.b.x - ax, aby = cap.b.y - ay, abz = cap.b.z - az;
@@ -907,6 +1138,221 @@ function buildBrowserAuditExpression(exercises, phases) {
         }
       }
       return { maxSkinPenMm: Math.round(maxSkinPenM * 1000), clippedVerts };
+    }
+
+    function aabbPointDistSq(px, py, pz, minX, minY, minZ, maxX, maxY, maxZ) {
+      const dx = px < minX ? minX - px : px > maxX ? px - maxX : 0;
+      const dy = py < minY ? minY - py : py > maxY ? py - maxY : 0;
+      const dz = pz < minZ ? minZ - pz : pz > maxZ ? pz - maxZ : 0;
+      return dx * dx + dy * dy + dz * dz;
+    }
+
+    function aabbSegLowerBoundSq(ax, ay, az, bx, by, bz, minX, minY, minZ, maxX, maxY, maxZ) {
+      const sMinX = ax < bx ? ax : bx, sMaxX = ax > bx ? ax : bx;
+      const sMinY = ay < by ? ay : by, sMaxY = ay > by ? ay : by;
+      const sMinZ = az < bz ? az : bz, sMaxZ = az > bz ? az : bz;
+      const dx = sMaxX < minX ? minX - sMaxX : sMinX > maxX ? sMinX - maxX : 0;
+      const dy = sMaxY < minY ? minY - sMaxY : sMinY > maxY ? sMinY - maxY : 0;
+      const dz = sMaxZ < minZ ? minZ - sMaxZ : sMinZ > maxZ ? sMinZ - maxZ : 0;
+      return dx * dx + dy * dy + dz * dz;
+    }
+
+    function resolveLinkageBodySpec(rawBody, bodyCaps) {
+      const body = normalizeBodyKey(rawBody);
+      const gp = (boneName) => rig.getBoneWorldPosition(boneName, new Vec3());
+
+      if (body === 'hand.L' || body === 'hand.R') {
+        const side = body === 'hand.L' ? 'L' : 'R';
+        const p = rig.getGripWorldPosition(side, new Vec3());
+        return { body, mode: 'point', a: p, b: p, r: 0, skinProbes: null, defaultMaxDistMm: 30 };
+      }
+      if (body === 'foot.L' || body === 'foot.R') {
+        const side = body === 'foot.L' ? 'L' : 'R';
+        const cap = bodyCaps[`foot${side}`];
+        return {
+          body, mode: 'capsule', a: cap.a, b: cap.b, r: 0.022,
+          skinProbes: skinProbeData.byRegion[`foot${side}`] || null,
+          defaultMaxDistMm: 38,
+        };
+      }
+      if (body === 'toes.L' || body === 'toes.R') {
+        const p = gp(body);
+        return { body, mode: 'point', a: p, b: p, r: 0.020, skinProbes: null, defaultMaxDistMm: 38 };
+      }
+      if (body === 'ankle.L' || body === 'ankle.R') {
+        const p = gp(body === 'ankle.L' ? 'foot.L' : 'foot.R');
+        return { body, mode: 'point', a: p, b: p, r: 0.042, skinProbes: null, defaultMaxDistMm: 38 };
+      }
+      if (body === 'knee.L' || body === 'knee.R') {
+        const cap = bodyCaps[body === 'knee.L' ? 'kneeL' : 'kneeR'];
+        return { body, mode: 'point', a: cap.a, b: cap.a, r: 0.054, skinProbes: null, defaultMaxDistMm: 45 };
+      }
+      if (body === 'elbow.L' || body === 'elbow.R') {
+        const p = gp(body === 'elbow.L' ? 'forearm.L' : 'forearm.R');
+        return { body, mode: 'point', a: p, b: p, r: 0.040, skinProbes: null, defaultMaxDistMm: 45 };
+      }
+      if (body === 'shoulder.L' || body === 'shoulder.R') {
+        const side = body === 'shoulder.L' ? 'L' : 'R';
+        const a = gp(`clavicle.${side}`);
+        const b = gp(`upperarm.${side}`);
+        const mx = (a.x + b.x) * 0.5, my = (a.y + b.y) * 0.5, mz = (a.z + b.z) * 0.5;
+        const chestProbes = skinProbeData.byRegion.chest || [];
+        const near = [];
+        for (let i = 0; i < chestProbes.length; i++) {
+          const p = chestProbes[i];
+          const dx = p.wx - mx, dy = p.wy - my, dz = p.wz - mz;
+          if (dx * dx + dy * dy + dz * dz <= 0.16 * 0.16) near.push(p);
+        }
+        return { body, mode: 'capsule', a, b, r: 0.058, skinProbes: near.length ? near : null, defaultMaxDistMm: 45 };
+      }
+      const capMap = {
+        'thigh.L': 'thighL', 'thigh.R': 'thighR',
+        'shin.L': 'shinL', 'shin.R': 'shinR',
+        'upperArm.L': 'upperArmL', 'upperArm.R': 'upperArmR',
+        'forearm.L': 'forearmL', 'forearm.R': 'forearmR',
+        chest: 'chest', spine_03: 'chest', back: 'chest', upperBack: 'chest',
+        midTorso: 'midTorso', spine_02: 'midTorso', spine_01: 'midTorso',
+        pelvis: 'pelvis', hips: 'pelvis', glutes: 'pelvis',
+        head: 'head', neck: 'neck',
+      };
+      const capKey = capMap[body];
+      if (capKey && bodyCaps[capKey]) {
+        const cap = bodyCaps[capKey];
+        return {
+          body, mode: 'capsule', a: cap.a, b: cap.b, r: cap.r,
+          skinProbes: skinProbeData.byRegion[capKey] || null,
+          defaultMaxDistMm: 45,
+        };
+      }
+      if (rig.bones.has(rawBody)) {
+        const p = gp(rawBody);
+        return { body, mode: 'point', a: p, b: p, r: 0.040, skinProbes: null, defaultMaxDistMm: 45 };
+      }
+      return null;
+    }
+
+    function measureLinkageSurfaceDist(bodySpec, targetMeshes) {
+      const ax = bodySpec.a.x, ay = bodySpec.a.y, az = bodySpec.a.z;
+      const bx = bodySpec.b.x, by = bodySpec.b.y, bz = bodySpec.b.z;
+      const midX = (ax + bx) * 0.5, midY = (ay + by) * 0.5, midZ = (az + bz) * 0.5;
+      const tmpPt = [0, 0, 0];
+
+      // 1. Check if live socket/capsule center lies directly inside any target mesh
+      for (let mi = 0; mi < targetMeshes.length; mi++) {
+        const m = targetMeshes[mi];
+        if (isPointInsideMesh(midX, midY, midZ, m)) {
+          return {
+            distM: 0,
+            bodyPos: [Number(midX.toFixed(3)), Number(midY.toFixed(3)), Number(midZ.toFixed(3))],
+            closestMeshPos: [Number(midX.toFixed(3)), Number(midY.toFixed(3)), Number(midZ.toFixed(3))],
+            closestMesh: `${m.partGroup}::${m.meshName}`,
+          };
+        }
+      }
+
+      // 2. Exact closest real triangle to live bone/socket/capsule segment
+      let bestCenterDistSq = Infinity;
+      let bestTriX = 0, bestTriY = 0, bestTriZ = 0;
+      let bestMeshLabel = null;
+      const isPoint = bodySpec.mode === 'point';
+
+      for (let mi = 0; mi < targetMeshes.length; mi++) {
+        const m = targetMeshes[mi];
+        const b = m.aabb;
+        const meshLB = isPoint
+          ? aabbPointDistSq(ax, ay, az, b[0], b[1], b[2], b[3], b[4], b[5])
+          : aabbSegLowerBoundSq(ax, ay, az, bx, by, bz, b[0], b[1], b[2], b[3], b[4], b[5]);
+        if (meshLB >= bestCenterDistSq) continue;
+
+        const wt = m.worldTris, tb = m.triBounds, n = m.triCount;
+        for (let ti = 0; ti < n; ti++) {
+          const bi = ti * 6;
+          const triLB = isPoint
+            ? aabbPointDistSq(ax, ay, az, tb[bi], tb[bi + 1], tb[bi + 2], tb[bi + 3], tb[bi + 4], tb[bi + 5])
+            : aabbSegLowerBoundSq(ax, ay, az, bx, by, bz, tb[bi], tb[bi + 1], tb[bi + 2], tb[bi + 3], tb[bi + 4], tb[bi + 5]);
+          if (triLB >= bestCenterDistSq) continue;
+
+          const o = ti * 9;
+          const dSq = isPoint
+            ? closestPointOnTriSq(ax, ay, az, wt[o], wt[o + 1], wt[o + 2], wt[o + 3], wt[o + 4], wt[o + 5], wt[o + 6], wt[o + 7], wt[o + 8], tmpPt)
+            : segTriDistSq(ax, ay, az, bx, by, bz, wt[o], wt[o + 1], wt[o + 2], wt[o + 3], wt[o + 4], wt[o + 5], wt[o + 6], wt[o + 7], wt[o + 8], tmpPt);
+          if (dSq < bestCenterDistSq) {
+            bestCenterDistSq = dSq;
+            bestTriX = tmpPt[0]; bestTriY = tmpPt[1]; bestTriZ = tmpPt[2];
+            bestMeshLabel = `${m.partGroup}::${m.meshName}`;
+            if (dSq === 0) break;
+          }
+        }
+        if (bestCenterDistSq === 0) break;
+      }
+
+      let bestSurfDistM = bestCenterDistSq < Infinity ? Math.max(0, Math.sqrt(bestCenterDistSq) - bodySpec.r) : Infinity;
+      let bestBodyPos = [midX, midY, midZ];
+      let bestMeshPos = bestCenterDistSq < Infinity ? [bestTriX, bestTriY, bestTriZ] : null;
+
+      // 3. Refine against real posed skin surface probes for asymmetric regions (chest front/back,
+      // pelvis/glutes, heel+forefoot sole, thighs, shins, arms) — never used for palm grip sockets!
+      const probes = bodySpec.skinProbes;
+      if (probes && probes.length > 0 && bestSurfDistM > 0) {
+        let bestSkinSq = bestSurfDistM * bestSurfDistM;
+        for (let pi = 0; pi < probes.length; pi++) {
+          const p = probes[pi];
+          const px = p.wx, py = p.wy, pz = p.wz;
+          for (let mi = 0; mi < targetMeshes.length; mi++) {
+            const m = targetMeshes[mi];
+            const b = m.aabb;
+            if (aabbPointDistSq(px, py, pz, b[0], b[1], b[2], b[3], b[4], b[5]) >= bestSkinSq) continue;
+            const wt = m.worldTris, tb = m.triBounds, n = m.triCount;
+            for (let ti = 0; ti < n; ti++) {
+              const bi = ti * 6;
+              if (aabbPointDistSq(px, py, pz, tb[bi], tb[bi + 1], tb[bi + 2], tb[bi + 3], tb[bi + 4], tb[bi + 5]) >= bestSkinSq) continue;
+              const o = ti * 9;
+              const dSq = closestPointOnTriSq(px, py, pz, wt[o], wt[o + 1], wt[o + 2], wt[o + 3], wt[o + 4], wt[o + 5], wt[o + 6], wt[o + 7], wt[o + 8], tmpPt);
+              if (dSq < bestSkinSq) {
+                bestSkinSq = dSq;
+                bestSurfDistM = Math.sqrt(dSq);
+                bestBodyPos = [px, py, pz];
+                bestMeshPos = [tmpPt[0], tmpPt[1], tmpPt[2]];
+                bestMeshLabel = `${m.partGroup}::${m.meshName}`;
+                if (dSq === 0) break;
+              }
+            }
+            if (bestSkinSq === 0) break;
+          }
+          if (bestSkinSq === 0) break;
+        }
+      }
+
+      return {
+        distM: bestSurfDistM,
+        bodyPos: bestBodyPos.map((v) => Number(v.toFixed(3))),
+        closestMeshPos: bestMeshPos ? bestMeshPos.map((v) => Number(v.toFixed(3))) : null,
+        closestMesh: bestMeshLabel,
+      };
+    }
+
+    function splitPairedGripParts(gripPartList) {
+      const set = new Set(gripPartList);
+      const left = [];
+      const right = [];
+      for (const item of gripPartList) {
+        const sep = item.indexOf('::');
+        const base = sep >= 0 ? item.slice(0, sep) : item;
+        const suffix = sep >= 0 ? item.slice(sep) : '';
+        if (base.endsWith('L') && set.has(`${base.slice(0, -1)}R${suffix}`)) {
+          left.push(item);
+        } else if (base.endsWith('R') && set.has(`${base.slice(0, -1)}L${suffix}`)) {
+          right.push(item);
+        } else if (base.endsWith('.L') && set.has(`${base.slice(0, -2)}.R${suffix}`)) {
+          left.push(item);
+        } else if (base.endsWith('.R') && set.has(`${base.slice(0, -2)}.L${suffix}`)) {
+          right.push(item);
+        }
+      }
+      if (left.length > 0 && right.length > 0) {
+        return { left, right };
+      }
+      return { left: gripPartList, right: gripPartList };
     }
 
     function auditBarbellVsStaticFrames(barbellObj, staticMeshes) {
@@ -1003,6 +1449,10 @@ function buildBrowserAuditExpression(exercises, phases) {
               isThinDynamicConnector(m, modNonBlocking) ||
               m.partGroup === 'TechnogymOlympicBarbellShaft' ||
               m.partGroup === 'TechnogymLatPulldownBar' ||
+              m.partGroup === 'FP_EzBar' ||
+              m.partGroup === 'FP_WeightPlate' ||
+              m.partGroup === 'FP_MedicineBall' ||
+              m.partGroup === 'CS_EzBar' ||
               m.partGroup.startsWith('Dumbbell.') ||
               m.partGroup.startsWith('Kettlebell.'),
           };
@@ -1033,6 +1483,7 @@ function buildBrowserAuditExpression(exercises, phases) {
     const emptyEquipmentErrors = [];
     const floorIssues = [];
     const collisionFindings = [];
+    const linkageFindings = [];
     const padContactNotes = [];
     const cameraOcclusions = [];
     const articulationErrors = [];
@@ -1062,32 +1513,66 @@ function buildBrowserAuditExpression(exercises, phases) {
 
         exKind = eq.activeKind;
         const spec = S.state.activeExerciseSpec;
-        const modMeta = eq.collectAuditMeta ? eq.collectAuditMeta(exKind) : null;
-        const modSets = modMeta
-          ? {
-              groundedParts: new Set(modMeta.groundedParts || []),
-              floorParts: new Set(modMeta.floorParts || []),
-              cushionMeshes: new Set(modMeta.cushionMeshes || []),
-              gripParts: new Set(modMeta.gripParts || []),
-              gripZones: Array.isArray(modMeta.gripZones) ? modMeta.gripZones : [],
-              footplateParts: new Set(modMeta.footplateParts || []),
-              rollerParts: new Set([...(modMeta.rollerParts || []), ...(modMeta.anklePadParts || [])]),
-              nonBlockingParts: new Set(modMeta.nonBlockingParts || []),
+        const modMeta =
+          (eq.collectAuditMeta ? eq.collectAuditMeta(exKind) : null) ||
+          (fallbackMetaByKind ? fallbackMetaByKind[exKind] : null) ||
+          null;
+        let modSets = null;
+        if (modMeta) {
+          const contactTargets = Array.isArray(modMeta.contactTargets) ? modMeta.contactTargets : [];
+          const contactBodiesByTarget = new Map();
+          for (const ct of contactTargets) {
+            if (!ct || !ct.body) continue;
+            const tList = Array.isArray(ct.targetParts) ? ct.targetParts : ct.targetParts ? [ct.targetParts] : [];
+            const capKeys = bodyNameToCapKeys(ct.body);
+            for (const t of tList) {
+              if (!contactBodiesByTarget.has(t)) contactBodiesByTarget.set(t, new Set());
+              const s = contactBodiesByTarget.get(t);
+              for (const ck of capKeys) s.add(ck);
             }
-          : null;
+          }
+          const cushionBodies = new Map();
+          if (modMeta.cushionBodies && typeof modMeta.cushionBodies === 'object') {
+            for (const [k, bodies] of Object.entries(modMeta.cushionBodies)) {
+              const s = new Set();
+              for (const b of Array.isArray(bodies) ? bodies : [bodies]) {
+                for (const ck of bodyNameToCapKeys(b)) s.add(ck);
+              }
+              cushionBodies.set(k, s);
+            }
+          }
+          modSets = {
+            groundedParts: new Set(modMeta.groundedParts || []),
+            floorParts: new Set(modMeta.floorParts || []),
+            cushionMeshes: new Set(modMeta.cushionMeshes || []),
+            cushionBodies,
+            gripParts: new Set(modMeta.gripParts || []),
+            gripZones: Array.isArray(modMeta.gripZones) ? modMeta.gripZones : [],
+            footplateParts: new Set(modMeta.footplateParts || []),
+            rollerParts: new Set([...(modMeta.rollerParts || []), ...(modMeta.anklePadParts || [])]),
+            nonBlockingParts: new Set(modMeta.nonBlockingParts || []),
+            noCollisionParts: new Set(modMeta.noCollisionParts || []),
+            contactTargets,
+            contactBodiesByTarget,
+            skipAutoGripLinkage: Boolean(modMeta.skipAutoGripLinkage),
+            autoGripMaxDistMm: typeof modMeta.autoGripMaxDistMm === 'number' ? modMeta.autoGripMaxDistMm : 30,
+          };
+        }
 
         if (pi === 0 && modMeta?.movingParts?.length) {
-          movingTrack = modMeta.movingParts.map((mp) => ({
-            name: mp.name,
-            ref: mp.ref,
-            expectedAxis: mp.expectedAxis || 'pos',
-            minDelta: mp.minDelta ?? 0.01,
-            initPos: null,
-            initQuat: null,
-            maxPosDelta: 0,
-            maxRotDelta: 0,
-            hasNaN: false,
-          }));
+          movingTrack = modMeta.movingParts
+            .filter((mp) => mp && typeof mp === 'object' && mp.ref)
+            .map((mp) => ({
+              name: mp.name,
+              ref: mp.ref,
+              expectedAxis: mp.expectedAxis || 'pos',
+              minDelta: mp.minDelta ?? 0.01,
+              initPos: null,
+              initQuat: null,
+              maxPosDelta: 0,
+              maxRotDelta: 0,
+              hasNaN: false,
+            }));
         }
 
         const visibleMeshes = collectVisibleEquipmentMeshes();
@@ -1174,7 +1659,7 @@ function buildBrowserAuditExpression(exercises, phases) {
             if (m.aabb[4] > pMaxY) pMaxY = m.aabb[4];
             if (m.aabb[5] > pMaxZ) pMaxZ = m.aabb[5];
           }
-          const isGroundedSolid = LEGACY_GROUNDED_PARTS.has(partGroup) || Boolean(modSets?.groundedParts.has(partGroup));
+          const partMeshCount = pMeshes.length;
 
           for (const cap of Object.values(bodyCaps)) {
             const margin = 0.02;
@@ -1215,13 +1700,13 @@ function buildBrowserAuditExpression(exercises, phases) {
               }
 
               let insideSolid = false;
-              if ((!hitAny || meshBestDistSq > cap.r * cap.r) && isGroundedSolid) {
+              if (!hitAny || meshBestDistSq > cap.r * cap.r) {
                 insideSolid = isPointInsideMesh(midX, midY, midZ, m);
               }
               if (!hitAny && !insideSolid) continue;
 
               const hitPos = insideSolid ? [midX, midY, midZ] : [meshHitX, meshHitY, meshHitZ];
-              const cls = classifyContact(cap.key, m, hitPos, exKind, exId, modSets);
+              const cls = classifyContact(cap.key, m, hitPos, exKind, exId, modSets, partMeshCount);
               if (cls === 'ignore') continue;
 
               const distM = insideSolid ? -0.05 : Math.sqrt(meshBestDistSq);
@@ -1253,7 +1738,7 @@ function buildBrowserAuditExpression(exercises, phases) {
               }
             }
 
-            if (bestCollision && bestCollision.penetrationMm >= 8) {
+            if (bestCollision && (bestCollision.penetrationMm >= 8 || bestCollision.pierced)) {
               const skin = measureSkinPenetrationMm(cap, pMeshes.filter((m) => m.meshName === bestCollision.hitMesh));
               collisionFindings.push({
                 id: exId, title: ex.title, phase, kind: exKind, bodyPart: cap.name, eqPart: partGroup,
@@ -1263,10 +1748,13 @@ function buildBrowserAuditExpression(exercises, phases) {
               });
             }
 
-            if (bestPad && bestPad.penetrationMm >= 20) {
+            if (bestPad && (bestPad.penetrationMm >= 8 || bestPad.pierced)) {
               const padMeshes = pMeshes.filter((m) => m.meshName === bestPad.hitMesh);
               const skin = measureSkinPenetrationMm(cap, padMeshes);
-              if (skin.maxSkinPenMm > 20 || bestPad.pierced) {
+              const hasSkinProbes = Boolean(getSkinProbesForCapsule(cap)?.length);
+              const isTorsoCap = cap.key === 'chest' || cap.key === 'midTorso' || cap.key === 'pelvis';
+              const maxCapPenMm = hasSkinProbes && isTorsoCap ? 34 : 18;
+              if (bestPad.pierced || skin.maxSkinPenMm > 16 || bestPad.penetrationMm > maxCapPenMm) {
                 collisionFindings.push({
                   id: exId, title: ex.title, phase, kind: exKind, bodyPart: cap.name, eqPart: partGroup,
                   hitMesh: bestPad.hitMesh, penetrationMm: bestPad.penetrationMm,
@@ -1279,6 +1767,79 @@ function buildBrowserAuditExpression(exercises, phases) {
                   hitMesh: bestPad.hitMesh, capsulePenMm: bestPad.penetrationMm, skinPenMm: skin.maxSkinPenMm,
                 });
               }
+            }
+          }
+        }
+
+        // Strict Physical Linkage / Contact Verification (contactTargets + auto-gripParts)
+        if (modSets) {
+          const effectiveTargets = [];
+          let hasExplicitHandTarget = false;
+          for (const ct of modSets.contactTargets) {
+            if (!ct || !ct.body) continue;
+            const normBody = normalizeBodyKey(ct.body);
+            if (normBody === 'hand.L' || normBody === 'hand.R') hasExplicitHandTarget = true;
+            effectiveTargets.push(ct);
+          }
+
+          if (modSets.gripParts.size > 0 && !modSets.skipAutoGripLinkage && !hasExplicitHandTarget) {
+            const gripList = Array.from(modSets.gripParts);
+            const { left, right } = splitPairedGripParts(gripList);
+            effectiveTargets.push(
+              { body: 'hand.L', targetParts: left, maxDistMm: modSets.autoGripMaxDistMm, label: 'auto_gripParts' },
+              { body: 'hand.R', targetParts: right, maxDistMm: modSets.autoGripMaxDistMm, label: 'auto_gripParts' }
+            );
+          }
+
+          for (const ct of effectiveTargets) {
+            if (Array.isArray(ct.phases) && ct.phases.length > 0) {
+              if (!ct.phases.some((ep) => Math.abs(ep - phase) < 1e-4)) continue;
+            }
+            const targetParts = Array.isArray(ct.targetParts)
+              ? ct.targetParts
+              : ct.targetParts
+                ? [ct.targetParts]
+                : [];
+            const bodySpec = resolveLinkageBodySpec(ct.body, bodyCaps);
+            if (!bodySpec) {
+              linkageFindings.push({
+                id: exId, title: ex.title, phase, kind: exKind,
+                body: String(ct.body), targetParts,
+                label: ct.label || `${ct.body} (unknown_body_key)`,
+                distMm: 9999,
+                maxDistMm: typeof ct.maxDistMm === 'number' ? ct.maxDistMm : 45,
+                bodyPos: null, closestMeshPos: null, closestMesh: null,
+              });
+              continue;
+            }
+            const maxDistMm = typeof ct.maxDistMm === 'number' ? ct.maxDistMm : bodySpec.defaultMaxDistMm;
+            const label = ct.label || `${bodySpec.body}->${targetParts.join(',')}`;
+            const targetMeshes = visibleMeshes.filter((m) => targetParts.some((t) => matchesTargetSpec(m, t)));
+            if (targetMeshes.length === 0) {
+              const bx = (bodySpec.a.x + bodySpec.b.x) * 0.5;
+              const by = (bodySpec.a.y + bodySpec.b.y) * 0.5;
+              const bz = (bodySpec.a.z + bodySpec.b.z) * 0.5;
+              linkageFindings.push({
+                id: exId, title: ex.title, phase, kind: exKind,
+                body: bodySpec.body, targetParts,
+                label: `${label} (target_mesh_not_found)`,
+                distMm: 9999, maxDistMm,
+                bodyPos: [Number(bx.toFixed(3)), Number(by.toFixed(3)), Number(bz.toFixed(3))],
+                closestMeshPos: null, closestMesh: null,
+              });
+              continue;
+            }
+            const res = measureLinkageSurfaceDist(bodySpec, targetMeshes);
+            const distMm = Number.isFinite(res.distM) ? Math.round(res.distM * 1000) : 9999;
+            if (distMm > maxDistMm) {
+              linkageFindings.push({
+                id: exId, title: ex.title, phase, kind: exKind,
+                body: bodySpec.body, targetParts, label,
+                distMm, maxDistMm,
+                bodyPos: res.bodyPos,
+                closestMeshPos: res.closestMeshPos,
+                closestMesh: res.closestMesh,
+              });
             }
           }
         }
@@ -1345,6 +1906,7 @@ function buildBrowserAuditExpression(exercises, phases) {
       emptyEquipmentErrors,
       floorIssues,
       collisionFindings,
+      linkageFindings,
       padContactNotes,
       cameraOcclusions,
       articulationErrors,
@@ -1352,7 +1914,7 @@ function buildBrowserAuditExpression(exercises, phases) {
     };
   }
 
-  return `(${runInBrowser.toString()})(${JSON.stringify(exercises)}, ${JSON.stringify(phases)})`;
+  return `(${runInBrowser.toString()})(${JSON.stringify(exercises)}, ${JSON.stringify(phases)}, ${JSON.stringify(PULLEYS_AUDIT_META)})`;
 }
 
 async function runShard(shardIdx, totalShards, slice, port) {
@@ -1368,6 +1930,7 @@ async function runShard(shardIdx, totalShards, slice, port) {
     emptyEquipmentErrors: [],
     floorIssues: [],
     collisionFindings: [],
+    linkageFindings: [],
     padContactNotes: [],
     cameraOcclusions: [],
     articulationErrors: [],
@@ -1452,6 +2015,7 @@ async function runShard(shardIdx, totalShards, slice, port) {
       merged.emptyEquipmentErrors.push(...part.emptyEquipmentErrors);
       merged.floorIssues.push(...part.floorIssues);
       merged.collisionFindings.push(...part.collisionFindings);
+      merged.linkageFindings.push(...part.linkageFindings);
       merged.padContactNotes.push(...part.padContactNotes);
       merged.cameraOcclusions.push(...part.cameraOcclusions);
       merged.articulationErrors.push(...part.articulationErrors);
@@ -1504,6 +2068,7 @@ async function main() {
     emptyEquipmentErrors: [],
     floorIssues: [],
     collisionFindings: [],
+    linkageFindings: [],
     padContactNotes: [],
     cameraOcclusions: [],
     articulationErrors: [],
@@ -1520,6 +2085,7 @@ async function main() {
     merged.emptyEquipmentErrors.push(...r.merged.emptyEquipmentErrors);
     merged.floorIssues.push(...r.merged.floorIssues);
     merged.collisionFindings.push(...r.merged.collisionFindings);
+    merged.linkageFindings.push(...r.merged.linkageFindings);
     merged.padContactNotes.push(...r.merged.padContactNotes);
     merged.cameraOcclusions.push(...r.merged.cameraOcclusions);
     merged.articulationErrors.push(...r.merged.articulationErrors);
@@ -1567,6 +2133,7 @@ async function main() {
     floorIssues: merged.floorIssues,
     articulationErrors: merged.articulationErrors,
     collisionFindings: merged.collisionFindings,
+    linkageFindings: merged.linkageFindings,
     padContactNotes: merged.padContactNotes,
     cameraOcclusions: merged.cameraOcclusions,
     articulationData: merged.articulationData,
@@ -1576,7 +2143,7 @@ async function main() {
   fs.writeFileSync(OUT_JSON, JSON.stringify(output, null, 2));
 
   console.log('\n========================================================================');
-  console.log(`  [3/3] REAL 3D GLB MESH COLLISION AUDIT — SUMMARY (${output.elapsedSec}s)`);
+  console.log(`  [3/3] REAL 3D GLB MESH COLLISION & LINKAGE AUDIT — SUMMARY (${output.elapsedSec}s)`);
   console.log('========================================================================');
   console.log(`Mode / Exercises:        ${MODE} — ${merged.exercisesTested} ex × ${PHASES.length} phases (${output.health.totalFramesAudited} frames)`);
   console.log(`GLBs HTTP 200:           ${requestedGlbs.size - badGlbRequests.length}/${requestedGlbs.size} requested (${distGlbs.length} total in dist/)`);
@@ -1585,8 +2152,33 @@ async function main() {
   console.log(`Floor issues:            ${merged.floorIssues.length}`);
   console.log(`Articulation errors:     ${merged.articulationErrors.length}`);
   console.log(`Collision / deep sink:   ${merged.collisionFindings.length}`);
+  console.log(`Physical linkage fails:  ${merged.linkageFindings.length}`);
   console.log(`Camera occlusions:       ${merged.cameraOcclusions.length}`);
   console.log(`Full JSON saved to:      ${OUT_JSON}`);
+
+  if (merged.collisionFindings.length > 0) {
+    console.log('\n  Top Collision / Deep-Sink Findings:');
+    for (const f of merged.collisionFindings.slice(0, 12)) {
+      console.log(
+        `    - [${f.id} p=${f.phase}] ${f.kind} | ${f.bodyPart} vs ${f.eqPart}::${f.hitMesh} (${f.category}) pen=${f.penetrationMm}mm skin=${f.skinPenMm}mm pierced=${f.pierced}`
+      );
+    }
+    if (merged.collisionFindings.length > 12) {
+      console.log(`    ... +${merged.collisionFindings.length - 12} more in ${OUT_JSON}`);
+    }
+  }
+
+  if (merged.linkageFindings.length > 0) {
+    console.log('\n  Top Physical Linkage / Contact Failures:');
+    for (const f of merged.linkageFindings.slice(0, 12)) {
+      console.log(
+        `    - [${f.id} p=${f.phase}] ${f.kind} | ${f.body} -> [${f.targetParts.join(', ')}] (${f.label}) dist=${f.distMm}mm > max=${f.maxDistMm}mm`
+      );
+    }
+    if (merged.linkageFindings.length > 12) {
+      console.log(`    ... +${merged.linkageFindings.length - 12} more in ${OUT_JSON}`);
+    }
+  }
 
   const totalHardIssues =
     badGlbRequests.length +
@@ -1599,6 +2191,7 @@ async function main() {
     merged.floorIssues.length +
     merged.articulationErrors.length +
     merged.collisionFindings.length +
+    merged.linkageFindings.length +
     merged.cameraOcclusions.length;
 
   console.log(totalHardIssues === 0 ? '\nRESULT: PASS — ZERO REAL-GLB ISSUES!' : `\nRESULT: FAIL — ${totalHardIssues} issue(s) found.`);

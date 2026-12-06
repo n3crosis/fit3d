@@ -51,10 +51,10 @@ const _up = new THREE.Vector3(0, 1, 0);
  */
 export const CORE_STATION_SPECS = {
   preacherBench: {
-    seatTopY: 0.5024,
-    seatFrontLipY: 0.4784,
-    seatZRange: [-0.2921, 0.0046],
-    seatCenterZ: -0.1437,
+    seatTopY: 0.5404,
+    seatFrontLipY: 0.5164,
+    seatZRange: [-0.3121, -0.0154],
+    seatCenterZ: -0.1637,
     padTopCrest: [0, 0.9601, 0.1218],
     padBottomEdge: [0, 0.6456, 0.4321],
     padHalfWidth: 0.3901,
@@ -66,82 +66,83 @@ export const CORE_STATION_SPECS = {
   },
   romanChair: {
     hipPadBounds: {
-      xMin: -0.1919,
-      xMax: 0.1919,
-      yMin: 0.5385,
-      yMax: 0.7433,
-      zMin: 0.1665,
-      zMax: 0.4326,
+      xMin: -0.2086,
+      xMax: 0.2086,
+      yMin: 0.5063,
+      yMax: 0.7339,
+      zMin: 0.0986,
+      zMax: 0.3942,
     },
-    hipPadCrest: [0, 0.7433, 0.3876],
+    hipPadCrest: [0, 0.7339, 0.3492],
     hipPadSurfaceNormal: [0, 0.7431, -0.6691],
-    ankleRollerCenter: [0, 0.3789, -0.2773],
-    ankleRollerRadius: 0.0637,
-    footplateCenter: [0, 0.1765, -0.36],
+    ankleRollerCenter: [0, 0.421, -0.3026],
+    ankleRollerRadius: 0.0707,
+    footplateCenter: [0, 0.1961, -0.3945],
     benchAngleDeg: 45.0,
   },
   ghdBench: {
-    bolsterCenter: [0, 0.9923, 0.2027],
-    bolsterTopY: 1.1183,
-    bolsterRadius: 0.126,
-    bolsterHalfWidth: 0.3027,
-    kneePadTopY: 0.9169,
-    kneePadZRange: [-0.1047, 0.0696],
-    ankleClampCenter: [0, 0.9994, -0.2979],
-    ankleLowerRollerY: 0.8883,
-    ankleUpperRollerY: 1.0936,
-    footplateFrontZ: -0.4528,
+    bolsterCenter: [0, 1.1025, 0.2133],
+    bolsterTopY: 1.2425,
+    bolsterRadius: 0.14,
+    bolsterHalfWidth: 0.322,
+    kneePadTopY: 1.0187,
+    kneePadZRange: [-0.1102, 0.0733],
+    ankleClampCenter: [0, 1.1104, -0.3136],
+    ankleLowerRollerY: 0.987,
+    ankleUpperRollerY: 1.2151,
+    footplateFrontZ: -0.4766,
   },
   abCrunch: {
-    pivotPos: [0, 0.8068, -0.1308],
-    seatTopY: 0.7001,
-    seatCenterZ: -0.002,
-    lumbarPadCenter: [0, 0.7654, -0.2577],
-    shinRollerCenter: [0, 0.3248, 0.2566],
-    shinRollerRadius: 0.0791,
-    handleRestWorldL: [0.1849, 1.2912, -0.2244],
-    handleRestWorldR: [-0.1849, 1.2912, -0.2244],
-    handleRestLocalL: [0.1849, 0.4843, -0.0937],
-    handleRestLocalR: [-0.1849, 0.4843, -0.0937],
-    upperPadRestLocal: [0, 0.3264, -0.0634],
-    crunchRotRangeDeg: [0, 38],
+    pivotPos: [0, 0.702, -0.157],
+    seatTopY: 0.510,
+    seatCenterZ: 0.0003,
+    lumbarPadCenter: [0.0019, 0.6548, -0.3177],
+    footrestCenter: [-0.0017, 0.2551, 0.6036],
+    shinRollerCenter: [0, 0.255, 0.604],
+    shinRollerRadius: 0.05,
+    handleRestWorldL: [0.245, 1.297, 0.328],
+    handleRestWorldR: [-0.245, 1.297, 0.328],
+    handleRestLocalL: [0.245, 0.595, 0.485],
+    handleRestLocalR: [-0.245, 0.595, 0.485],
+    upperPadRestLocal: [0, 0.4191, -0.0288],
+    crunchRotRangeDeg: [-4, 34],
   },
   rotaryTorso: {
     pivotPos: [0, 0, 0],
-    seatTopY: 0.4807,
-    seatCenterZ: 0.1083,
-    kneePadCenter: [0, 0.5092, 0.4322],
-    kneePadHalfWidth: 0.0845,
-    backPadFront: [0, 0.6232, -0.094],
-    armPadCenterL: [0.2612, 0.8142, 0.0142],
-    handleWorldL: [0.2907, 0.8427, 0.1245],
-    handleWorldR: [-0.2907, 0.8427, 0.1245],
-    footrestCenter: [0, 0.1188, 0.5538],
-    twistRotYRangeDeg: [-42, 42],
+    seatTopY: 0.484,
+    seatCenterZ: 0.1308,
+    kneePadCenter: [0.0002, 0.5932, 0.5033],
+    kneePadHalfWidth: 0.0996,
+    backPadFront: [0, 0.9496, -0.0818],
+    armPadCenterL: [0.22, 1.235, 0.435],
+    handleWorldL: [0.22, 1.235, 0.435],
+    handleWorldR: [-0.22, 1.235, 0.435],
+    footrestCenter: [0.0002, 0.1732, 0.7402],
+    twistRotYRangeDeg: [-36, 36],
   },
   lowerBack: {
-    pivotPos: [0, 0.6759, -0.1357],
-    rollerRestWorld: [0, 1.0089, 0.056],
-    rollerRestLocal: [0, 0.333, 0.1917],
-    rollerRadius: 0.0576,
-    armLen: 0.3842,
-    seatTopY: 0.4905,
-    seatCenterZ: 0.0002,
-    pelvicPadFront: [0, 0.6273, -0.196],
-    footrestCenter: [0, 0.2799, 0.5492],
-    extensionRotXRangeDeg: [-42, 4],
+    pivotPos: [0, 0.702, -0.156],
+    rollerRestWorld: [-0.0006, 1.0648, -0.2651],
+    rollerRestLocal: [-0.0006, 0.3628, -0.1091],
+    rollerRadius: 0.0646,
+    armLen: 0.3788,
+    seatTopY: 0.510,
+    seatCenterZ: 0.0005,
+    pelvicPadFront: [0, 0.6549, -0.2252],
+    footrestCenter: [-0.0001, 0.2551, 0.6038],
+    extensionRotXRangeDeg: [-42, 24],
   },
   utilityBench: {
-    seatTopY: 0.4732,
-    seatZRange: [-0.023, 0.2246],
-    seatCenterZ: 0.1008,
-    seatHalfWidth: 0.1823,
-    backrestTopY: 1.0205,
-    backrestBotY: 0.5354,
-    backrestFrontBotZ: -0.0431,
-    backrestFrontTopZ: -0.1289,
-    backrestAngleDeg: 80.0,
-    backrestHalfWidth: 0.1335,
+    seatTopY: 0.4713,
+    seatZRange: [-0.0405, 0.2543],
+    seatCenterZ: 0.1069,
+    seatHalfWidth: 0.1899,
+    backrestTopY: 1.0599,
+    backrestBotY: 0.4823,
+    backrestFrontBotZ: -0.0545,
+    backrestFrontTopZ: -0.1664,
+    backrestAngleDeg: 79.0273,
+    backrestHalfWidth: 0.1391,
   },
   benchDip: {
     reusesGlb: 'bench_flat.glb',
@@ -258,13 +259,13 @@ export function createCoreStationsModule(mats) {
 
   const cableCarriage = new THREE.Group();
   cableCarriage.name = 'CS_PreacherCableCarriage';
-  cableCarriage.position.set(0, 0.24, 0.2147);
+  cableCarriage.position.set(0, 0.24, 0.2260);
   mountGlbLazy(cableCarriage, 'cable_carriage.glb');
   cableTowerGroup.add(cableCarriage);
 
   const feedCable = new THREE.Mesh(new THREE.CylinderGeometry(0.0028, 0.0028, 1, 8), m.cable);
   feedCable.name = 'CS_PreacherFeedCable';
-  orientSegmentMesh(feedCable, new THREE.Vector3(0, 0.295, 0.13), new THREE.Vector3(0, 2.216, 0.047));
+  orientSegmentMesh(feedCable, new THREE.Vector3(0, 0.295, 0.13), new THREE.Vector3(0, 2.333, 0.050));
   cableTowerGroup.add(feedCable);
 
   const cableBarGroup = new THREE.Group();
@@ -341,7 +342,17 @@ export function createCoreStationsModule(mats) {
 
   abCrunchGroup.add(abCrunchFrame, abCrunchArm);
 
+  let abCrunchExplicitDriven = false;
+  function setAbCrunchArmAngle(rotXRad) {
+    abCrunchExplicitDriven = true;
+    abCrunchArm.rotation.x = THREE.MathUtils.clamp(rotXRad, -12 * DEG, 42 * DEG);
+  }
+
   function syncAbCrunch(rig) {
+    if (abCrunchExplicitDriven) {
+      abCrunchExplicitDriven = false;
+      return;
+    }
     if (!rig) return;
     const sp1 = rig.getBoneWorldPosition('spine_01', _vA);
     const sp3 = rig.getBoneWorldPosition('spine_03', _vB);
@@ -356,16 +367,15 @@ export function createCoreStationsModule(mats) {
     const ny = bnY / bnLen;
     const nz = bnZ / bnLen;
 
-    // Keep upper crunch pad (`r = 0.064 m`) cleanly tangent behind chest (`r = 0.118 m`) + 45 mm pad-clearance margin
-    const backOffset = 0.228;
+    // Keep upper crunch pad (`half-depth = 0.059 m`) flush behind chest (`r = 0.118 m`) with ~8 mm margin
+    const backOffset = 0.184;
     const ty = sp3.y + ny * backOffset;
     const tz = sp3.z + nz * backOffset;
     const targetAngle = Math.atan2(tz - abPivot.z, Math.max(0.08, ty - abPivot.y));
     let rotX = targetAngle - abUpperPadRestAngle;
     while (rotX > Math.PI) rotX -= Math.PI * 2;
     while (rotX < -Math.PI) rotX += Math.PI * 2;
-    // Clamp so pad never sweeps forward into torso or backward into stack shroud
-    abCrunchArm.rotation.x = THREE.MathUtils.clamp(rotX, -12 * DEG, 34 * DEG);
+    abCrunchArm.rotation.x = THREE.MathUtils.clamp(rotX, -12 * DEG, 42 * DEG);
   }
 
   // ==========================================================================
@@ -387,25 +397,25 @@ export function createCoreStationsModule(mats) {
 
   rotaryTorsoGroup.add(rotaryFrame, rotarySeat);
 
+  let rotaryExplicitDriven = false;
+  function setRotaryCarriageYaw(yawRad) {
+    rotaryExplicitDriven = true;
+    rotarySeat.rotation.y = THREE.MathUtils.clamp(yawRad, -42 * DEG, 42 * DEG);
+  }
+
   function syncRotaryTorso(rig) {
-    if (!rig) return;
-    const knL = rig.getBoneWorldPosition('shin.L', _vA);
-    const knR = rig.getBoneWorldPosition('shin.R', _vB);
-    const knMid = _vC.addVectors(knL, knR).multiplyScalar(0.5);
-    const dx = knMid.x - rotaryPivot.x;
-    const dz = knMid.z - rotaryPivot.z;
-    let yaw = 0;
-    if (Math.hypot(dx, dz) > 0.08) {
-      yaw = Math.atan2(dx, dz);
-    } else {
-      const pelvBone = rig.bones?.get('pelvis');
-      if (pelvBone) {
-        pelvBone.getWorldQuaternion(_quat);
-        _vD.set(0, 0, 1).applyQuaternion(_quat);
-        yaw = Math.atan2(_vD.x, _vD.z);
-      }
+    if (rotaryExplicitDriven) {
+      rotaryExplicitDriven = false;
+      return;
     }
-    rotarySeat.rotation.y = THREE.MathUtils.clamp(yaw, -45 * DEG, 45 * DEG);
+    if (!rig) return;
+    const sp3 = rig.bones?.get('spine_03');
+    if (sp3) {
+      sp3.getWorldQuaternion(_quat);
+      _vD.set(0, 0, 1).applyQuaternion(_quat);
+      const yaw = Math.atan2(_vD.x, _vD.z);
+      rotarySeat.rotation.y = THREE.MathUtils.clamp(yaw, -42 * DEG, 42 * DEG);
+    }
   }
 
   // ==========================================================================
@@ -446,15 +456,16 @@ export function createCoreStationsModule(mats) {
     const ny = backNormY / bnLen;
     const nz = backNormZ / bnLen;
 
-    // Exact tangent contact offset from upper thoracic center (`spine_03`) so roller sits cleanly behind chest/scapulae
-    const contactOffset = 0.232;
+    // Exact tangent contact offset from upper thoracic center (`spine_03`, r=0.118m + roller r=0.064m + 4mm flush margin)
+    // so padded roller presses cleanly FLUSH against upper back across the ENTIRE arc (`p=0.00 -> 0.50`)!
+    const contactOffset = 0.186;
     const ty = sp3.y + ny * contactOffset;
     const tz = sp3.z + nz * contactOffset;
     const targetAngle = Math.atan2(tz - lbPivot.z, Math.max(0.05, ty - lbPivot.y));
     let rotX = targetAngle - lbRestAngle;
     while (rotX > Math.PI) rotX -= Math.PI * 2;
     while (rotX < -Math.PI) rotX += Math.PI * 2;
-    lowerBackArm.rotation.x = THREE.MathUtils.clamp(rotX, -52 * DEG, 12 * DEG);
+    lowerBackArm.rotation.x = THREE.MathUtils.clamp(rotX, -42 * DEG, 44 * DEG);
   }
 
   // ==========================================================================
@@ -521,6 +532,20 @@ export function createCoreStationsModule(mats) {
     _zAxis.crossVectors(_xAxis, _yAxis).normalize();
     _mat4.makeBasis(_xAxis, _yAxis, _zAxis);
     ezBarGroup.quaternion.setFromRotationMatrix(_mat4);
+    // Exact fp_ez_bar.glb local shaft camber Y(|X|):
+    //   inner grip valley (-0.045 m at |X| <= 0.21), outer grip crest (+0.034 m at |X| in [0.27..0.33]), straight sleeve (0 at |X| >= 0.38)
+    const halfSpan = gL.distanceTo(gR) * 0.5;
+    let shaftLocalY = 0;
+    if (halfSpan <= 0.21) {
+      shaftLocalY = -0.045;
+    } else if (halfSpan < 0.27) {
+      shaftLocalY = THREE.MathUtils.lerp(-0.045, 0.034, (halfSpan - 0.21) / 0.06);
+    } else if (halfSpan <= 0.33) {
+      shaftLocalY = 0.034;
+    } else if (halfSpan < 0.38) {
+      shaftLocalY = THREE.MathUtils.lerp(0.034, 0, (halfSpan - 0.33) / 0.05);
+    }
+    ezBarGroup.position.addScaledVector(_yAxis, -shaftLocalY);
   }
 
   function syncPreacherCable(rig) {
@@ -805,37 +830,37 @@ export function createCoreStationsModule(mats) {
     }
 
     if (kind === 'abCrunchMachine') {
-      const sp = CORE_STATION_SPECS.abCrunch;
+      const seatHollowY = 0.510;
       boxes.push({
         name: 'abCrunchSeat',
-        min: new THREE.Vector3(-0.20, sp.seatTopY - 0.10, -0.19),
-        max: new THREE.Vector3(0.20, sp.seatTopY, 0.18),
+        min: new THREE.Vector3(-0.21, seatHollowY - 0.10, -0.19),
+        max: new THREE.Vector3(0.21, seatHollowY, 0.19),
         checkKeys: ['pelvis'],
-        margin: 0.016,
+        margin: 0.006,
       });
       return { boxes, capsules };
     }
 
     if (kind === 'rotaryTorsoMachine') {
-      const sp = CORE_STATION_SPECS.rotaryTorso;
+      const seatHollowY = 0.484;
       boxes.push({
         name: 'rotaryTorsoSeat',
-        min: new THREE.Vector3(-0.21, sp.seatTopY - 0.08, -0.08),
-        max: new THREE.Vector3(0.21, sp.seatTopY, 0.29),
+        min: new THREE.Vector3(-0.21, seatHollowY - 0.08, -0.06),
+        max: new THREE.Vector3(0.21, seatHollowY, 0.32),
         checkKeys: ['pelvis'],
-        margin: 0.016,
+        margin: 0.006,
       });
       return { boxes, capsules };
     }
 
     if (kind === 'lowerBackMachine') {
-      const sp = CORE_STATION_SPECS.lowerBack;
+      const seatHollowY = 0.510;
       boxes.push({
         name: 'lowerBackSeat',
-        min: new THREE.Vector3(-0.20, sp.seatTopY - 0.10, -0.17),
-        max: new THREE.Vector3(0.20, sp.seatTopY, 0.17),
+        min: new THREE.Vector3(-0.21, seatHollowY - 0.10, -0.19),
+        max: new THREE.Vector3(0.21, seatHollowY, 0.19),
         checkKeys: ['pelvis'],
-        margin: 0.016,
+        margin: 0.006,
       });
       return { boxes, capsules };
     }
@@ -852,7 +877,7 @@ export function createCoreStationsModule(mats) {
         min: new THREE.Vector3(-sp.seatHalfWidth, sp.seatTopY - 0.09, sp.seatZRange[0]),
         max: new THREE.Vector3(sp.seatHalfWidth, sp.seatTopY, sp.seatZRange[1]),
         checkKeys: ['pelvis'],
-        margin: 0.016,
+        margin: 0.006,
       });
       if (kind === 'utilityBenchBarbell' && ctx?.powerRig?.barbell) {
         const bp = ctx.powerRig.barbell.position;
@@ -920,7 +945,7 @@ export function createCoreStationsModule(mats) {
           topY: sp.seatTopY,
           zRange: [sp.seatZRange[0] - 0.06, sp.seatZRange[1] + 0.06],
           bodyKeys: ['pelvis'],
-          margin: 0.016,
+          margin: 0.006,
         },
       };
       if (kind === 'preacherBenchBarbell' && ctx?.powerRig?.barbell) {
@@ -946,40 +971,37 @@ export function createCoreStationsModule(mats) {
     }
 
     if (kind === 'abCrunchMachine') {
-      const sp = CORE_STATION_SPECS.abCrunch;
       return {
         supportPlane: {
           type: 'flat',
-          topY: sp.seatTopY,
+          topY: 0.510,
           zRange: [-0.24, 0.22],
           bodyKeys: ['pelvis'],
-          margin: 0.018,
+          margin: 0.006,
         },
       };
     }
 
     if (kind === 'rotaryTorsoMachine') {
-      const sp = CORE_STATION_SPECS.rotaryTorso;
       return {
         supportPlane: {
           type: 'flat',
-          topY: sp.seatTopY,
-          zRange: [-0.14, 0.34],
+          topY: 0.484,
+          zRange: [-0.10, 0.36],
           bodyKeys: ['pelvis'],
-          margin: 0.018,
+          margin: 0.006,
         },
       };
     }
 
     if (kind === 'lowerBackMachine') {
-      const sp = CORE_STATION_SPECS.lowerBack;
       return {
         supportPlane: {
           type: 'flat',
-          topY: sp.seatTopY,
+          topY: 0.510,
           zRange: [-0.22, 0.22],
           bodyKeys: ['pelvis'],
-          margin: 0.018,
+          margin: 0.006,
         },
       };
     }
@@ -1021,26 +1043,72 @@ export function createCoreStationsModule(mats) {
   function getAuditMeta(kind) {
     switch (kind) {
       case 'preacherBenchBarbell':
+        return {
+          groundedParts: ['CS_PreacherBenchFrame'],
+          cushionMeshes: ['CS_PreacherBenchFrame::mat_2'],
+          cushionBodies: {
+            'CS_PreacherBenchFrame::mat_2': ['pelvis', 'upperArm.L', 'upperArm.R', 'elbow.L', 'elbow.R', 'chest'],
+          },
+          contactTargets: [
+            { body: 'pelvis', targetParts: ['CS_PreacherBenchFrame::mat_2'], maxDistMm: 25, label: 'preacher seat' },
+            { body: 'upperArm.L', targetParts: ['CS_PreacherBenchFrame::mat_2'], maxDistMm: 22, label: 'left upper arm on 45° pad' },
+            { body: 'upperArm.R', targetParts: ['CS_PreacherBenchFrame::mat_2'], maxDistMm: 22, label: 'right upper arm on 45° pad' },
+            { body: 'hand.L', targetParts: ['TechnogymOlympicBarbellShaft'], maxDistMm: 20, label: 'left hand on barbell' },
+            { body: 'hand.R', targetParts: ['TechnogymOlympicBarbellShaft'], maxDistMm: 20, label: 'right hand on barbell' },
+          ],
+          movingParts: [],
+        };
       case 'preacherBenchDumbbells':
         return {
           groundedParts: ['CS_PreacherBenchFrame'],
           cushionMeshes: ['CS_PreacherBenchFrame::mat_2'],
+          cushionBodies: {
+            'CS_PreacherBenchFrame::mat_2': ['pelvis', 'upperArm.L', 'upperArm.R', 'elbow.L', 'elbow.R', 'chest'],
+          },
+          contactTargets: [
+            { body: 'pelvis', targetParts: ['CS_PreacherBenchFrame::mat_2'], maxDistMm: 25, label: 'preacher seat' },
+            { body: 'upperArm.L', targetParts: ['CS_PreacherBenchFrame::mat_2'], maxDistMm: 22, label: 'left upper arm on 45° pad' },
+            { body: 'upperArm.R', targetParts: ['CS_PreacherBenchFrame::mat_2'], maxDistMm: 22, label: 'right upper arm on 45° pad' },
+            { body: 'hand.L', targetParts: ['Dumbbell.L::mat_7'], maxDistMm: 20, label: 'left hand on dumbbell' },
+            { body: 'hand.R', targetParts: ['Dumbbell.R::mat_7'], maxDistMm: 20, label: 'right hand on dumbbell' },
+          ],
           movingParts: [],
         };
       case 'preacherBenchEzBar':
         return {
           groundedParts: ['CS_PreacherBenchFrame'],
           cushionMeshes: ['CS_PreacherBenchFrame::mat_2'],
+          cushionBodies: {
+            'CS_PreacherBenchFrame::mat_2': ['pelvis', 'upperArm.L', 'upperArm.R', 'elbow.L', 'elbow.R', 'chest'],
+          },
           gripParts: ['CS_EzBar'],
           nonBlockingParts: ['CS_EzBar'],
+          contactTargets: [
+            { body: 'pelvis', targetParts: ['CS_PreacherBenchFrame::mat_2'], maxDistMm: 25, label: 'preacher seat' },
+            { body: 'upperArm.L', targetParts: ['CS_PreacherBenchFrame::mat_2'], maxDistMm: 22, label: 'left upper arm on 45° pad' },
+            { body: 'upperArm.R', targetParts: ['CS_PreacherBenchFrame::mat_2'], maxDistMm: 22, label: 'right upper arm on 45° pad' },
+            { body: 'hand.L', targetParts: ['CS_EzBar'], maxDistMm: 20, label: 'left hand on EZ bar' },
+            { body: 'hand.R', targetParts: ['CS_EzBar'], maxDistMm: 20, label: 'right hand on EZ bar' },
+          ],
           movingParts: [{ name: 'CS_EzBar', ref: ezBarGroup, expectedAxis: 'pos', minDelta: 0.03 }],
         };
       case 'preacherBenchCable':
         return {
           groundedParts: ['CS_PreacherBenchFrame', 'CS_PreacherCableTower'],
           cushionMeshes: ['CS_PreacherBenchFrame::mat_2'],
+          cushionBodies: {
+            'CS_PreacherBenchFrame::mat_2': ['pelvis', 'upperArm.L', 'upperArm.R', 'elbow.L', 'elbow.R', 'chest'],
+          },
           gripParts: ['CS_PreacherCableBar'],
           nonBlockingParts: ['CS_PreacherLiveCable', 'CS_PreacherFeedCable', 'CS_PreacherCableBar'],
+          noCollisionParts: ['CS_PreacherLiveCable', 'CS_PreacherFeedCable'],
+          contactTargets: [
+            { body: 'pelvis', targetParts: ['CS_PreacherBenchFrame::mat_2'], maxDistMm: 25, label: 'preacher seat' },
+            { body: 'upperArm.L', targetParts: ['CS_PreacherBenchFrame::mat_2'], maxDistMm: 22, label: 'left upper arm on 45° pad' },
+            { body: 'upperArm.R', targetParts: ['CS_PreacherBenchFrame::mat_2'], maxDistMm: 22, label: 'right upper arm on 45° pad' },
+            { body: 'hand.L', targetParts: ['CS_PreacherCableBar'], maxDistMm: 20, label: 'left hand on cable bar' },
+            { body: 'hand.R', targetParts: ['CS_PreacherCableBar'], maxDistMm: 20, label: 'right hand on cable bar' },
+          ],
           movingParts: [{ name: 'CS_PreacherCableBar', ref: cableBarGroup, expectedAxis: 'pos', minDelta: 0.03 }],
         };
       case 'romanChair':
@@ -1049,57 +1117,106 @@ export function createCoreStationsModule(mats) {
           cushionMeshes: ['CS_RomanChairFrame::mat_1'],
           rollerParts: ['CS_RomanChairFrame::mat_1'],
           footplateParts: ['CS_RomanChairFrame::mat_3'],
-          gripParts: ['CS_RomanChairFrame::mat_3'],
+          contactTargets: [
+            { body: 'thigh.L', targetParts: ['CS_RomanChairFrame::mat_1'], maxDistMm: 24, label: 'left hip bolster' },
+            { body: 'thigh.R', targetParts: ['CS_RomanChairFrame::mat_1'], maxDistMm: 24, label: 'right hip bolster' },
+            { body: 'shin.L', targetParts: ['CS_RomanChairFrame::mat_1'], maxDistMm: 24, label: 'left ankle roller' },
+            { body: 'shin.R', targetParts: ['CS_RomanChairFrame::mat_1'], maxDistMm: 24, label: 'right ankle roller' },
+            { body: 'foot.L', targetParts: ['CS_RomanChairFrame::mat_3'], maxDistMm: 24, label: 'left rear footplate' },
+            { body: 'foot.R', targetParts: ['CS_RomanChairFrame::mat_3'], maxDistMm: 24, label: 'right rear footplate' },
+          ],
           movingParts: [],
         };
       case 'ghdBench':
         return {
           groundedParts: ['CS_GhdBenchFrame'],
           cushionMeshes: ['CS_GhdBenchFrame::mat_10'],
-          rollerParts: ['CS_GhdBenchFrame::mat_10', 'CS_GhdBenchFrame::mat_8'],
+          rollerParts: ['CS_GhdBenchFrame::mat_10'],
           footplateParts: ['CS_GhdBenchFrame::mat_0'],
-          gripParts: ['CS_GhdBenchFrame::mat_3'],
+          contactTargets: [
+            { body: 'thigh.L', targetParts: ['CS_GhdBenchFrame::mat_10'], maxDistMm: 24, label: 'left thigh/hip bolster' },
+            { body: 'thigh.R', targetParts: ['CS_GhdBenchFrame::mat_10'], maxDistMm: 24, label: 'right thigh/hip bolster' },
+          ],
           movingParts: [],
         };
       case 'abCrunchMachine':
         return {
           groundedParts: ['CS_AbCrunchFrame'],
           cushionMeshes: ['CS_AbCrunchFrame::mat_4', 'CS_AbCrunchArm::mat_4'],
-          rollerParts: ['CS_AbCrunchFrame::mat_4'],
-          gripParts: [
-            'CS_AbCrunchArm::mat_4',
-            'CS_AbCrunchArm::mat_9',
-            'CS_AbCrunchArm::mat_0',
-            'CS_AbCrunchArm::mat_18',
+          footplateParts: ['CS_AbCrunchFrame::mat_12'],
+          gripParts: ['CS_AbCrunchArm::mat_12', 'CS_AbCrunchArm::mat_7'],
+          nonBlockingParts: ['CS_AbCrunchArm::mat_3'],
+          contactTargets: [
+            { body: 'hand.L', targetParts: ['CS_AbCrunchArm::mat_12'], maxDistMm: 20, label: 'left overhead crunch handle' },
+            { body: 'hand.R', targetParts: ['CS_AbCrunchArm::mat_12'], maxDistMm: 20, label: 'right overhead crunch handle' },
+            { body: 'spine_03', targetParts: ['CS_AbCrunchArm::mat_4'], maxDistMm: 25, label: 'upper back crunch pad' },
+            { body: 'pelvis', targetParts: ['CS_AbCrunchFrame::mat_4'], maxDistMm: 25, label: 'crunch seat cushion' },
+            { body: 'foot.L', targetParts: ['CS_AbCrunchFrame::mat_12'], maxDistMm: 24, label: 'left angled footplate' },
+            { body: 'foot.R', targetParts: ['CS_AbCrunchFrame::mat_12'], maxDistMm: 24, label: 'right angled footplate' },
           ],
           movingParts: [{ name: 'CS_AbCrunchArm', ref: abCrunchArm, expectedAxis: 'rot', minDelta: 0.06 }],
         };
       case 'rotaryTorsoMachine':
         return {
           groundedParts: ['CS_RotaryTorsoFrame'],
-          cushionMeshes: ['CS_RotaryTorsoFrame::mat_1', 'CS_RotaryTorsoSeat::mat_1'],
-          rollerParts: ['CS_RotaryTorsoSeat::mat_1'],
-          footplateParts: ['CS_RotaryTorsoFrame::mat_11'],
-          gripParts: [
-            'CS_RotaryTorsoFrame::mat_9',
-            'CS_RotaryTorsoFrame::mat_2',
-            'CS_RotaryTorsoFrame::mat_1',
+          cushionMeshes: ['CS_RotaryTorsoFrame::mat_6', 'CS_RotaryTorsoFrame::mat_12', 'CS_RotaryTorsoSeat::mat_6'],
+          rollerParts: ['CS_RotaryTorsoFrame::mat_12'],
+          footplateParts: ['CS_RotaryTorsoFrame::mat_13'],
+          gripParts: ['CS_RotaryTorsoSeat::mat_12', 'CS_RotaryTorsoSeat::mat_4'],
+          contactTargets: [
+            { body: 'hand.L', targetParts: ['CS_RotaryTorsoSeat::mat_12'], maxDistMm: 20, label: 'left rotary overhead handle' },
+            { body: 'hand.R', targetParts: ['CS_RotaryTorsoSeat::mat_12'], maxDistMm: 20, label: 'right rotary overhead handle' },
+            { body: 'spine_03', targetParts: ['CS_RotaryTorsoSeat::mat_6'], maxDistMm: 25, label: 'rotating upper back pad' },
+            { body: 'knee.L', targetParts: ['CS_RotaryTorsoFrame::mat_12'], maxDistMm: 25, label: 'left knee on center pommel' },
+            { body: 'knee.R', targetParts: ['CS_RotaryTorsoFrame::mat_12'], maxDistMm: 25, label: 'right knee on center pommel' },
+            { body: 'pelvis', targetParts: ['CS_RotaryTorsoFrame::mat_6'], maxDistMm: 25, label: 'rotary seat cushion' },
+            { body: 'foot.L', targetParts: ['CS_RotaryTorsoFrame::mat_13'], maxDistMm: 24, label: 'left footrest' },
+            { body: 'foot.R', targetParts: ['CS_RotaryTorsoFrame::mat_13'], maxDistMm: 24, label: 'right footrest' },
           ],
           movingParts: [{ name: 'CS_RotaryTorsoSeat', ref: rotarySeat, expectedAxis: 'rot', minDelta: 0.10 }],
         };
       case 'lowerBackMachine':
         return {
           groundedParts: ['CS_LowerBackFrame'],
-          cushionMeshes: ['CS_LowerBackFrame::mat_6', 'CS_LowerBackArm::mat_6'],
-          footplateParts: ['CS_LowerBackFrame::mat_3'],
+          cushionMeshes: ['CS_LowerBackFrame::mat_0', 'CS_LowerBackArm::mat_0'],
+          footplateParts: ['CS_LowerBackFrame::mat_12'],
+          contactTargets: [
+            { body: 'spine_03', targetParts: ['CS_LowerBackArm::mat_0'], maxDistMm: 24, label: 'upper back resistance roller' },
+            { body: 'pelvis', targetParts: ['CS_LowerBackFrame::mat_0'], maxDistMm: 25, label: 'lower back seat cushion' },
+            { body: 'foot.L', targetParts: ['CS_LowerBackFrame::mat_12'], maxDistMm: 24, label: 'left angled footplate' },
+            { body: 'foot.R', targetParts: ['CS_LowerBackFrame::mat_12'], maxDistMm: 24, label: 'right angled footplate' },
+          ],
           movingParts: [{ name: 'CS_LowerBackArm', ref: lowerBackArm, expectedAxis: 'rot', minDelta: 0.06 }],
         };
       case 'utilityBenchDumbbells':
+        return {
+          groundedParts: ['CS_UtilityBenchFrame'],
+          cushionMeshes: ['CS_UtilityBenchFrame::mat_6'],
+          contactTargets: [
+            { body: 'pelvis', targetParts: ['CS_UtilityBenchFrame::mat_6'], maxDistMm: 24, label: 'utility bench seat' },
+            { body: 'hand.L', targetParts: ['Dumbbell.L::mat_7'], maxDistMm: 20, label: 'left hand on dumbbell' },
+            { body: 'hand.R', targetParts: ['Dumbbell.R::mat_7'], maxDistMm: 20, label: 'right hand on dumbbell' },
+          ],
+          movingParts: [],
+        };
       case 'utilityBenchBarbell':
+        return {
+          groundedParts: ['CS_UtilityBenchFrame'],
+          cushionMeshes: ['CS_UtilityBenchFrame::mat_6'],
+          contactTargets: [
+            { body: 'pelvis', targetParts: ['CS_UtilityBenchFrame::mat_6'], maxDistMm: 24, label: 'utility bench seat' },
+            { body: 'hand.L', targetParts: ['TechnogymOlympicBarbellShaft'], maxDistMm: 20, label: 'left hand on barbell' },
+            { body: 'hand.R', targetParts: ['TechnogymOlympicBarbellShaft'], maxDistMm: 20, label: 'right hand on barbell' },
+          ],
+          movingParts: [],
+        };
       case 'utilityBenchOnly':
         return {
           groundedParts: ['CS_UtilityBenchFrame'],
           cushionMeshes: ['CS_UtilityBenchFrame::mat_6'],
+          contactTargets: [
+            { body: 'pelvis', targetParts: ['CS_UtilityBenchFrame::mat_6'], maxDistMm: 24, label: 'utility bench seat' },
+          ],
           movingParts: [],
         };
       case 'utilityBenchEzBar':
@@ -1108,18 +1225,27 @@ export function createCoreStationsModule(mats) {
           cushionMeshes: ['CS_UtilityBenchFrame::mat_6'],
           gripParts: ['CS_EzBar'],
           nonBlockingParts: ['CS_EzBar'],
+          contactTargets: [
+            { body: 'pelvis', targetParts: ['CS_UtilityBenchFrame::mat_6'], maxDistMm: 24, label: 'utility bench seat' },
+            { body: 'hand.L', targetParts: ['CS_EzBar'], maxDistMm: 20, label: 'left hand on EZ bar' },
+            { body: 'hand.R', targetParts: ['CS_EzBar'], maxDistMm: 20, label: 'right hand on EZ bar' },
+          ],
           movingParts: [{ name: 'CS_EzBar', ref: ezBarGroup, expectedAxis: 'pos', minDelta: 0.03 }],
         };
       case 'benchDip':
         return {
           groundedParts: ['CS_BenchDipFlat'],
-          cushionMeshes: ['CS_BenchDipFlat::mat_5'],
+          cushionMeshes: ['CS_BenchDipFlat::node_5'],
           gripZones: [
             {
               part: 'CS_BenchDipFlat',
               min: [-0.56, 0.39, -0.34],
               max: [0.56, 0.48, -0.19],
             },
+          ],
+          contactTargets: [
+            { body: 'hand.L', targetParts: ['CS_BenchDipFlat::node_5'], maxDistMm: 22, label: 'left palm on bench edge' },
+            { body: 'hand.R', targetParts: ['CS_BenchDipFlat::node_5'], maxDistMm: 22, label: 'right palm on bench edge' },
           ],
           movingParts: [],
         };
@@ -1162,6 +1288,7 @@ export function createCoreStationsModule(mats) {
         pivotPos: abPivot,
         specs: CORE_STATION_SPECS.abCrunch,
         getHandleWorld: getAbCrunchHandleWorld,
+        setArmAngle: setAbCrunchArmAngle,
         sync: syncAbCrunch,
       },
       rotaryTorso: {
@@ -1170,6 +1297,7 @@ export function createCoreStationsModule(mats) {
         seatGroup: rotarySeat,
         pivotPos: rotaryPivot,
         specs: CORE_STATION_SPECS.rotaryTorso,
+        setCarriageYaw: setRotaryCarriageYaw,
         sync: syncRotaryTorso,
       },
       lowerBack: {

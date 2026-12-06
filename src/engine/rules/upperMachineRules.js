@@ -15,14 +15,15 @@
 
 const CAM_CHEST = { pos: [1.05, 1.48, 2.75], target: [0.0, 0.96, 0.08] };
 const CAM_SHOULDER = { pos: [2.05, 1.56, 2.25], target: [0.0, 1.08, 0.02] };
-const CAM_PEC_FLY = { pos: [1.95, 1.62, 2.55], target: [0.0, 1.02, 0.02] };
+const CAM_PEC_FLY = { pos: [1.35, 1.56, 2.75], target: [0.0, 1.00, 0.02] };
 const CAM_REV_FLY = { pos: [1.95, 1.54, -2.05], target: [0.0, 1.02, 0.05] };
 const CAM_LAT_RAISE = { pos: [1.35, 1.48, 2.65], target: [0.0, 1.00, 0.06] };
 const CAM_ISO_ROW = { pos: [2.45, 1.50, -0.40], target: [0.0, 0.94, 0.14] };
 const CAM_TBAR = { pos: [2.15, 1.35, 1.85], target: [0.0, 0.84, 0.14] };
 const CAM_PULLDOWN = { pos: [2.80, 1.64, -0.60], target: [0.0, 1.12, 0.25] };
 const CAM_PULLOVER = { pos: [1.30, 1.54, 2.65], target: [0.0, 1.02, 0.04] };
-const CAM_ARM_ARTIS = { pos: [2.05, 1.38, 2.05], target: [0.0, 0.90, 0.04] };
+const CAM_ARM_CURL = { pos: [2.10, 1.68, -1.25], target: [0.0, 0.92, 0.15] };
+const CAM_ARM_EXT = { pos: [1.55, 1.62, 2.45], target: [0.0, 0.92, 0.04] };
 const CAM_SEATED_DIP = { pos: [2.20, 1.88, -1.75], target: [0.0, 0.85, 0.24] };
 const CAM_ASSISTED_PULL = { pos: [1.15, 1.78, 2.95], target: [0.0, 1.42, 0.0] };
 const CAM_ASSISTED_DIP = { pos: [1.25, 1.62, 2.85], target: [0.0, 1.15, 0.08] };
@@ -176,7 +177,7 @@ export const UPPER_MACHINE_RULES = [
         archetypeKey: 'machine_arm_curl',
         equipmentKind: 'armCurlMachine',
         params: { pronation },
-        cameraOverride: CAM_ARM_ARTIS,
+        cameraOverride: CAM_ARM_CURL,
         modifiers: ['leverage-machine'],
       };
     },
@@ -190,7 +191,7 @@ export const UPPER_MACHINE_RULES = [
       archetypeKey: 'machine_arm_extension',
       equipmentKind: 'armExtensionMachine',
       params: {},
-      cameraOverride: CAM_ARM_ARTIS,
+      cameraOverride: CAM_ARM_EXT,
       modifiers: ['leverage-machine'],
     }),
   },

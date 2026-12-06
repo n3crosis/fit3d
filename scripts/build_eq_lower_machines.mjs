@@ -323,10 +323,10 @@ function buildSmithMachineAssets() {
   const barDoc = cloneDoc(raw, barParts);
 
   // Raw bar center = [-0.001, 1.548, 0.399]; raw vertical guide rods at X = ±0.633, Z = 0.443 (pure vertical!)
-  // Scale sx=1.06 widens clear interior width between uprights from 1.175m -> 1.246m (>= 1.20m!)
+  // Strict 1:1 real-world uniform scale (1.0, 1.0, 1.0): raw clear interior width = 1.175m (>= 0.88m max grip!).
   // Translate so guide-rail bar center sits strictly on X = 0.000, Z = 0.000, floor grounded Y = 0.000!
   const barCenterRaw = [-0.001, 1.548, 0.399];
-  const sx = 1.06;
+  const sx = 1.0;
   const sy = 1.0;
   const sz = 1.0;
 
@@ -336,7 +336,7 @@ function buildSmithMachineAssets() {
     groundY: 0,
   });
 
-  // Bake bar local origin strictly at bar shaft center (0, 0, 0) with exact same sx so carriages ride guide rods!
+  // Bake bar local origin strictly at bar shaft center (0, 0, 0) at strict 1:1 scale!
   transformDoc(barDoc, {
     preTranslate: [-barCenterRaw[0], -barCenterRaw[1], -barCenterRaw[2]],
     scale: [sx, sy, sz],
@@ -431,10 +431,9 @@ function buildHackSquatAssets() {
   const frameDoc = cloneDoc(raw, frameParts);
   const sledDoc = cloneDoc(raw, sledParts);
 
-  // Already faces +Z! Scale uniformly s=0.96 so distance along 40.2° rail from footplate center
-  // to shoulder pads matches 1.75m HumanBodyRig standing height (~1.40m).
-  // Shift dz = -0.60 so athlete's standing feet on footplate sit near Z = +0.41, pelvis near Z = 0!
-  const s = 0.96;
+  // Strict 1:1 real-world uniform scale (1.0, 1.0, 1.0)!
+  // Shift dz = -0.60 so athlete's standing feet on footplate sit near Z = +0.45, pelvis near Z = -0.40!
+  const s = 1.0;
   const dz = -0.60;
 
   transformDoc(frameDoc, { scale: s });
@@ -492,56 +491,61 @@ function buildHackSquatAssets() {
 }
 
 // ============================================================================
-// 3. SEATED LEG CURL (`lm_seated_curl_frame.glb` + `lm_seated_curl_arm.glb` <- `artis_leg_curl.glb`)
+// 3. SEATED LEG CURL (`lm_seated_curl_frame.glb` + `lm_seated_curl_arm.glb` <- `leg_curl_sel700.glb`)
 // ============================================================================
 function buildSeatedLegCurlAssets() {
-  console.log('\n[3/10] Building lm_seated_curl_frame.glb + lm_seated_curl_arm.glb from artis_leg_curl.glb ...');
-  const raw = loadGlbDoc(resolveRawFile('artis_leg_curl.glb'));
+  console.log('\n[3/10] Building lm_seated_curl_frame.glb + lm_seated_curl_arm.glb from leg_curl_sel700.glb (1:1 scale) ...');
+  const raw = loadGlbDoc(resolveRawFile('leg_curl_sel700.glb'));
   const exp = explodeDocComponents(raw, 2e-4);
 
-  // Raw seat centered at X = +0.268, faces +Z, weight stack on far -X (`X < -0.24`)!
-  // Cam pivot drum (`node_6_c20`, `node_18_c3`, `node_10_c24`) centered at Y = 0.750, Z = 0.246.
-  // Moving lower calf-roller lever arm: `node_10_c10` (arm), `node_10_c18`/`node_6_c15` (knuckle),
-  // `node_7_c0`/`node_4_c2`/`node_4_c1`/`node_19_c0` (roller bracket), `node_11_c2` (lower roller),
-  // `node_6_c0/c1`/`node_7_c4`/`node_7_c3`/`node_13_c0` (caps), plus cam drum `node_6_c20` & pivot cap `node_18_c3`.
+  // Raw `leg_curl_sel700.glb` already faces +Z!
+  // Seat cushion center X = +0.231, Y = 0.494..0.648, Z = -0.242..+0.125; weight stack on -X (-0.329).
+  // Cam pivot axle sits at raw [0.231, 0.752, 0.419] (`node_5_c9` hub center)!
+  // Lower curling roller (`node_10_c0`) sits at raw [0.238, 0.374, 0.436] (armLen = 0.378m -> matches 0.398m shin 1:1!).
+  const seatCenterXRaw = 0.231;
+  const pivotRaw = [seatCenterXRaw, 0.752, 0.419];
+
   const armParts = [];
   const frameParts = [];
-
   for (const p of exp.parts) {
     const b = p.bounds;
     const cx = b.center[0], cy = b.center[1], cz = b.center[2];
+    const maxDim = Math.max(...b.size);
 
-    const isLowerRoller =
-      (p.materialIndex === 11 || p.materialIndex === 6 || p.materialIndex === 7 || p.materialIndex === 13) &&
-      cy > 0.36 &&
-      cy < 0.50 &&
-      cz > -0.03 &&
-      cz < 0.12 &&
-      cx > -0.02;
-    const isRollerBracket =
-      (p.materialIndex === 7 || p.materialIndex === 4 || p.materialIndex === 10 || p.materialIndex === 6 || p.materialIndex === 19) &&
-      cx > -0.16 &&
-      cx < 0.04 &&
+    const isLowerRoller = p.materialIndex === 10 && cy < 0.48 && cz > 0.30;
+    const isLowerArmBeam =
+      p.materialIndex === 6 &&
+      cx > -0.26 &&
+      cx < 0.08 &&
       cy > 0.33 &&
-      cy < 0.52 &&
-      cz > -0.01 &&
-      cz < 0.19;
-    const isSwingStrut =
-      p.materialIndex === 10 &&
-      cx > -0.16 &&
-      cx < -0.05 &&
-      cy > 0.40 &&
-      cy < 0.76 &&
-      cz > 0.10 &&
-      cz < 0.28;
-    const isCamDrum =
-      (p.materialIndex === 6 && cx > -0.19 && cx < -0.06 && cy > 0.60 && cy < 0.90 && cz > 0.09 && cz < 0.40) ||
-      (p.materialIndex === 18 && cx > -0.09 && cx < 0.02 && cy > 0.72 && cy < 0.78 && cz > 0.22 && cz < 0.28);
+      cy < 0.62 &&
+      cz > 0.36;
+    const isLowerRollerCaps =
+      (p.materialIndex === 5 || p.materialIndex === 4) &&
+      cy > 0.32 &&
+      cy < 0.46 &&
+      cz > 0.36 &&
+      cx > -0.16;
+    const isLowerSmallHardware =
+      maxDim < 0.09 &&
+      cy > 0.30 &&
+      cy < 0.48 &&
+      cz > 0.36 &&
+      cx > -0.22;
 
-    if (isLowerRoller || isRollerBracket || isSwingStrut || isCamDrum) {
-      if (p.materialIndex === 11) p.forceProtect = true;
+    if (isLowerRoller || isLowerArmBeam || isLowerRollerCaps || isLowerSmallHardware) {
+      if (isLowerRoller || isLowerArmBeam) p.forceProtect = true;
       armParts.push(p);
     } else {
+      // Protect compact cushions/handles/shroud walls (<=900 tris) while letting tight error=0.012 simplify 3.5k-tri liners cleanly under 360 KB!
+      const triCount = p.indices.length / 3;
+      if (
+        (p.materialIndex === 10 && triCount <= 1100) ||
+        (p.materialIndex === 6 && b.size[1] > 0.70 && triCount <= 1100) ||
+        (p.materialIndex === 5 && cy > 0.48 && cy < 0.58 && cz > -0.22 && cz < 0.02)
+      ) {
+        p.forceProtect = true;
+      }
       frameParts.push(p);
     }
   }
@@ -550,78 +554,109 @@ function buildSeatedLegCurlAssets() {
   const frameDoc = cloneDoc(raw, frameParts);
   const armDoc = cloneDoc(raw, armParts);
 
-  // Align seat center to X = 0 (`preTranslate = [-0.268, 0, 0]`)
-  // Scale frame so seat cushion top (raw 0.68..0.708 -> sitting contour ~0.65) lands strictly <= 0.462m!
-  // Seat cushion raw maxY=0.708 -> sy = 0.652 -> maxY = 0.4616m!
-  // Shift dz = +0.260 so seated athlete pelvis at Z=0.14 sits snugly against backrest (`Z ≈ 0.00..0.11`)
-  // and knees align right at the pivot (`Z ≈ 0.47`, `Y ≈ 0.49`)!
-  const preTranslate = [-0.268, 0, 0];
-  const frameScale = [0.90, 0.652, 0.88];
-  const armScale = [0.90, 0.90, 0.90]; // circular roller & cam in YZ!
-  const dz = 0.260;
+  // Strict 1:1 real-world uniform scale (1.0, 1.0, 1.0)!
+  const preTranslate = [-seatCenterXRaw, 0, 0];
+  const dz = 0.12;
 
-  transformDoc(frameDoc, { preTranslate, scale: frameScale });
+  transformDoc(frameDoc, { preTranslate, scale: 1.0 });
   const fb0 = computeDocBounds(frameDoc);
   const dy = -fb0.min[1];
   transformDoc(frameDoc, { translate: [0, dy, dz] });
 
-  // Lift the static upper thigh hold-down roller (`node_11_c1` & its end-caps/mount at raw Y=0.605, Z=0.300)
-  // upward by +0.282m so its bottom sits cleanly at Y = 0.634m right ON TOP of seated athlete thighs (zero thigh collision!)
-  const thighRollerLiftY = 0.282;
-  let liftedThighParts = 0;
+  const pivotPos = transformPoint(pivotRaw, { preTranslate, scale: 1.0, translate: [0, dy, dz] });
+
+  // REAL ADJUSTABLE SETTING 1: Slide backrest carriage (+0.06m Z, +0.019m Y) along sloped chrome rail
+  // so rear seat pocket stays roomy (Z=-0.095..+0.09) with back flush & knees aligned to cam pivot!
+  const backSlideZ = 0.06;
+  const backSlideY = backSlideZ * 0.319;
+  let slidBackParts = 0;
   for (const p of frameDoc.parts) {
     const b = p.bounds;
-    const isThighRoller =
-      b.center[1] > 0.34 &&
-      b.center[1] < 0.45 &&
-      b.center[2] > 0.45 &&
-      b.center[2] < 0.60 &&
-      b.min[0] > -0.40 &&
-      b.max[0] < 0.32;
-    if (isThighRoller) {
-      for (let i = 1; i < p.positions.length; i += 3) p.positions[i] += thighRollerLiftY;
+    const isBackrestCarriage =
+      Math.abs(b.center[0]) < 0.25 &&
+      b.center[1] > 0.40 + dy &&
+      b.center[2] < -0.10 + dz &&
+      b.max[2] < 0.05 + dz;
+    if (isBackrestCarriage) {
+      for (let i = 0; i < p.positions.length; i += 3) {
+        p.positions[i + 1] += backSlideY;
+        p.positions[i + 2] += backSlideZ;
+      }
       p.bounds = computeBounds(p.positions);
-      liftedThighParts++;
+      slidBackParts++;
     }
   }
-  const pivotRaw = [0.268, 0.750, 0.246];
-  const pivotPos = transformPoint(pivotRaw, { preTranslate, scale: frameScale, translate: [0, dy, dz] });
 
-  // Bolt the lifted thigh hold-down roller bracket cleanly back to the cam pivot housing via steel strut!
-  const thighMountEnd = transformPoint([-0.076, 0.605, 0.300], { preTranslate, scale: frameScale, translate: [0, dy + thighRollerLiftY, dz] });
-  const thighMountBase = transformPoint([-0.155, 0.750, 0.246], { preTranslate, scale: frameScale, translate: [0, dy, dz] });
-  frameDoc.parts.push(
-    makeCylinderPart(thighMountBase, thighMountEnd, 0.022, 10, 'seated_curl_thigh_pad_strut')
+  // REAL ADJUSTABLE SETTING 2: Pivot ratcheted upper thigh hold-down roller arm UP around cam pivot (-1.16 rad)
+  // so its bottom rests at Y≈0.778m FLUSH ON TOP of seated adult distal thighs with 0 shin clip!
+  const thighArmRotX = -1.16;
+  const cT = Math.cos(thighArmRotX);
+  const sT = Math.sin(thighArmRotX);
+  let rotatedThighParts = 0;
+  let thighPadBottomY = 0.74;
+  for (const p of frameDoc.parts) {
+    const b = p.bounds;
+    const isThighRollerArm =
+      b.center[0] > -0.46 &&
+      b.center[2] > 0.41 + dz &&
+      b.center[1] > 0.58 + dy &&
+      b.center[1] < 1.05 + dy;
+    if (isThighRollerArm) {
+      for (let i = 0; i < p.positions.length; i += 3) {
+        const ly = p.positions[i + 1] - pivotPos[1];
+        const lz = p.positions[i + 2] - pivotPos[2];
+        p.positions[i + 1] = pivotPos[1] + ly * cT - lz * sT;
+        p.positions[i + 2] = pivotPos[2] + ly * sT + lz * cT;
+      }
+      p.bounds = computeBounds(p.positions);
+      if (p.materialIndex === 10) thighPadBottomY = p.bounds.min[1];
+      rotatedThighParts++;
+    }
+  }
+  console.log(
+    `  Real Sel700 adjustments: slid ${slidBackParts} backrest parts (+${backSlideZ}m), pivoted ${rotatedThighParts} thigh-roller parts (${thighArmRotX} rad, bottomY=${fmt(thighPadBottomY)}m)`
   );
-  console.log(`  Lifted ${liftedThighParts} upper thigh-stabilizer roller parts by +${thighRollerLiftY}m + bolted strut`);
 
-  // Bake arm local origin strictly at pivotRaw!
+  let handleWorldL = [0.269, 0.528 + dy, -0.106 + dz];
+  for (const p of frameDoc.parts) {
+    if (p.materialIndex === 5 && p.bounds.center[0] > 0.22 && p.bounds.center[1] > 0.45 && p.bounds.center[1] < 0.60) {
+      handleWorldL = p.bounds.center.map(fmt);
+      break;
+    }
+  }
+
   transformDoc(armDoc, {
     preTranslate: [-pivotRaw[0], -pivotRaw[1], -pivotRaw[2]],
-    scale: armScale,
+    scale: 1.0,
   });
 
-  const rollerRaw = [0.268, 0.430, 0.044];
-  const rollerRestLocal = [
-    (rollerRaw[0] - pivotRaw[0]) * armScale[0],
-    (rollerRaw[1] - pivotRaw[1]) * armScale[1],
-    (rollerRaw[2] - pivotRaw[2]) * armScale[2],
-  ];
+  // REAL ADJUSTABLE SETTING 3: Set the 5-hole shin-length pull-pin on the ankle roller carriage (+0.032m up the
+  // swing arm from lowest hole) so roller radius (0.346m) matches a 1.75m adult's knee-to-Achilles length 1:1!
+  const shinPinLiftY = 0.032;
+  for (const p of armDoc.parts) {
+    if (p.bounds.center[1] < -0.32 && p.bounds.size[1] < 0.22) {
+      for (let i = 1; i < p.positions.length; i += 3) p.positions[i] += shinPinLiftY;
+      p.bounds = computeBounds(p.positions);
+    }
+  }
+
+  const rollerRaw = [0.238, 0.374 + shinPinLiftY, 0.436];
+  const rollerRestLocal = [0, rollerRaw[1] - pivotRaw[1], rollerRaw[2] - pivotRaw[2]];
 
   const fRes = finalizeAndSave(frameDoc, 'lm_seated_curl_frame.glb', {
     targetTris: 6200,
-    protectTris: 260,
-    dropTinyDim: 0.036,
-    error: 0.026,
-    maxDim: 256,
-    jpegQuality: 72,
+    protectTris: 160,
+    dropTinyDim: 0.042,
+    error: 0.012,
+    maxDim: 160,
+    jpegQuality: 68,
     alreadyExploded: true,
   });
   const aRes = finalizeAndSave(armDoc, 'lm_seated_curl_arm.glb', {
     targetTris: 1800,
-    protectTris: 160,
+    protectTris: 180,
     dropTinyDim: 0.018,
-    error: 0.022,
+    error: 0.018,
     maxDim: 192,
     jpegQuality: 72,
     alreadyExploded: true,
@@ -634,86 +669,104 @@ function buildSeatedLegCurlAssets() {
       pivotPos: pivotPos.map(fmt),
       rollerRestLocal: rollerRestLocal.map(fmt),
       armLenM: fmt(Math.hypot(rollerRestLocal[1], rollerRestLocal[2])),
-      seatTopY: 0.461,
-      seatCenterZ: fmt(-0.012 * frameScale[2] + dz),
-      backrestFrontZ: fmt(-0.185 * frameScale[2] + dz),
-      thighPadBottomY: fmt(0.540 * frameScale[1] + dy + thighRollerLiftY),
+      seatTopY: fmt(0.606 + dy),
+      seatCenterZ: fmt(-0.059 + dz),
+      backrestFrontZ: fmt(-0.275 + dz + backSlideZ),
+      thighPadBottomY: fmt(thighPadBottomY),
+      handleWorldL,
     },
   };
 }
 
 // ============================================================================
-// 4 & 5. HIP ABDUCTOR & HIP ADDUCTOR (`artis_abductor.glb` + `artis_adductor.glb`)
+// 4 & 5. HIP ABDUCTOR & HIP ADDUCTOR (`abductor_sel900.glb` + `adductor_sel900.glb`, strict 1:1!)
 // ============================================================================
-function buildArtisHipMachine({ rawFile, prefix, seatCenterXRaw, padMatIdx, shellMatIdx, tubeMatIdx, footMatIdx, mode }) {
-  console.log(`\nBuilding ${prefix}_{frame,pad_l,pad_r}.glb from ${rawFile} ...`);
+function buildSel900HipMachine({ rawFile, prefix, seatCenterXRaw, pivotZRaw, padMatIdx, frameMatIdx, pegMatIdx, mode }) {
+  console.log(`\nBuilding ${prefix}_{frame,pad_l,pad_r}.glb from ${rawFile} (1:1 scale) ...`);
   const raw = loadGlbDoc(resolveRawFile(rawFile));
   const exp = explodeDocComponents(raw, 2e-4);
 
-  // Raw seat is centered at X = seatCenterXRaw, Z = +0.26, backrest at +Z (0.47..0.70), stack at -Z (-0.72..-0.51).
-  // Two vertical pivot shafts sit at X = seatCenterXRaw ± 0.105, Z = +0.310!
-  // We rotateY = Math.PI so backrest sits at -Z, athlete faces +Z, swing arms extend forward (+Z)!
-  // Note: After rotateY = Math.PI, raw +X (right of raw seat) maps to -X (athlete's RIGHT side = pad_r),
-  // and raw -X (left of raw seat) maps to +X (athlete's LEFT side = pad_l)!
-  const pivotPosXRaw = seatCenterXRaw + 0.105; // -> becomes -X (Right side after rotY=PI)
-  const pivotNegXRaw = seatCenterXRaw - 0.105; // -> becomes +X (Left side after rotY=PI)
-  const pivotZRaw = 0.310;
-  const pivotYRaw = 0.180;
+  const pivotPosXRaw = seatCenterXRaw + 0.104; // -> becomes -X (Right side after rotY=PI)
+  const pivotNegXRaw = seatCenterXRaw - 0.104; // -> becomes +X (Left side after rotY=PI)
+  const pivotYRaw = 0.160;
 
-  const padRParts = []; // raw +X side -> becomes athlete Right (-X) after rotY = PI
-  const padLParts = []; // raw -X side -> becomes athlete Left (+X) after rotY = PI
+  const padRParts = [];
+  const padLParts = [];
   const frameParts = [];
 
   for (const p of exp.parts) {
     const b = p.bounds;
     const cx = b.center[0], cy = b.center[1], cz = b.center[2];
     const relX = cx - seatCenterXRaw;
+    const maxDim = Math.max(...b.size);
 
-    // Thigh pad cushion + backing shell + angled swing tube + lower footrest bar + BOTH pairs of foot pegs
-    const isPadOrShell =
-      (p.materialIndex === padMatIdx || p.materialIndex === shellMatIdx) &&
+    const isThighPad =
+      p.materialIndex === padMatIdx &&
       cy > 0.54 &&
-      cy < 0.76 &&
+      cy < 0.78 &&
       cz > -0.25 &&
-      cz < 0.16 &&
-      Math.abs(relX) > 0.12;
-    const isUpperSwingTube =
-      p.materialIndex === tubeMatIdx &&
-      cy > 0.18 &&
-      cy < 0.72 &&
-      cz > -0.15 &&
-      cz < 0.34 &&
-      b.size[1] > 0.30 &&
+      cz < 0.10 &&
+      Math.abs(relX) > 0.06;
+    const isVerticalPadArm =
+      p.materialIndex === frameMatIdx &&
+      cy > 0.24 &&
+      cy < 0.44 &&
+      cz > -0.26 &&
+      cz < 0.04 &&
+      b.size[1] > 0.35 &&
       Math.abs(relX) > 0.08;
-    const isLowerFootArm =
-      p.materialIndex === tubeMatIdx &&
-      cy > 0.08 &&
+    const isPadBracket =
+      (p.materialIndex === frameMatIdx || p.materialIndex === pegMatIdx) &&
+      cy > 0.48 &&
+      cy < 0.58 &&
+      cz > -0.22 &&
+      cz < 0.05 &&
+      b.size[1] < 0.18 &&
+      b.size[2] < 0.28 &&
+      Math.abs(relX) > 0.08;
+    const isLowerSwingBeam =
+      p.materialIndex === frameMatIdx &&
+      cy > 0.24 &&
       cy < 0.36 &&
-      cz > -0.32 &&
-      cz < 0.12 &&
-      Math.abs(relX) > 0.12;
+      cz > 0.04 &&
+      cz < 0.25 &&
+      b.size[2] > 0.24 &&
+      Math.abs(relX) > 0.06;
     const isFootPeg =
-      p.materialIndex === footMatIdx &&
-      cy > 0.10 &&
-      cy < 0.27 &&
+      p.materialIndex === pegMatIdx &&
+      cy > 0.09 &&
+      cy < 0.26 &&
       cz > -0.32 &&
-      cz < -0.02 &&
-      Math.abs(relX) > 0.08;
+      cz < 0.03 &&
+      Math.abs(relX) > 0.04;
     const isArmHardware =
-      Math.max(...b.size) < 0.12 &&
-      cy > 0.10 &&
-      cy < 0.72 &&
-      cz > -0.30 &&
-      cz < 0.12 &&
-      Math.abs(relX) > 0.15;
+      maxDim < 0.09 &&
+      cy > 0.09 &&
+      cy < 0.62 &&
+      cz > -0.32 &&
+      cz < 0.08 &&
+      Math.abs(relX) > 0.07;
 
-    if (isPadOrShell || isUpperSwingTube || isLowerFootArm || isFootPeg || isArmHardware) {
-      if (p.materialIndex === padMatIdx || isUpperSwingTube || isLowerFootArm) p.forceProtect = true;
+    if (isThighPad || isVerticalPadArm || isPadBracket || isLowerSwingBeam || isFootPeg || isArmHardware) {
+      if (isThighPad || isVerticalPadArm || isLowerSwingBeam || isFootPeg) p.forceProtect = true;
       if (relX > 0) padRParts.push(p);
       else padLParts.push(p);
     } else {
-      // Protect structural floor rail, seat pedestal, and pivot shafts so Meshopt never gaps them!
-      if (p.materialIndex === tubeMatIdx && Math.max(...b.size) > 0.14 && p.indices.length / 3 <= 600) {
+      // Strip enclosed middle weight-stack slabs hidden behind the solid front/rear shroud (keeps top & bottom slabs!)
+      // so we can protect 100% of the visible outer curved arch columns & shrouds cleanly under 365 KB!
+      const isStackPlate =
+        p.materialIndex === pegMatIdx && b.size[0] > 0.45 && b.size[1] < 0.03 && b.size[2] < 0.14 && cy > 0.19 && cy < 0.50;
+      if (isStackPlate) continue;
+
+      const triCount = p.indices.length / 3;
+      if (
+        (p.materialIndex === padMatIdx && triCount <= 700) ||
+        (b.min[1] < 0.025 && b.size[1] < 0.05) ||
+        (p.materialIndex === pegMatIdx && b.size[1] > 0.65 && b.size[0] > 0.40 && triCount <= 950) ||
+        (p.materialIndex === frameMatIdx && b.size[1] > 0.90 && b.size[2] < 0.16) ||
+        (p.materialIndex === pegMatIdx && cy > 0.48 && cy < 0.58 && cz > 0.20 && cz < 0.46 && Math.abs(relX) > 0.20) ||
+        (p.materialIndex === frameMatIdx && maxDim > 0.20 && triCount <= 420)
+      ) {
         p.forceProtect = true;
       }
       frameParts.push(p);
@@ -725,14 +778,11 @@ function buildArtisHipMachine({ rawFile, prefix, seatCenterXRaw, padMatIdx, shel
   const padLDoc = cloneDoc(raw, padLParts);
   const padRDoc = cloneDoc(raw, padRParts);
 
-  // Calibrate seat top (raw maxY=0.621 -> sitting contour ~0.60) to Y <= 0.462m: sy = 0.742 -> maxY = 0.4608m!
-  // Shift dz = +0.44 so seated pelvis sits comfortably at Z = +0.16, backrest at Z = -0.12..+0.02, knees at Z = +0.52!
   const preTranslate = [-seatCenterXRaw, 0, 0];
   const rotateY = Math.PI;
-  const scale = [0.94, 0.742, 0.92];
-  const dz = 0.440;
+  const dz = 0.44;
 
-  transformDoc(frameDoc, { preTranslate, rotateY, scale });
+  transformDoc(frameDoc, { preTranslate, rotateY, scale: 1.0 });
   const fb0 = computeDocBounds(frameDoc);
   const dy = -fb0.min[1];
   transformDoc(frameDoc, { translate: [0, dy, dz] });
@@ -740,44 +790,84 @@ function buildArtisHipMachine({ rawFile, prefix, seatCenterXRaw, padMatIdx, shel
   const pivotLWorld = transformPoint([pivotNegXRaw, pivotYRaw, pivotZRaw], {
     preTranslate,
     rotateY,
-    scale,
+    scale: 1.0,
     translate: [0, dy, dz],
   });
   const pivotRWorld = transformPoint([pivotPosXRaw, pivotYRaw, pivotZRaw], {
     preTranslate,
     rotateY,
-    scale,
+    scale: 1.0,
     translate: [0, dy, dz],
   });
 
-  // Bake each swing pad's origin strictly at its vertical Y pivot shaft!
   transformDoc(padLDoc, {
     preTranslate: [-pivotNegXRaw, -pivotYRaw, -pivotZRaw],
     rotateY,
-    scale,
+    scale: 1.0,
   });
   transformDoc(padRDoc, {
     preTranslate: [-pivotPosXRaw, -pivotYRaw, -pivotZRaw],
     rotateY,
-    scale,
+    scale: 1.0,
   });
 
-  const padLBounds = computeDocBounds(padLDoc);
-  const padRBounds = computeDocBounds(padRDoc);
+  function measurePadAndPeg(doc) {
+    let padMin = [Infinity, Infinity, Infinity];
+    let padMax = [-Infinity, -Infinity, -Infinity];
+    let upperFootpegTop = null;
+    let upperPegY = -Infinity;
+    for (const p of doc.parts) {
+      const b = p.bounds;
+      if (p.materialIndex === padMatIdx && b.center[1] > 0.30) {
+        for (let k = 0; k < 3; k++) {
+          padMin[k] = Math.min(padMin[k], b.min[k]);
+          padMax[k] = Math.max(padMax[k], b.max[k]);
+        }
+      } else if (p.materialIndex === pegMatIdx && b.center[1] > -0.05 && b.center[1] < 0.12 && b.size[1] < 0.08) {
+        if (b.center[1] > upperPegY) {
+          upperPegY = b.center[1];
+          upperFootpegTop = [b.center[0], b.max[1], b.center[2]];
+        }
+      }
+    }
+    return {
+      padCenter: [
+        (padMin[0] + padMax[0]) * 0.5,
+        (padMin[1] + padMax[1]) * 0.5,
+        (padMin[2] + padMax[2]) * 0.5,
+      ],
+      upperFootpegTop: upperFootpegTop || [0, 0, 0],
+    };
+  }
+
+  const mL = measurePadAndPeg(padLDoc);
+  const mR = measurePadAndPeg(padRDoc);
+
+  let handleWorldL = [0.268, 0.530 + dy, -0.341 + dz];
+  for (const p of frameDoc.parts) {
+    const b = p.bounds;
+    if (p.materialIndex === pegMatIdx && b.center[0] > 0.22 && b.center[1] > 0.48 && b.center[1] < 0.58 && b.center[2] > -0.05 && b.center[2] < 0.25) {
+      handleWorldL = b.center.map(fmt);
+      break;
+    }
+  }
+  console.log(
+    `  1:1 Selection 900 measured: padCenL=${fmtArr(mL.padCenter)} footpegL=${fmtArr(mL.upperFootpegTop)} handleL=${fmtArr(handleWorldL)}`
+  );
 
   const fRes = finalizeAndSave(frameDoc, `${prefix}_frame.glb`, {
-    targetTris: 6200,
-    protectTris: 480,
-    protectMinDim: 0.12,
-    dropTinyDim: 0.036,
-    error: 0.025,
-    maxDim: 256,
-    jpegQuality: 72,
+    targetTris: 5000,
+    protectTris: 140,
+    protectMinDim: 0.16,
+    dropTinyDim: 0.044,
+    error: 0.012,
+    maxDim: 128,
+    jpegQuality: 66,
     alreadyExploded: true,
   });
   const lRes = finalizeAndSave(padLDoc, `${prefix}_pad_l.glb`, {
-    targetTris: 1450,
-    protectTris: 320,
+    targetTris: 1500,
+    protectTris: 360,
     dropTinyDim: 0.015,
     error: 0.02,
     maxDim: 192,
@@ -785,8 +875,8 @@ function buildArtisHipMachine({ rawFile, prefix, seatCenterXRaw, padMatIdx, shel
     alreadyExploded: true,
   });
   const rRes = finalizeAndSave(padRDoc, `${prefix}_pad_r.glb`, {
-    targetTris: 1450,
-    protectTris: 320,
+    targetTris: 1500,
+    protectTris: 360,
     dropTinyDim: 0.015,
     error: 0.02,
     maxDim: 192,
@@ -802,11 +892,14 @@ function buildArtisHipMachine({ rawFile, prefix, seatCenterXRaw, padMatIdx, shel
       mode,
       pivotL: pivotLWorld.map(fmt),
       pivotR: pivotRWorld.map(fmt),
-      padCenterLocalL: padLBounds.center.map(fmt),
-      padCenterLocalR: padRBounds.center.map(fmt),
-      seatTopY: 0.461,
-      seatCenterZ: fmt(-0.26 * scale[2] + dz),
-      backrestFrontZ: fmt(-0.47 * scale[2] + dz),
+      padCenterLocalL: mL.padCenter.map(fmt),
+      padCenterLocalR: mR.padCenter.map(fmt),
+      footpegLocalL: mL.upperFootpegTop.map(fmt),
+      footpegLocalR: mR.upperFootpegTop.map(fmt),
+      handleWorldL,
+      seatTopY: fmt(0.600 + dy),
+      seatCenterZ: fmt(-0.271 + dz),
+      backrestFrontZ: fmt(-0.433 + dz),
     },
   };
 }
@@ -864,8 +957,8 @@ function buildSeatedCalfAssets() {
   const armDoc = cloneDoc(raw, armParts);
 
   const rotateY = Math.PI;
-  const frameScale = [0.95, 0.87, 0.95];
-  const armScale = [0.95, 0.95, 0.95];
+  const frameScale = [1.0, 1.0, 1.0];
+  const armScale = [1.0, 1.0, 1.0];
   const dz = 0.44;
 
   transformDoc(frameDoc, { rotateY, scale: frameScale });
@@ -882,10 +975,42 @@ function buildSeatedCalfAssets() {
     scale: armScale,
   });
 
+  // REAL ADJUSTABLE SETTING: Raise telescoping knee-pad carriage (+0.125m along its real height-pin post)
+  // from lowest shipping hole (Y=0.579m) to 1.75m adult seated distal-thigh height (Y=0.704m at 1:1 scale)!
+  const carriageLiftY = 0.125;
+  let liftedCarriage = 0;
+  for (const p of armDoc.parts) {
+    const b = p.bounds;
+    const isCarriage =
+      (p.materialIndex === 7 || p.materialIndex === 2) &&
+      b.center[1] > 0.17 &&
+      b.center[2] > 0.21 &&
+      b.center[2] < 0.41;
+    if (isCarriage) {
+      for (let i = 1; i < p.positions.length; i += 3) p.positions[i] += carriageLiftY;
+      p.bounds = computeBounds(p.positions);
+      p.forceProtect = true;
+      liftedCarriage++;
+    }
+  }
+  armDoc.parts.push(
+    makeCylinderPart([0, 0.24, 0.39], [0, 0.455, 0.39], 0.026, 2, 'seated_calf_telescope_post')
+  );
+  console.log(`  Raised ${liftedCarriage} telescoping seated-calf knee-pad carriage parts by +${carriageLiftY}m (1:1 scale)`);
+
   const kneePadRaw = [0, 0.579, 0.215];
   const kneePadRelRaw = [kneePadRaw[0] - pivotRaw[0], kneePadRaw[1] - pivotRaw[1], kneePadRaw[2] - pivotRaw[2]];
   const kneePadLocal = transformPoint(kneePadRelRaw, { rotateY, scale: armScale });
+  kneePadLocal[1] += carriageLiftY;
   const footplateTopWorld = transformPoint([0, 0.198, -0.023], { rotateY, scale: frameScale, translate: [0, dy, dz] });
+
+  let handleGripLocalL = [0.22, 0.535, 0.286];
+  for (const p of armDoc.parts) {
+    if (p.materialIndex === 7 && p.bounds.size[0] > 0.45 && p.bounds.size[1] < 0.06 && p.bounds.center[1] > 0.40) {
+      handleGripLocalL = [0.22, fmt(p.bounds.center[1]), fmt(p.bounds.center[2])];
+      break;
+    }
+  }
 
   const fRes = finalizeAndSave(frameDoc, 'lm_seated_calf_frame.glb', {
     targetTris: 5000,
@@ -912,6 +1037,7 @@ function buildSeatedCalfAssets() {
     meta: {
       pivotPos: pivotPos.map(fmt),
       kneePadBottomLocal: kneePadLocal.map(fmt),
+      handleGripLocalL,
       seatTopY: fmt(0.530 * frameScale[1] + dy),
       seatCenterZ: fmt(-0.581 * frameScale[2] + dz),
       footplateTopWorld: footplateTopWorld.map(fmt),
@@ -949,9 +1075,9 @@ function buildStandingCalfAssets() {
 
   const preTranslate = [-0.169, 0, 0];
   const rotateY = Math.PI;
-  const scale = [1.02, 1.08, 1.02];
+  const scale = [1.0, 1.0, 1.0];
   const dz = 0.12;
-  const yokeTelescopeRaiseY = 0.215;
+  const yokeTelescopeRaiseY = 0.265;
 
   transformDoc(frameDoc, { preTranslate, rotateY });
   mirrorDocX(frameDoc);
@@ -991,6 +1117,18 @@ function buildStandingCalfAssets() {
     translate: [0, dy, dz],
   });
 
+  let handleGripLocalL = [0.275, 0.138, 0.018];
+  for (const p of armDoc.parts) {
+    if (p.materialIndex === 7 && p.bounds.center[0] > 0.20 && p.bounds.size[1] > 0.10) {
+      handleGripLocalL = [
+        fmt((p.bounds.min[0] + p.bounds.max[0]) * 0.5 + 0.012),
+        fmt(p.bounds.min[1] + 0.016),
+        fmt(p.bounds.max[2] - 0.004),
+      ];
+      break;
+    }
+  }
+
   const fRes = finalizeAndSave(frameDoc, 'lm_standing_calf_frame.glb', {
     targetTris: 5800,
     protectTris: 160,
@@ -1019,13 +1157,12 @@ function buildStandingCalfAssets() {
       shoulderPadBottomWorldRestY: fmt(pivotPos[1] + padUnderLocal[1]),
       shoulderPadHalfSpacingX: fmt(0.169 * scale[0]),
       footBlockTopWorld: footBlockTopWorld.map(fmt),
-      handleWorldRest: transformPoint([0.169 + 0.25, 1.28, -0.14], {
-        preTranslate,
-        rotateY,
-        mirrorX: true,
-        scale,
-        translate: [0, dy + yokeTelescopeRaiseY, dz],
-      }).map(fmt),
+      handleGripLocalL,
+      handleWorldRest: [
+        fmt(pivotPos[0] + handleGripLocalL[0]),
+        fmt(pivotPos[1] + handleGripLocalL[1]),
+        fmt(pivotPos[2] + handleGripLocalL[2]),
+      ],
     },
   };
 }
@@ -1071,7 +1208,7 @@ function buildRearKickAssets() {
 
   const preTranslate = [0.189, 0, 0];
   const rotateY = Math.PI;
-  const scale = [0.96, 0.96, 0.96];
+  const scale = [1.0, 1.0, 1.0];
   const dz = 0.04;
 
   transformDoc(frameDoc, { preTranslate, rotateY, scale });
@@ -1118,7 +1255,7 @@ function buildRearKickAssets() {
       pivotPos: pivotPos.map(fmt),
       footplateRestLocal: footplateRestLocal.map(fmt),
       chestPadCenterWorld: chestPadWorld.map(fmt),
-      standingPlatformY: fmt(0.105 * scale[1] + dy),
+      standingPlatformY: 0.0,
     },
   };
 }
@@ -1170,7 +1307,7 @@ function buildHipThrustAssets() {
   const armDoc = cloneDoc(raw, armParts);
 
   const preTranslate = [-0.217, 0, 0];
-  const s = 0.90;
+  const s = 1.0;
   const dz = 0.05;
 
   transformDoc(frameDoc, { preTranslate, scale: s });
@@ -1193,6 +1330,16 @@ function buildHipThrustAssets() {
   ];
   const backPadTopWorld = transformPoint([0.217, 0.821, -0.379], { preTranslate, scale: s, translate: [0, dy, dz] });
   const footplateCenterWorld = transformPoint([0.217, 0.454, 0.500], { preTranslate, scale: s, translate: [0, dy, dz] });
+
+  let topHandleLocalY = 0.050;
+  let topHandleLocalZ = 0.677;
+  for (const p of armDoc.parts) {
+    if (p.materialIndex === 7 && p.bounds.size[0] > 0.35 && p.bounds.size[1] < 0.06) {
+      topHandleLocalY = fmt(p.bounds.center[1]);
+      topHandleLocalZ = fmt(p.bounds.center[2]);
+      break;
+    }
+  }
 
   const fRes = finalizeAndSave(frameDoc, 'lm_hip_thrust_frame.glb', {
     targetTris: 5800,
@@ -1219,6 +1366,8 @@ function buildHipThrustAssets() {
     meta: {
       pivotPos: pivotPos.map(fmt),
       rollerRestLocal: rollerRestLocal.map(fmt),
+      topHandleLocalY,
+      topHandleLocalZ,
       rollerRadiusM: fmt(0.090 * s),
       backPadFrontTopWorld: backPadTopWorld.map(fmt),
       footplateCenterWorld: footplateCenterWorld.map(fmt),
@@ -1230,7 +1379,7 @@ function buildHipThrustAssets() {
 // 10. LEVERAGE DEADLIFT / SHRUG (`lm_deadlift_frame.glb` + `lm_deadlift_arm.glb` <- `deadlift_pure.glb`)
 // ============================================================================
 function buildDeadliftMachineAssets() {
-  console.log('\n[10/10] Building lm_deadlift_frame.glb + lm_deadlift_arm.glb from deadlift_pure.glb ...');
+  console.log('\n[10/10] Building lm_deadlift_frame.glb + lm_deadlift_arm.glb from deadlift_pure.glb (1:1 scale) ...');
   const raw = loadGlbDoc(resolveRawFile('deadlift_pure.glb'));
   const exp = explodeDocComponents(raw, 2e-4);
 
@@ -1264,7 +1413,7 @@ function buildDeadliftMachineAssets() {
   const frameDoc = cloneDoc(raw, frameParts);
   const armDoc = cloneDoc(raw, armParts);
 
-  const scale = [1.12, 1.15, 1.00];
+  const scale = [1.0, 1.0, 1.0];
   const dz = -0.57;
 
   transformDoc(frameDoc, { scale });
@@ -1333,35 +1482,35 @@ function buildDeadliftMachineAssets() {
 }
 
 // ============================================================================
-// RUN ALL BUILDS & EMIT CALIBRATED METADATA
+// RUN ALL BUILDS & EMIT CALIBRATED 1:1 METADATA
 // ============================================================================
-console.log(`Building Lower-Body Machinery GLBs\n  PROBE_DIR: ${PROBE_DIR}\n  OUT_DIR:   ${OUT_DIR}`);
+console.log(`Building Lower-Body Machinery GLBs (STRICT 1:1 REAL-WORLD SCALE)\n  PROBE_DIR: ${PROBE_DIR}\n  OUT_DIR:   ${OUT_DIR}`);
 
 const smith = buildSmithMachineAssets();
 const hackSquat = buildHackSquatAssets();
 const seatedCurl = buildSeatedLegCurlAssets();
 
-console.log('\n[4/10] Artis Hip Abductor ...');
-const hipAbductor = buildArtisHipMachine({
-  rawFile: 'artis_abductor.glb',
+console.log('\n[4/10] Selection 900 Hip Abductor (1:1) ...');
+const hipAbductor = buildSel900HipMachine({
+  rawFile: 'abductor_sel900.glb',
   prefix: 'lm_hip_abductor',
-  seatCenterXRaw: 0.142,
-  padMatIdx: 7,
-  shellMatIdx: 4,
-  tubeMatIdx: 5,
-  footMatIdx: 10,
+  seatCenterXRaw: -0.002,
+  pivotZRaw: 0.319,
+  padMatIdx: 1,
+  frameMatIdx: 2,
+  pegMatIdx: 0,
   mode: 'abductor',
 });
 
-console.log('\n[5/10] Artis Hip Adductor ...');
-const hipAdductor = buildArtisHipMachine({
-  rawFile: 'artis_adductor.glb',
+console.log('\n[5/10] Selection 900 Hip Adductor (1:1) ...');
+const hipAdductor = buildSel900HipMachine({
+  rawFile: 'adductor_sel900.glb',
   prefix: 'lm_hip_adductor',
-  seatCenterXRaw: 0.055,
-  padMatIdx: 15,
-  shellMatIdx: 3,
-  tubeMatIdx: 10,
-  footMatIdx: 14,
+  seatCenterXRaw: -0.060,
+  pivotZRaw: 0.307,
+  padMatIdx: 5,
+  frameMatIdx: 2,
+  pegMatIdx: 0,
   mode: 'adductor',
 });
 
@@ -1384,5 +1533,5 @@ const summary = {
   leverageDeadlift: deadlift.meta,
 };
 
-console.log('\n=== CALIBRATED METADATA FOR src/equipment/categories/lowerBodyMachines.js ===');
+console.log('\n=== CALIBRATED 1:1 METADATA FOR src/equipment/categories/lowerBodyMachines.js ===');
 console.log(JSON.stringify(summary, null, 2));

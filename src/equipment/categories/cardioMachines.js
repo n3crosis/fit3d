@@ -42,33 +42,33 @@ const _mat4 = new THREE.Matrix4();
  */
 export const CARDIO_METRICS = {
   stationaryBike: {
-    saddleTopY: 0.8434,
-    saddleSeatY: 0.825,
-    saddleZ: -0.3005,
+    saddleTopY: 0.8504,
+    saddleSeatY: 0.8504,
+    saddleZ: -0.2931,
     crankCenter: [0, 0.297, -0.184],
     crankRadius: 0.1683,
     pedalX: 0.157,
     pedalSoleOffsetY: 0.015,
-    handlebarGripL: [0.252, 1.168, 0.305],
-    handlebarGripR: [-0.252, 1.168, 0.305],
-    handlebarTopGripL: [0.25, 1.195, 0.315],
-    handlebarTopGripR: [-0.25, 1.195, 0.315],
+    handlebarGripL: [0.252, 1.195, 0.315],
+    handlebarGripR: [-0.252, 1.195, 0.315],
+    handlebarTopGripL: [0.252, 1.21, 0.315],
+    handlebarTopGripR: [-0.252, 1.21, 0.315],
   },
   ellipticalMachine: {
-    armPivotWorld: [0, 1.035, 0.745],
-    armGripLocalL: [0.295, 0.4558, -0.2762],
-    armGripLocalR: [-0.295, 0.4558, -0.2762],
-    armNeutralGripWorldL: [0.295, 1.4908, 0.4688],
-    armNeutralGripWorldR: [-0.295, 1.4908, 0.4688],
-    armLowerLocalL: [0.23, -0.865, 0.02],
-    armLowerLocalR: [-0.23, -0.865, 0.02],
-    armSwingMaxRad: 0.24,
-    pedalX: 0.132,
-    pedalEllipseCenter: [0, 0.300, 0.142],
-    pedalEllipseRy: 0.085,
-    pedalEllipseRz: 0.205,
-    flywheelHubWorld: [0, 0.396, -0.735],
-    flywheelCrankR: 0.135,
+    armPivotWorld: [0, 0.985, 0.65],
+    armGripLocalL: [0.262, 0.420, -0.155],
+    armGripLocalR: [-0.262, 0.420, -0.155],
+    armNeutralGripWorldL: [0.262, 1.405, 0.495],
+    armNeutralGripWorldR: [-0.262, 1.405, 0.495],
+    armLowerLocalL: [0.21, -0.76, 0.04],
+    armLowerLocalR: [-0.21, -0.76, 0.04],
+    armSwingMaxRad: 0.16,
+    pedalX: 0.126,
+    pedalEllipseCenter: [0, 0.285, 0.04],
+    pedalEllipseRy: 0.082,
+    pedalEllipseRz: 0.195,
+    flywheelHubWorld: [0, 0.22, 0.72],
+    flywheelCrankR: 0.095,
   },
   stepmillMachine: {
     stepPitch: [0, 0.2065, 0.2585],
@@ -103,11 +103,11 @@ export const CARDIO_METRICS = {
     standingFootZ: 0.0,
   },
   upperBodyErg: {
-    seatTopY: 0.6391,
-    seatZ: -0.4288,
-    crankCenter: [0, 0.9701, 0.0352],
-    crankRadius: 0.1507,
-    handleX: 0.25,
+    seatTopY: 0.6781,
+    seatZ: -0.4144,
+    crankCenter: [0, 1.032, 0.0375],
+    crankRadius: 0.1603,
+    handleX: 0.266,
     footFloorX: 0.24,
     footFloorZ: 0.05,
   },
@@ -300,12 +300,11 @@ function buildEllipticalMachine(m) {
     const sinP = Math.sin(phi);
     const cosP = Math.cos(phi);
 
-    // Rear flywheel crank pins (180° opposed)
-    _vA.set(0.145, fwY + fwR * sinP, fwZ + fwR * cosP);
-    _vB.set(-0.145, fwY - fwR * sinP, fwZ - fwR * cosP);
-    // Under-pedal rear sockets
-    _vC.set(pedalL.position.x, pedalL.position.y - 0.045, pedalL.position.z - 0.16);
-    _vD.set(pedalR.position.x, pedalR.position.y - 0.045, pedalR.position.z - 0.16);
+    // Front-drive Technogym Elliptical crank pins (180° opposed) connecting forward from pedal outer rails
+    _vA.set(0.185, fwY + fwR * sinP, fwZ + fwR * cosP);
+    _vB.set(-0.185, fwY - fwR * sinP, fwZ - fwR * cosP);
+    _vC.set(pedalL.position.x + 0.07, pedalL.position.y - 0.045, pedalL.position.z - 0.14);
+    _vD.set(pedalR.position.x - 0.07, pedalR.position.y - 0.045, pedalR.position.z - 0.14);
     orientSegmentMesh(linkBackL, _vC, _vA);
     orientSegmentMesh(linkBackR, _vD, _vB);
 
@@ -316,9 +315,8 @@ function buildEllipticalMachine(m) {
     const cR = Math.cos(rotArmR), sR = Math.sin(rotArmR);
     _vE.set(lx, pivY + ly * cL - lz * sL, pivZ + ly * sL + lz * cL);
     _vF.set(-lx, pivY + ly * cR - lz * sR, pivZ + ly * sR + lz * cR);
-    // Under-pedal front sockets
-    _vG.set(pedalL.position.x, pedalL.position.y - 0.045, pedalL.position.z + 0.17);
-    _vH.set(pedalR.position.x, pedalR.position.y - 0.045, pedalR.position.z + 0.17);
+    _vG.set(pedalL.position.x + 0.07, pedalL.position.y - 0.045, pedalL.position.z + 0.16);
+    _vH.set(pedalR.position.x - 0.07, pedalR.position.y - 0.045, pedalR.position.z + 0.16);
     orientSegmentMesh(linkFrontL, _vG, _vE);
     orientSegmentMesh(linkFrontR, _vH, _vF);
   }
@@ -1009,9 +1007,16 @@ export function createCardioMachinesModule(mats) {
       if (kind === 'stationaryBike') {
         return {
           groundedParts: ['BikeFrame'],
-          cushionMeshes: ['BikeFrame::mat_4', 'BikeFrame::mat_5'],
-          gripParts: ['BikeFrame'],
+          cushionMeshes: ['BikeFrame::mat_16'],
+          gripParts: ['BikeFrame::mat_17', 'BikeFrame::mat_10', 'BikeFrame::mat_13'],
           footplateParts: ['BikePedalL', 'BikePedalR'],
+          contactTargets: [
+            { body: 'hand.L', targetParts: ['BikeFrame::mat_17'], maxDistMm: 20, label: 'left handlebar grip' },
+            { body: 'hand.R', targetParts: ['BikeFrame::mat_17'], maxDistMm: 20, label: 'right handlebar grip' },
+            { body: 'pelvis', targetParts: ['BikeFrame::mat_16'], maxDistMm: 26, label: 'bike saddle cushion' },
+            { body: 'foot.L', targetParts: ['BikePedalL'], maxDistMm: 24, label: 'left orbiting pedal' },
+            { body: 'foot.R', targetParts: ['BikePedalR'], maxDistMm: 24, label: 'right orbiting pedal' },
+          ],
           movingParts: [
             { name: 'BikeCrank', ref: stationaryBike.crankGroup, expectedAxis: 'rot', minDelta: 0.08 },
             { name: 'BikePedalL', ref: stationaryBike.pedalL, expectedAxis: 'pos', minDelta: 0.05 },
@@ -1022,13 +1027,19 @@ export function createCardioMachinesModule(mats) {
       if (kind === 'ellipticalMachine') {
         return {
           groundedParts: ['EllipticalFrame'],
-          gripParts: ['EllipticalArmL', 'EllipticalArmR'],
+          gripParts: ['EllipticalArmL::mat_9', 'EllipticalArmR::mat_9'],
           footplateParts: ['EllipticalPedalL', 'EllipticalPedalR'],
           nonBlockingParts: [
             'EllipticalLinkBackL',
             'EllipticalLinkBackR',
             'EllipticalLinkFrontL',
             'EllipticalLinkFrontR',
+          ],
+          contactTargets: [
+            { body: 'hand.L', targetParts: ['EllipticalArmL::mat_9'], maxDistMm: 20, label: 'left moving arm grip' },
+            { body: 'hand.R', targetParts: ['EllipticalArmR::mat_9'], maxDistMm: 20, label: 'right moving arm grip' },
+            { body: 'foot.L', targetParts: ['EllipticalPedalL'], maxDistMm: 22, label: 'left orbiting footplate' },
+            { body: 'foot.R', targetParts: ['EllipticalPedalR'], maxDistMm: 22, label: 'right orbiting footplate' },
           ],
           movingParts: [
             { name: 'EllipticalArmL', ref: ellipticalMachine.armL, expectedAxis: 'rot', minDelta: 0.04 },
@@ -1041,8 +1052,14 @@ export function createCardioMachinesModule(mats) {
       if (kind === 'stepmillMachine') {
         return {
           groundedParts: ['StepmillFrame'],
-          gripParts: ['StepmillFrame'],
+          gripParts: ['StepmillFrame::mat_10', 'StepmillFrame::mat_7'],
           footplateParts: ['StepmillSteps', 'StepmillStep_0', 'StepmillStep_1', 'StepmillStep_2', 'StepmillStep_3'],
+          contactTargets: [
+            { body: 'hand.L', targetParts: ['StepmillFrame::mat_10'], maxDistMm: 22, label: 'left stepmill handrail' },
+            { body: 'hand.R', targetParts: ['StepmillFrame::mat_10'], maxDistMm: 22, label: 'right stepmill handrail' },
+            { body: 'foot.L', targetParts: ['StepmillStep_0', 'StepmillStep_1', 'StepmillStep_2', 'StepmillStep_3'], maxDistMm: 26, phases: [0.0, 0.25, 0.5], label: 'left stance foot on step' },
+            { body: 'foot.R', targetParts: ['StepmillStep_0', 'StepmillStep_1', 'StepmillStep_2', 'StepmillStep_3'], maxDistMm: 26, phases: [0.0, 0.5, 0.75], label: 'right stance foot on step' },
+          ],
           movingParts: [
             { name: 'StepmillStep_1', ref: stepmillMachine.stepSlots[1], expectedAxis: 'pos', minDelta: 0.03 },
             { name: 'StepmillStep_2', ref: stepmillMachine.stepSlots[2], expectedAxis: 'pos', minDelta: 0.03 },
@@ -1053,9 +1070,12 @@ export function createCardioMachinesModule(mats) {
         const slatNames = treadmillMachine.beltSlats.map((s) => s.name);
         return {
           groundedParts: ['TreadmillFrame'],
-          gripParts: ['TreadmillFrame'],
-          footplateParts: ['TreadmillFrame', 'TreadmillBelt', ...slatNames],
+          footplateParts: ['TreadmillBelt', ...slatNames],
           nonBlockingParts: ['TreadmillBelt', ...slatNames],
+          contactTargets: [
+            { body: 'foot.L', targetParts: ['TreadmillBelt', ...slatNames], maxDistMm: 24, phases: [0.0, 0.25, 0.5], label: 'left stance foot on belt' },
+            { body: 'foot.R', targetParts: ['TreadmillBelt', ...slatNames], maxDistMm: 24, phases: [0.0, 0.5, 0.75], label: 'right stance foot on belt' },
+          ],
           movingParts: [
             { name: 'BeltSlat_0', ref: treadmillMachine.beltSlats[0], expectedAxis: 'pos', minDelta: 0.02 },
           ],
@@ -1066,6 +1086,11 @@ export function createCardioMachinesModule(mats) {
           groundedParts: ['SkiErgFrame'],
           gripParts: ['SkiErgHandleL', 'SkiErgHandleR'],
           nonBlockingParts: ['SkiErgCableL', 'SkiErgCableR'],
+          noCollisionParts: ['SkiErgCableL', 'SkiErgCableR'],
+          contactTargets: [
+            { body: 'hand.L', targetParts: ['SkiErgHandleL'], maxDistMm: 18, label: 'left SkiErg handle' },
+            { body: 'hand.R', targetParts: ['SkiErgHandleR'], maxDistMm: 18, label: 'right SkiErg handle' },
+          ],
           movingParts: [
             { name: 'SkiErgHandleL', ref: skiergMachine.handleL, expectedAxis: 'pos', minDelta: 0.08 },
             { name: 'SkiErgHandleR', ref: skiergMachine.handleR, expectedAxis: 'pos', minDelta: 0.08 },
@@ -1075,8 +1100,13 @@ export function createCardioMachinesModule(mats) {
       if (kind === 'upperBodyErg') {
         return {
           groundedParts: ['UpperErgFrame'],
-          cushionMeshes: ['UpperErgFrame::mat_6', 'UpperErgFrame::mat_0'],
-          gripParts: ['UpperErgCrank'],
+          cushionMeshes: ['UpperErgFrame::mat_6'],
+          gripParts: ['UpperErgCrank::mat_11'],
+          contactTargets: [
+            { body: 'hand.L', targetParts: ['UpperErgCrank::mat_11'], maxDistMm: 20, label: 'left revolving crank grip' },
+            { body: 'hand.R', targetParts: ['UpperErgCrank::mat_11'], maxDistMm: 20, label: 'right revolving crank grip' },
+            { body: 'pelvis', targetParts: ['UpperErgFrame::mat_6'], maxDistMm: 25, label: 'UBE seat cushion' },
+          ],
           movingParts: [
             { name: 'UpperErgCrank', ref: upperBodyErg.crankGroup, expectedAxis: 'rot', minDelta: 0.08 },
           ],
@@ -1087,8 +1117,16 @@ export function createCardioMachinesModule(mats) {
           groundedParts: ['RowerFrame'],
           cushionMeshes: ['RowerSeat'],
           gripParts: ['RowerHandle'],
-          footplateParts: ['RowerFrame'],
+          footplateParts: ['RowerFrame::mat_1'],
           nonBlockingParts: ['RowerLiveCable'],
+          noCollisionParts: ['RowerLiveCable'],
+          contactTargets: [
+            { body: 'hand.L', targetParts: ['RowerHandle'], maxDistMm: 20, label: 'left hand on rower bar' },
+            { body: 'hand.R', targetParts: ['RowerHandle'], maxDistMm: 20, label: 'right hand on rower bar' },
+            { body: 'pelvis', targetParts: ['RowerSeat'], maxDistMm: 24, label: 'sliding rower seat' },
+            { body: 'foot.L', targetParts: ['RowerFrame::mat_1'], maxDistMm: 24, label: 'left angled footstretcher' },
+            { body: 'foot.R', targetParts: ['RowerFrame::mat_1'], maxDistMm: 24, label: 'right angled footstretcher' },
+          ],
           movingParts: [
             { name: 'RowerSeat', ref: rowErgMachine.seatGroup, expectedAxis: 'pos', minDelta: 0.06 },
             { name: 'RowerHandle', ref: rowErgMachine.handleGroup, expectedAxis: 'pos', minDelta: 0.08 },

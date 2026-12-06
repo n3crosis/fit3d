@@ -263,7 +263,7 @@ function buildDipStationAsset() {
 // 2. PULL-UP RIG (`pullup_rig.glb` <- `olympic_half_rack.glb`, stripped!)
 // ============================================================================
 function buildPullUpRigAsset() {
-  console.log('\n[2/6] Building pullup_rig.glb from olympic_half_rack.glb ...');
+  console.log('\n[2/6] Building pullup_rig.glb from olympic_half_rack.glb (strict 1:1 scale) ...');
   const raw = loadGlbDoc(path.join(RAW_DIR, 'olympic_half_rack.glb'));
   const exp = explodeDocComponents(raw, 2e-4);
 
@@ -288,29 +288,49 @@ function buildPullUpRigAsset() {
   console.log(`  Kept ${kept.length}/${exp.parts.length} components (stripped static barbell, plates, J-cups, front dip/spotter arms)`);
   const cleanDoc = cloneDoc(raw, kept);
 
-  // Pull-up bar (`node_2_c88`) at X = ±0.35: avgY = 2.306, avgZ = -0.072
-  // Target locked hand anchors for Pull-Up (0652) & Hanging Leg Raise (0472): Y = 2.180, Z = +0.160
-  const s = 2.180 / 2.306; // 0.94536
-  const dz = 0.160 - (-0.072 * s); // +0.2281
-
+  // Strict 1:1 uniform scale (1.0): align front pull-up bar Z_raw = -0.072 to world Z = +0.160.
+  const dz = 0.160 - (-0.072); // +0.2320
   transformDoc(cleanDoc, {
-    scale: s,
+    scale: 1.0,
     groundY: 0,
     translate: [0, 0, dz],
   });
 
-  // Elevate the upper horizontal crossbeam (`mat_1`, originally Y=[2.151,2.226], Z=[-0.118,-0.071])
-  // plus its side gusset plates & bolts upward by +0.270m to Y=[2.421,2.496] so the athlete's head
-  // during peak Pull-Up / Chin-Up (0652 / 1326 p=0.5, head center [0, 2.166, -0.191], r=0.092) has
-  // >= +155mm clearance, while keeping the front pull-up bar strictly locked at Y=2.180, Z=+0.160!
-  const crossbeamRaiseY = 0.270;
+  // 1. Real bolt-hole vertical mount adjustment on the 1:1 front uprights:
+  //    At 1:1 scale the curved pull-up bar (`node_2_c88`) at grip X = ±0.36 sits at avgY = 2.3176, avgZ = +0.160.
+  //    Mount the bolted pull-up bar + neutral handles down -0.1376 m along the vertical uprights so the grip bar
+  //    sits strictly at Y = 2.180, Z = +0.160 (matching Pull-Up 0652, Chin-Up 1326, Hanging Leg Raise 0472)
+  //    with ZERO scaling distortion!
+  const barDropY = 2.180 - 2.3176; // -0.1376
+  let loweredBarCount = 0;
+  for (const p of cleanDoc.parts) {
+    const b = p.bounds;
+    const isPullupBarAssembly =
+      p.materialIndex === 2 &&
+      b.min[1] > 2.24 &&
+      b.max[1] < 2.36 &&
+      b.min[2] > -0.15 &&
+      b.max[2] < 0.20;
+    if (isPullupBarAssembly) {
+      const pos = p.positions;
+      for (let i = 1; i < pos.length; i += 3) pos[i] += barDropY;
+      p.bounds = computeBounds(pos);
+      loweredBarCount++;
+    }
+  }
+
+  // 2. Preserve our elevated overhead head-clearance bridge at strict 1:1 scale:
+  //    Elevate the upper rear horizontal crossbeam (`mat_1`, originally Y=[2.275,2.355], Z=[-0.173,-0.045])
+  //    plus its side gusset plates & bolts upward by +0.165 m to Y=[2.440,2.520] so peak Pull-Up / Chin-Up
+  //    head clearance is >= +180 mm while keeping the front pull-up bar strictly at Y=2.180, Z=+0.160!
+  const crossbeamRaiseY = 0.165;
   let raisedCount = 0;
   for (const p of cleanDoc.parts) {
     const b = p.bounds;
     const isUpperCrossbeamAssembly =
-      b.min[1] > 2.14 &&
-      b.max[1] < 2.24 &&
-      b.min[2] > -0.17 &&
+      b.min[1] > 2.26 &&
+      b.max[1] < 2.37 &&
+      b.min[2] > -0.20 &&
       b.max[2] < -0.02 &&
       (p.materialIndex === 1 || p.materialIndex === 0);
     if (isUpperCrossbeamAssembly) {
@@ -321,21 +341,25 @@ function buildPullUpRigAsset() {
       raisedCount++;
     }
   }
-  // Connect the elevated crossbeam cleanly back to the left & right side rails, anchor the
-  // rear of the two neutral-grip handles up to the elevated crossbeam, and anchor the outer
-  // ends of the curved front pull-up bar solidly into the main front vertical uprights.
-  cleanDoc.parts.push(
-    makeBoxPart([-0.577, 2.220, -0.150], [-0.529, 2.496, -0.040], 1, 'pullup_riser_R'),
-    makeBoxPart([0.529, 2.220, -0.150], [0.577, 2.496, -0.040], 1, 'pullup_riser_L'),
-    makeCylinderPart([-0.235, 2.192, -0.087], [-0.235, 2.430, -0.087], 0.017, 2, 'pullup_hanger_R'),
-    makeCylinderPart([0.238, 2.192, -0.087], [0.238, 2.430, -0.087], 0.017, 2, 'pullup_hanger_L'),
-    makeCylinderPart([-0.535, 2.158, 0.160], [-0.480, 2.158, 0.160], 0.014, 2, 'pullup_bar_stub_R'),
-    makeCylinderPart([0.480, 2.158, 0.160], [0.535, 2.158, 0.160], 0.014, 2, 'pullup_bar_stub_L')
-  );
-  console.log(`  Elevated ${raisedCount} upper crossbeam parts by +${crossbeamRaiseY.toFixed(3)}m + added 6 structural connectors`);
 
-  const barCheck = transformPoint([0.36, 2.306, -0.072], { scale: s, translate: [0, 0, dz] });
-  console.log(`  Verified pull-up bar grip (+X): ${fmtArr(barCheck)} (target [0.340, 2.180, 0.160])`);
+  // Connect the elevated crossbeam cleanly back to the 1:1 side rails (X = ±[0.560, 0.610]),
+  // anchor the rear of the lowered neutral-grip handles (X = ±0.250, Y = 2.181, Z = -0.092) up to
+  // the elevated crossbeam, and anchor the outer ends of the lowered front pull-up bar (Y = 2.140, Z = 0.160)
+  // solidly into the 1:1 main front vertical uprights (X = ±[0.555, 0.615]).
+  cleanDoc.parts.push(
+    makeBoxPart([-0.610, 2.330, -0.173], [-0.558, 2.520, -0.045], 1, 'pullup_riser_R'),
+    makeBoxPart([0.558, 2.330, -0.173], [0.610, 2.520, -0.045], 1, 'pullup_riser_L'),
+    makeCylinderPart([-0.249, 2.181, -0.092], [-0.249, 2.455, -0.092], 0.017, 2, 'pullup_hanger_R'),
+    makeCylinderPart([0.251, 2.181, -0.092], [0.251, 2.455, -0.092], 0.017, 2, 'pullup_hanger_L'),
+    makeCylinderPart([-0.565, 2.140, 0.160], [-0.505, 2.140, 0.160], 0.0145, 2, 'pullup_bar_stub_R'),
+    makeCylinderPart([0.505, 2.140, 0.160], [0.565, 2.140, 0.160], 0.0145, 2, 'pullup_bar_stub_L')
+  );
+  console.log(
+    `  Lowered ${loweredBarCount} pull-up bar parts (${barDropY.toFixed(4)}m) + elevated ${raisedCount} bridge parts (+${crossbeamRaiseY.toFixed(3)}m) + 6 1:1 connectors`
+  );
+
+  const barCheck = [0.36, 2.3176 + barDropY, -0.072 + dz];
+  console.log(`  Verified 1:1 pull-up bar grip (+X): ${fmtArr(barCheck)} (target [0.360, 2.180, 0.160])`);
   return finalizeAndSave(cleanDoc, 'pullup_rig.glb', {
     targetTris: 6300,
     protectTris: 180,
@@ -351,7 +375,7 @@ function buildPullUpRigAsset() {
 // 3. SQUAT RACK (`squat_rack.glb` <- `squat_rack.glb`, stripped static barbell!)
 // ============================================================================
 function buildSquatRackAsset() {
-  console.log('\n[3/6] Building squat_rack.glb from squat_rack.glb ...');
+  console.log('\n[3/6] Building squat_rack.glb from squat_rack.glb (strict 1:1 scale) ...');
   const raw = loadGlbDoc(path.join(RAW_DIR, 'squat_rack.glb'));
   const exp = explodeDocComponents(raw, 2e-4);
 
@@ -368,11 +392,11 @@ function buildSquatRackAsset() {
   console.log(`  Kept ${kept.length}/${exp.parts.length} components (100% static barbell + plates + sleeves stripped)`);
   const cleanDoc = cloneDoc(raw, kept);
 
-  const sx = 1.08;
+  // Strict 1:1 uniform scale (1.0) — authentic 2.20 m Olympic rack proportions, circular uprights & horns.
   const dz = -0.58;
   transformDoc(cleanDoc, {
     preTranslate: [-0.002, 0, 0],
-    scale: [sx, 1.0, 1.0],
+    scale: 1.0,
     groundY: 0,
     translate: [0, 0, dz],
   });
@@ -392,7 +416,7 @@ function buildSquatRackAsset() {
 // 4. LEG EXTENSION (`leg_extension_frame.glb` + `leg_extension_arm.glb` <- `leg_extension_pure.glb`)
 // ============================================================================
 function buildLegExtensionAssets() {
-  console.log('\n[4/6] Building leg_extension_frame.glb + leg_extension_arm.glb from leg_extension_pure.glb ...');
+  console.log('\n[4/6] Building leg_extension_frame.glb + leg_extension_arm.glb from leg_extension_pure.glb (strict 1:1 scale) ...');
   const raw = loadGlbDoc(path.join(RAW_DIR, 'leg_extension_pure.glb'));
   const exp = explodeDocComponents(raw, 2e-4);
 
@@ -425,33 +449,107 @@ function buildLegExtensionAssets() {
   const frameDoc = cloneDoc(raw, frameParts);
   const armDoc = cloneDoc(raw, armParts);
 
-  // Aligns seat center to X=0, seat cushion top strictly <= 0.463m (zero thigh/knee sink!),
-  // front lip retracted to Z=0.545m (clears knees & hanging shins at p=0.0!), backrest snug at Z=0.102m.
-  // Arm uses sx=0.84 (flush in frame clevis!) and sy=sz=0.94 (100% circular plate & roller, 0.330m reach to ankles!).
+  // Strict 1:1 uniform scale (1.0) on BOTH frame & arm!
+  // Preserves authentic Technogym Pure Strength elevated seat (Y = 0.56..0.707 m so hanging feet clear floor),
+  // circular yellow cam & 20 kg plate, and exact 0.351 m ankle-roller lever radius matching our 1.70 m athlete's shin!
   const preTranslate = [-0.180, 0, 0];
-  const frameScale = [0.84, 0.655, 0.80];
-  const armScale = [0.84, 0.94, 0.94];
-  const dz = 0.320;
+  const dz = 0.200;
 
-  transformDoc(frameDoc, { preTranslate, scale: frameScale });
+  transformDoc(frameDoc, { preTranslate, scale: 1.0 });
   const fb0 = computeDocBounds(frameDoc);
   const dy = -fb0.min[1];
-  transformDoc(frameDoc, { translate: [0, dy, dz] });
+  transformDoc(frameDoc, { translate: [0, dy, 0] });
+
+  // Real mechanical 4-bar parallelogram backrest forward adjustment (notch for 1.70 m athlete femur length):
+  // Lower fixed frame pivots on rear spine (`node_2_c27`): front (y=0.406, z=-0.328), rear (y=0.370, z=-0.464).
+  // Parallel links (L = 0.1885 m, rest angle θ0 = -21.8° from vertical) swing forward to θ1 = +18° (+39.8°)
+  // translating the entire backrest pad, backing plate, post, yellow release lever, and upper bearings along
+  // the exact 4-bar arc while rotating the 4 link bars around their true lower frame pivots!
+  const linkLen = 0.1885;
+  const theta0 = Math.atan2(-0.070, 0.175); // -21.80 deg
+  const theta1 = THREE.MathUtils.degToRad(18.0);
+  const dTheta = theta1 - theta0;
+  const cosD = Math.cos(dTheta);
+  const sinD = Math.sin(dTheta);
+  const backShiftY = linkLen * (Math.cos(theta1) - Math.cos(theta0));
+  const backShiftZ = linkLen * (Math.sin(theta1) - Math.sin(theta0));
+
+  const frontPivot = [0.406 + dy, -0.328];
+  const rearPivot = [0.370 + dy, -0.464];
+  const rotatePartYZ = (p, cy, cz) => {
+    const pos = p.positions;
+    const norm = p.normals;
+    for (let i = 0; i < pos.length; i += 3) {
+      const oy = pos[i + 1] - cy;
+      const oz = pos[i + 2] - cz;
+      pos[i + 1] = cy + oy * cosD - oz * sinD;
+      pos[i + 2] = cz + oy * sinD + oz * cosD;
+      if (norm) {
+        const ny = norm[i + 1];
+        const nz = norm[i + 2];
+        norm[i + 1] = ny * cosD - nz * sinD;
+        norm[i + 2] = ny * sinD + nz * cosD;
+      }
+    }
+    p.bounds = computeBounds(pos);
+  };
+  const translatePartYZ = (p, ty, tz) => {
+    const pos = p.positions;
+    for (let i = 0; i < pos.length; i += 3) {
+      pos[i + 1] += ty;
+      pos[i + 2] += tz;
+    }
+    p.bounds = computeBounds(pos);
+  };
+
+  let movedBackParts = 0;
+  for (const p of frameDoc.parts) {
+    const b = p.bounds;
+    const cy = b.center[1];
+    const cz = b.center[2];
+    if (p.name === 'node_2_c7' || p.name === 'node_2_c8') {
+      rotatePartYZ(p, frontPivot[0], frontPivot[1]);
+      movedBackParts++;
+    } else if (p.name === 'node_2_c44' || p.name === 'node_2_c45') {
+      rotatePartYZ(p, rearPivot[0], rearPivot[1]);
+      movedBackParts++;
+    } else if (
+      p.name === 'node_8_c2' ||
+      p.name === 'node_2_c29' ||
+      p.name === 'node_2_c35' ||
+      p.name === 'node_2_c6' ||
+      p.name === 'node_2_c22' ||
+      p.name === 'node_2_c24' ||
+      p.name === 'node_2_c37' ||
+      p.name === 'node_7_c0' ||
+      p.name === 'node_7_c1' ||
+      (p.materialIndex === 1 && cz < -0.35 && cy > 0.50)
+    ) {
+      translatePartYZ(p, backShiftY, backShiftZ);
+      movedBackParts++;
+    }
+  }
+  console.log(
+    `  4-bar backrest adjustment (+${(dTheta * 180 / Math.PI).toFixed(1)} deg): shifted ${movedBackParts} parts by dY=${(backShiftY * 1000).toFixed(1)}mm, dZ=+${(backShiftZ * 1000).toFixed(1)}mm`
+  );
+
+  // Apply final world Z placement to frame
+  transformDoc(frameDoc, { translate: [0, 0, dz] });
 
   const pivotRaw = [0.180, 0.747, 0.301];
-  const pivotPos = transformPoint(pivotRaw, { preTranslate, scale: frameScale, translate: [0, dy, dz] });
+  const pivotPos = transformPoint(pivotRaw, { preTranslate, scale: 1.0, translate: [0, dy, dz] });
 
-  // Shift raw arm so raw pivot sits at (0,0,0), then apply armScale so local origin (0,0,0) IS the cam pivot!
+  // Shift raw arm so raw pivot sits strictly at (0,0,0) at strict 1:1 scale (1.0)!
   transformDoc(armDoc, {
     preTranslate: [-pivotRaw[0], -pivotRaw[1], -pivotRaw[2]],
-    scale: armScale,
+    scale: 1.0,
   });
 
   const rollerRaw = [0.180, 0.401, 0.359];
   const rollerRestLocal = [
-    (rollerRaw[0] - pivotRaw[0]) * armScale[0],
-    (rollerRaw[1] - pivotRaw[1]) * armScale[1],
-    (rollerRaw[2] - pivotRaw[2]) * armScale[2],
+    rollerRaw[0] - pivotRaw[0],
+    rollerRaw[1] - pivotRaw[1],
+    rollerRaw[2] - pivotRaw[2],
   ];
 
   console.log(`  pivotPos=${fmtArr(pivotPos)} | rollerRestLocal=${fmtArr(rollerRestLocal)} | armLen=${Math.hypot(rollerRestLocal[1], rollerRestLocal[2]).toFixed(3)}m`);
@@ -481,7 +579,7 @@ function buildLegExtensionAssets() {
 // 5. LYING LEG CURL (`leg_curl_frame.glb` + `leg_curl_arm.glb` <- `prone_leg_curl_sel900.glb`)
 // ============================================================================
 function buildLegCurlAssets() {
-  console.log('\n[5/6] Building leg_curl_frame.glb + leg_curl_arm.glb from prone_leg_curl_sel900.glb ...');
+  console.log('\n[5/6] Building leg_curl_frame.glb + leg_curl_arm.glb from prone_leg_curl_sel900.glb (strict 1:1 scale) ...');
   const raw = loadGlbDoc(path.join(RAW_DIR, 'prone_leg_curl_sel900.glb'));
   const exp = explodeDocComponents(raw, 2e-4);
 
@@ -507,32 +605,28 @@ function buildLegCurlAssets() {
   const armDoc = cloneDoc(raw, armParts);
 
   // Rotate -90 deg + mirrorX -> head at +Z, knees/roller at -Z, weight-stack tower on FAR -X side!
-  // Frame scale [0.84, 0.618, 0.90], dz = -0.275 keeps prone pad apex strictly <= 0.462m (zero pelvis/midTorso sink!)
-  // and metal frame spine <= 0.415m while keeping feet strictly at Y=0 and cam pivot at (0, 0.400, -0.706)!
-  // Arm uses sx=0.84 (mates flush with cam bearing!) and sy=sz=1.24 (100% circular roller, 0.469m reach to Achilles/calves!).
+  // Strict 1:1 uniform scale (1.0) on BOTH frame & arm:
+  //   - Authentic 1.49 m Selection 900 weight stack tower & waist-high ergonomic V-bench (apex Y = 0.748 m)
+  //   - True 1:1 cam pivot at (0, 0.647, -0.629) and exact 0.379 m ankle-roller lever arm matching 1.70 m shins!
   const preTranslate = [0, 0, -0.231];
   const rotateY = -Math.PI / 2;
-  const frameScale = [0.84, 0.618, 0.90];
-  const armScale = [0.84, 1.24, 1.24];
-  const dz = -0.275;
+  const dz = -0.150;
 
   transformDoc(frameDoc, { preTranslate, rotateY });
   mirrorDocX(frameDoc);
-  transformDoc(frameDoc, { scale: frameScale });
   const fb0 = computeDocBounds(frameDoc);
   const dy = -fb0.min[1];
   transformDoc(frameDoc, { translate: [0, dy, dz] });
 
   const pivotRaw = [-0.479, 0.647, 0.231];
-  const pivotPos = transformPoint(pivotRaw, { preTranslate, rotateY, mirrorX: true, scale: frameScale, translate: [0, dy, dz] });
+  const pivotPos = transformPoint(pivotRaw, { preTranslate, rotateY, mirrorX: true, scale: 1.0, translate: [0, dy, dz] });
 
   transformDoc(armDoc, { preTranslate: [-pivotRaw[0], -pivotRaw[1], -pivotRaw[2]], rotateY });
   mirrorDocX(armDoc);
-  transformDoc(armDoc, { scale: armScale });
 
   const rollerRaw = [-0.833, 0.513, 0.238];
   const rollerRelRaw = [rollerRaw[0] - pivotRaw[0], rollerRaw[1] - pivotRaw[1], rollerRaw[2] - pivotRaw[2]];
-  const rollerRestLocal = transformPoint(rollerRelRaw, { rotateY, mirrorX: true, scale: armScale });
+  const rollerRestLocal = transformPoint(rollerRelRaw, { rotateY, mirrorX: true, scale: 1.0 });
 
   console.log(`  pivotPos=${fmtArr(pivotPos)} | rollerRestLocal=${fmtArr(rollerRestLocal)} | armLen=${Math.hypot(rollerRestLocal[1], rollerRestLocal[2]).toFixed(3)}m`);
 
@@ -561,7 +655,7 @@ function buildLegCurlAssets() {
 // 6. 45° LINEAR LEG PRESS (`leg_press_frame.glb` + `leg_press_sled.glb` <- `linear_leg_press_pure.glb`)
 // ============================================================================
 function buildLegPressAssets() {
-  console.log('\n[6/6] Building leg_press_frame.glb + leg_press_sled.glb from linear_leg_press_pure.glb ...');
+  console.log('\n[6/6] Building leg_press_frame.glb + leg_press_sled.glb from linear_leg_press_pure.glb (strict 1:1 scale) ...');
   const raw = loadGlbDoc(path.join(RAW_DIR, 'linear_leg_press_pure.glb'));
   const exp = explodeDocComponents(raw, 2e-4);
 
@@ -598,21 +692,20 @@ function buildLegPressAssets() {
   const frameDoc = cloneDoc(raw, frameParts);
   const sledDoc = cloneDoc(raw, sledParts);
 
-  // Rotate 180 deg around Y; uniform scale s=1.06, dz=+0.70 centers athlete's soles DEAD CENTER
-  // on the yellow 45° footplate while backrest cradles spine/head cleanly and sled stays 100% on twin chrome rails!
+  // Rotate 180 deg around Y; strict 1:1 uniform scale (1.0), dz = +0.68 keeps backrest supporting spine/head
+  // cleanly while sled slides smoothly along twin 45° chrome guide rails with authentic 44 cm bumper plates!
   const rotateY = Math.PI;
-  const s = 1.06;
-  const dz = 0.70;
+  const dz = 0.68;
 
-  transformDoc(frameDoc, { rotateY, scale: s });
+  transformDoc(frameDoc, { rotateY, scale: 1.0 });
   const fb0 = computeDocBounds(frameDoc);
   const dy = -fb0.min[1];
   transformDoc(frameDoc, { translate: [0, dy, dz] });
 
-  const restFootplateWorld = transformPoint([0, 1.097, -0.126], { rotateY, scale: s, translate: [0, dy, dz] });
+  const restFootplateWorld = transformPoint([0, 1.097, -0.126], { rotateY, scale: 1.0, translate: [0, dy, dz] });
   transformDoc(sledDoc, {
     rotateY,
-    scale: s,
+    scale: 1.0,
     translate: [-restFootplateWorld[0], dy - restFootplateWorld[1], dz - restFootplateWorld[2]],
   });
 
@@ -641,25 +734,31 @@ function buildLegPressAssets() {
   return { fRes, sRes, restFootplateWorld: restFootplateWorld.map(fmt), railDir, plateNormal };
 }
 
+const onlyArg = process.argv.find((a) => a.startsWith('--only='))?.slice(7) || null;
+const onlySet = onlyArg ? new Set(onlyArg.split(',').map((s) => s.trim())) : null;
+const shouldBuild = (key) => !onlySet || onlySet.has(key);
+
 console.log(`Building Machinery & Racks GLBs from:\n  ${RAW_DIR}\ninto:\n  ${OUT_DIR}`);
-buildDipStationAsset();
-buildPullUpRigAsset();
-buildSquatRackAsset();
-const extMeta = buildLegExtensionAssets();
-const curlMeta = buildLegCurlAssets();
-const pressMeta = buildLegPressAssets();
+if (shouldBuild('dip')) buildDipStationAsset();
+if (shouldBuild('pullup')) buildPullUpRigAsset();
+if (shouldBuild('squat')) buildSquatRackAsset();
+const extMeta = shouldBuild('leg_ext') ? buildLegExtensionAssets() : null;
+const curlMeta = shouldBuild('leg_curl') ? buildLegCurlAssets() : null;
+const pressMeta = shouldBuild('leg_press') ? buildLegPressAssets() : null;
 
 console.log('\n=== SUMMARY METADATA FOR src/equipment/categories/machinery.js ===');
 console.log(
   JSON.stringify(
     {
-      legExtension: { pivotPos: extMeta.pivotPos, rollerRestLocal: extMeta.rollerRestLocal },
-      legCurl: { pivotPos: curlMeta.pivotPos, rollerRestLocal: curlMeta.rollerRestLocal },
-      legPress: {
-        restFootplateWorld: pressMeta.restFootplateWorld,
-        railDir: pressMeta.railDir,
-        plateNormal: pressMeta.plateNormal,
-      },
+      legExtension: extMeta ? { pivotPos: extMeta.pivotPos, rollerRestLocal: extMeta.rollerRestLocal } : undefined,
+      legCurl: curlMeta ? { pivotPos: curlMeta.pivotPos, rollerRestLocal: curlMeta.rollerRestLocal } : undefined,
+      legPress: pressMeta
+        ? {
+            restFootplateWorld: pressMeta.restFootplateWorld,
+            railDir: pressMeta.railDir,
+            plateNormal: pressMeta.plateNormal,
+          }
+        : undefined,
     },
     null,
     2

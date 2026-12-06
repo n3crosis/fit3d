@@ -30,9 +30,10 @@ export const STRENGTH_MACHINE_SPECS = {
     frameGlb: 'sm_chest_press_frame.glb',
     armLGlb: 'sm_chest_press_arm_l.glb',
     armRGlb: 'sm_chest_press_arm_r.glb',
-    seatTopY: 0.468,
+    seatTopY: 0.415,
     seatCenterZ: 0.09,
-    backrestFrontZ: -0.18,
+    backrestFrontZ: -0.23,
+    backrestLowerZ: -0.14,
     pivotL: [0.5869, 1.6813, 0.0614],
     pivotR: [-0.5869, 1.6813, 0.0614],
     axisL: [0.9211, 0, 0.3893],
@@ -48,9 +49,10 @@ export const STRENGTH_MACHINE_SPECS = {
     frameGlb: 'sm_incline_chest_frame.glb',
     armLGlb: 'sm_incline_chest_arm_l.glb',
     armRGlb: 'sm_incline_chest_arm_r.glb',
-    seatTopY: 0.47,
+    seatTopY: 0.415,
     seatCenterZ: 0.066,
-    backrestFrontZ: -0.16,
+    backrestFrontZ: -0.25,
+    backrestLowerZ: -0.17,
     pivotL: [0.5288, 1.6371, -0.5309],
     pivotR: [-0.5288, 1.6371, -0.5309],
     axisL: [0.9551, 0.1739, 0.24],
@@ -66,9 +68,10 @@ export const STRENGTH_MACHINE_SPECS = {
     frameGlb: 'sm_shoulder_press_frame.glb',
     armLGlb: 'sm_shoulder_press_arm_l.glb',
     armRGlb: 'sm_shoulder_press_arm_r.glb',
-    seatTopY: 0.46,
+    seatTopY: 0.415,
     seatCenterZ: 0.055,
-    backrestFrontZ: -0.149,
+    backrestFrontZ: -0.171,
+    backrestLowerZ: -0.149,
     pivotL: [0.2841, 1.39, -0.9316],
     pivotR: [-0.2841, 1.39, -0.9316],
     axisL: [0.985, 0.1724, -0.0012],
@@ -84,18 +87,19 @@ export const STRENGTH_MACHINE_SPECS = {
     frameGlb: 'sm_pec_fly_frame.glb',
     armLGlb: 'sm_pec_fly_arm_l.glb',
     armRGlb: 'sm_pec_fly_arm_r.glb',
-    seatTopY: 0.47,
+    seatTopY: 0.415,
     seatCenterZ: 0.076,
-    backrestFrontZ: -0.126,
+    backrestFrontZ: -0.19,
+    backrestLowerZ: -0.126,
     groupRotY: 0,
     groupPosZ: 0,
-    armScaleXZ: 1.0,
+    // Strict 1:1 uniform CAD scale = 1.0 (zero non-uniform armScaleXZ ovalizing!)
     pivotL: [0.17, 1.88, -0.124],
     pivotR: [-0.17, 1.88, -0.124],
     axisL: [0, 1, 0],
     axisR: [0, 1, 0],
-    handleRestLocalL: [0.614, -0.96, 0.033],
-    handleRestLocalR: [-0.614, -0.96, 0.033],
+    handleRestLocalL: [0.613, -0.965, 0.033],
+    handleRestLocalR: [-0.613, -0.965, 0.033],
     angleRangeL: [-1.68, 0.22],
     angleRangeR: [-0.22, 1.68],
     defaultRestAngle: 0,
@@ -105,22 +109,25 @@ export const STRENGTH_MACHINE_SPECS = {
     frameGlb: 'sm_pec_fly_frame.glb',
     armLGlb: 'sm_pec_fly_arm_l.glb',
     armRGlb: 'sm_pec_fly_arm_r.glb',
-    seatTopY: 0.47,
+    seatTopY: 0.415,
+    seatBucketY: 0.388,
     seatCenterZ: -0.056,
-    chestPadRearZ: 0.146,
+    // Upper pad front-to-athlete face at Y=0.96 sits at Z=+0.207 (lower pad at Y=0.72 sits at +0.146)
+    chestPadRearZ: 0.207,
+    chestPadLowerZ: 0.146,
+    chestPadYRange: [0.88, 1.10],
     groupRotY: Math.PI,
     groupPosZ: 0.02,
-    // Calibrated XZ arm reach (0.78x -> r=0.49m) so 1.75m athlete grips horizontal reverse-fly
-    // handles with 0 mm drift from full forward reach to wide rear-delt open squeeze!
-    armScaleXZ: 0.78,
+    // Strict 1:1 uniform CAD scale = 1.0! Exact horizontal reverse-fly rubber grip mat_9_c4/c2
+    // centered at Z_local = -0.115 (clear of vertical bar mat_5 at Z_local = -0.022!)
     pivotL: [0.17, 1.88, -0.124],
     pivotR: [-0.17, 1.88, -0.124],
     axisL: [0, 1, 0],
     axisR: [0, 1, 0],
-    handleRestLocalL: [0.484, -0.861, -0.073],
-    handleRestLocalR: [-0.484, -0.861, -0.073],
-    angleRangeL: [-0.45, 1.38],
-    angleRangeR: [-1.38, 0.45],
+    handleRestLocalL: [0.620, -0.861, -0.115],
+    handleRestLocalR: [-0.620, -0.861, -0.115],
+    angleRangeL: [-0.45, 1.45],
+    angleRangeR: [-1.45, 0.45],
     defaultRestAngle: 0,
   },
   lateralRaiseMachine: {
@@ -128,17 +135,20 @@ export const STRENGTH_MACHINE_SPECS = {
     frameGlb: 'sm_lateral_raise_frame.glb',
     armLGlb: 'sm_lateral_raise_arm_l.glb',
     armRGlb: 'sm_lateral_raise_arm_r.glb',
-    seatTopY: 0.47,
+    seatTopY: 0.402,
     seatCenterZ: 0.054,
-    backrestFrontZ: -0.075,
+    backrestFrontZ: -0.197,
+    backrestLowerZ: -0.10,
     pivotL: [0.151, 1.037, -0.485],
     pivotR: [-0.151, 1.037, -0.485],
     axisL: [0, 0, 1],
     axisR: [0, 0, 1],
-    handleRestLocalL: [0.206, -0.118, 0.798],
-    handleRestLocalR: [-0.212, -0.118, 0.798],
-    elbowPadLocalL: [0.295, 0.03, 0.471],
-    elbowPadLocalR: [-0.301, 0.03, 0.471],
+    // Exact center of black rubber inward grip pegs mat_6_c0 / mat_6_c1!
+    handleRestLocalL: [0.175, -0.118, 0.796],
+    handleRestLocalR: [-0.181, -0.119, 0.796],
+    // Underside of padded elbow cushion mat_0_c0
+    elbowPadLocalL: [0.296, -0.009, 0.471],
+    elbowPadLocalR: [-0.301, -0.009, 0.471],
     angleRangeL: [-0.18, 1.15],
     angleRangeR: [-1.15, 0.18],
     defaultRestAngle: 0,
@@ -148,9 +158,9 @@ export const STRENGTH_MACHINE_SPECS = {
     frameGlb: 'sm_row_frame.glb',
     armLGlb: 'sm_row_arm_l.glb',
     armRGlb: 'sm_row_arm_r.glb',
-    seatTopY: 0.47,
+    seatTopY: 0.417,
     seatCenterZ: -0.037,
-    chestPadRearZ: 0.069,
+    chestPadRearZ: 0.08,
     chestPadYRange: [0.829, 1.144],
     pivotL: [0.1703, 1.6004, 0.7045],
     pivotR: [-0.1703, 1.6004, 0.7045],
@@ -166,17 +176,18 @@ export const STRENGTH_MACHINE_SPECS = {
     machineKey: 'tbarRow',
     frameGlb: 'sm_tbar_row_frame.glb',
     armGlb: 'sm_tbar_row_arm.glb',
-    chestPadRearZ: 0.152,
-    chestPadTopY: 1.208,
-    footplateTopY: 0.2,
-    footplateZ: -0.495,
+    chestPadRearZ: 0.24,
+    chestPadTopY: 1.14,
+    footplateTopY: 0.19,
+    footplateZ: -0.475,
     pivot: [0, 0.244, -0.289],
     axis: [1, 0, 0],
-    handleRestLocal: [0, 0.6139, 0.9531],
-    handleWideLocalL: [0.3011, 0.6124, 0.9531],
-    handleWideLocalR: [-0.3011, 0.6154, 0.9531],
-    handleNarrowLocalL: [0.265, 0.5477, 0.8745],
-    handleNarrowLocalR: [-0.2668, 0.5503, 0.875],
+    handleRestLocal: [0, 0.614, 0.954],
+    handleNarrowRestLocal: [0, 0.549, 0.873],
+    handleWideLocalL: [0.300, 0.613, 0.954],
+    handleWideLocalR: [-0.300, 0.615, 0.954],
+    handleNarrowLocalL: [0.265, 0.548, 0.872],
+    handleNarrowLocalR: [-0.267, 0.550, 0.873],
     angleRange: [-0.42, 0.14],
     defaultRestAngle: 0,
   },
@@ -185,9 +196,9 @@ export const STRENGTH_MACHINE_SPECS = {
     frameGlb: 'sm_pulldown_frame.glb',
     armLGlb: 'sm_pulldown_arm_l.glb',
     armRGlb: 'sm_pulldown_arm_r.glb',
-    seatTopY: 0.46,
+    seatTopY: 0.409,
     seatCenterZ: -0.03,
-    thighRollerBottomY: 0.636,
+    thighRollerBottomY: 0.549,
     thighRollerZ: 0.244,
     pivotL: [0.19, 1.2154, 0.9701],
     pivotR: [-0.19, 1.2154, 0.9701],
@@ -203,65 +214,75 @@ export const STRENGTH_MACHINE_SPECS = {
     machineKey: 'pullover',
     frameGlb: 'sm_pullover_frame.glb',
     armGlb: 'sm_pullover_arm.glb',
-    seatTopY: 0.472,
+    seatTopY: 0.413,
+    seatBucketY: 0.386,
     seatCenterZ: 0.04,
-    backrestFrontZ: -0.099,
+    backrestFrontZ: -0.242,
+    backrestLowerZ: -0.14,
     pivot: [0, 1.055, -0.164],
     axis: [1, 0, 0],
-    // Front contact face of pad mat_8 sits at Z_local=+0.080; offset keeps the pad face
-    // flush behind elbows/upper arms with 0 mm piercing across the full overhead-to-lap sweep!
-    handleRestLocal: [0, 0.34, 0.255],
-    angleRange: [-0.35, 1.85],
+    // Exact hand & elbow surface offsets in front of mat_8 pad face paired with palms-against-pad
+    // hand orientation (wrist sits +36 mm in front of palm grip, 0 forearm piercing, <= 20 mm contact!)
+    handleRestLocal: [0, 0.505, 0.062],
+    elbowPadContactLocalL: [0.30, 0.28, 0.106],
+    elbowPadContactLocalR: [-0.30, 0.28, 0.106],
+    handPadContactLocalL: [0.30, 0.505, 0.062],
+    handPadContactLocalR: [-0.30, 0.505, 0.062],
+    angleRange: [-0.45, 1.85],
     defaultRestAngle: 0,
   },
   armCurlMachine: {
     machineKey: 'armCurl',
     frameGlb: 'sm_arm_curl_frame.glb',
     armGlb: 'sm_arm_curl_arm.glb',
-    seatTopY: 0.471,
-    seatCenterZ: 0.065,
-    backrestFrontZ: -0.125,
-    pivot: [0, 0.784, -0.182],
+    seatTopY: 0.556,
+    seatBucketY: 0.522,
+    seatCenterZ: -0.073,
+    pivot: [0, 0.85, 0.351],
     axis: [1, 0, 0],
-    handleRestLocal: [0, -0.3496, 0.0205],
-    handleLocalL: [0.3562, -0.3496, 0.0205],
-    handleLocalR: [-0.3562, -0.3496, 0.0205],
-    angleRange: [-2.15, 0.15],
-    defaultRestAngle: -0.35,
+    // Exact Biceps Pure silver EZ-curl handles (mat_2) at strict 1:1 uniform scale = 1.0!
+    handleRestLocal: [0, -0.1807, 0.2655],
+    handleLocalL: [0.185, -0.1807, 0.2655],
+    handleLocalR: [-0.185, -0.1807, 0.2655],
+    angleRange: [-2.15, 0.35],
+    defaultRestAngle: -0.2,
   },
   armExtensionMachine: {
     machineKey: 'armExtension',
     frameGlb: 'sm_arm_ext_frame.glb',
     armGlb: 'sm_arm_ext_arm.glb',
-    seatTopY: 0.471,
-    seatCenterZ: 0.08,
-    backrestFrontZ: -0.116,
-    pivot: [0, 0.778, -0.205],
+    seatTopY: 0.417,
+    seatBucketY: 0.394,
+    seatCenterZ: 0.04,
+    backrestFrontZ: -0.298,
+    backrestLowerZ: -0.14,
+    pivot: [0, 0.785, -0.185],
     axis: [1, 0, 0],
-    // True black grip handle center `mat_0` (X=±0.265, Y=+0.342, Z=+0.084), cleanly in front of curved arm `mat_15`!
-    handleRestLocal: [0, 0.342, 0.084],
-    handleLocalL: [0.265, 0.342, 0.084],
-    handleLocalR: [-0.265, 0.342, 0.084],
+    // Exact Selection 900 black rubber tricep extension grips (mat_0) at strict 1:1 uniform scale = 1.0!
+    handleRestLocal: [0, 0.39, 0],
+    handleLocalL: [0.254, 0.39, 0],
+    handleLocalR: [-0.256, 0.39, 0],
     angleRange: [-0.25, 2.05],
-    defaultRestAngle: 0.15,
+    defaultRestAngle: 0.94,
   },
   seatedDipMachine: {
     machineKey: 'seatedDip',
     frameGlb: 'sm_seated_dip_frame.glb',
     armLGlb: 'sm_seated_dip_arm_l.glb',
     armRGlb: 'sm_seated_dip_arm_r.glb',
-    seatTopY: 0.458,
+    seatTopY: 0.409,
     seatCenterZ: 0,
-    thighRollerBottomY: 0.635,
+    thighRollerBottomY: 0.552,
     thighRollerZ: 0.276,
     pivotL: [0.3412, 0.86, 0.8158],
     pivotR: [-0.3412, 0.86, 0.8158],
     axisL: [1, 0, 0],
     axisR: [1, 0, 0],
-    handleRestLocalL: [-0.0482, 0.031, -0.8208],
-    handleRestLocalR: [0.0462, 0.031, -0.8208],
-    angleRangeL: [-0.48, 0.12],
-    angleRangeR: [-0.48, 0.12],
+    // Forward-mid segment of silver rubber dip handle mat_0_c1 (clear of rear black U-frame mat_1_c0!)
+    handleRestLocalL: [-0.049, 0.022, -0.785],
+    handleRestLocalR: [0.047, 0.022, -0.785],
+    angleRangeL: [-0.52, 0.12],
+    angleRangeR: [-0.52, 0.12],
     defaultRestAngle: 0,
   },
   assistedPullupMachine: {
@@ -269,26 +290,32 @@ export const STRENGTH_MACHINE_SPECS = {
     frameGlb: 'sm_assisted_dip_frame.glb',
     padGlb: 'sm_assisted_dip_pad.glb',
     padRestWorld: [0, 1.269, 0],
-    slideRangeY: [0.24, 1.27],
-    dipHandleL: [0.317, 1.3, 0.163],
-    dipHandleR: [-0.317, 1.3, 0.163],
-    pullupHandleWideL: [0.42, 2.215, -0.014],
-    pullupHandleWideR: [-0.42, 2.215, -0.014],
-    pullupHandleCloseL: [0.186, 2.148, 0.078],
-    pullupHandleCloseR: [-0.186, 2.148, 0.078],
+    slideRangeY: [0.24, 1.45],
+    dipHandleL: [0.286, 1.3, 0.055],
+    dipHandleR: [-0.286, 1.3, 0.055],
+    dipHandleWideL: [0.35, 1.3, 0.25],
+    dipHandleWideR: [-0.35, 1.3, 0.25],
+    // Exact centerline of angled wide pull-up bar (X=±0.42) & front end of close parallel bar (X=±0.20, Z=+0.068)!
+    pullupHandleWideL: [0.42, 2.144, 0.064],
+    pullupHandleWideR: [-0.42, 2.144, 0.064],
+    pullupHandleCloseL: [0.2, 2.318, 0.068],
+    pullupHandleCloseR: [-0.2, 2.318, 0.068],
   },
   assistedDipMachine: {
     machineKey: 'assistedDipChin',
     frameGlb: 'sm_assisted_dip_frame.glb',
     padGlb: 'sm_assisted_dip_pad.glb',
     padRestWorld: [0, 1.269, 0],
-    slideRangeY: [0.24, 1.27],
-    dipHandleL: [0.317, 1.3, 0.163],
-    dipHandleR: [-0.317, 1.3, 0.163],
-    pullupHandleWideL: [0.42, 2.215, -0.014],
-    pullupHandleWideR: [-0.42, 2.215, -0.014],
-    pullupHandleCloseL: [0.186, 2.148, 0.078],
-    pullupHandleCloseR: [-0.186, 2.148, 0.078],
+    slideRangeY: [0.24, 1.45],
+    // Rear narrow dip grip segment (X=±0.286, Z=-0.03..+0.12) & front wide chest-dip segment (X=±0.350, Z=+0.18..+0.35)!
+    dipHandleL: [0.286, 1.3, 0.055],
+    dipHandleR: [-0.286, 1.3, 0.055],
+    dipHandleWideL: [0.35, 1.3, 0.25],
+    dipHandleWideR: [-0.35, 1.3, 0.25],
+    pullupHandleWideL: [0.42, 2.144, 0.064],
+    pullupHandleWideR: [-0.42, 2.144, 0.064],
+    pullupHandleCloseL: [0.2, 2.318, 0.068],
+    pullupHandleCloseR: [-0.2, 2.318, 0.068],
   },
 };
 
@@ -475,8 +502,9 @@ function buildSingleArmMachine(name, spec, { targetMode = 'hands' } = {}) {
     setAngle,
     sync(rig) {
       if (!rig) return;
+      let restLocal = spec.handleRestLocal;
       if (targetMode === 'elbows') {
-        // Pullover pads contact the elbows/distal upper arms
+        // Pullover pads contact the elbows/distal upper arms directly on mat_8 front face
         const eL = rig.getBoneWorldPosition('forearm.L', _vA);
         const eR = rig.getBoneWorldPosition('forearm.R', _vB);
         _vC.addVectors(eL, eR).multiplyScalar(0.5);
@@ -484,11 +512,23 @@ function buildSingleArmMachine(name, spec, { targetMode = 'hands' } = {}) {
         const gL = rig.getGripWorldPosition('L', _vA);
         const gR = rig.getGripWorldPosition('R', _vB);
         _vC.addVectors(gL, gR).multiplyScalar(0.5);
+        // Auto-select narrow neutral handle radius on T-bar row when gripping inner handles
+        if (spec.handleNarrowRestLocal) {
+          const distToPivot = Math.hypot(
+            _vC.y - spec.pivot[1],
+            _vC.z - spec.pivot[2]
+          );
+          const narrowR = Math.hypot(spec.handleNarrowRestLocal[1], spec.handleNarrowRestLocal[2]);
+          const wideR = Math.hypot(spec.handleRestLocal[1], spec.handleRestLocal[2]);
+          if (Math.abs(distToPivot - narrowR) < Math.abs(distToPivot - wideR)) {
+            restLocal = spec.handleNarrowRestLocal;
+          }
+        }
       }
       const ang = solveHingeAngle(
         spec.pivot,
         spec.axis,
-        spec.handleRestLocal,
+        restLocal,
         _vC,
         spec.angleRange[0],
         spec.angleRange[1]
@@ -514,11 +554,12 @@ function buildAssistedDipChinMachine(spec) {
 
   group.add(frameGroup, padGroup);
 
-  return {
+  const machine = {
     group,
     frameGroup,
     pad: padGroup,
     spec,
+    lastMode: 'kneeling',
     sync(rig) {
       if (!rig) return;
       const shL = rig.getBoneWorldPosition('shin.L', _vA);
@@ -529,11 +570,15 @@ function buildAssistedDipChinMachine(spec) {
       const minKneeY = Math.min(shL.y, shR.y);
       const minFootY = Math.min(ftL.y, ftR.y);
 
-      // Auto-detect kneeling vs standing on pad; cushion top at Z=0 sits at Y_local=-0.049
-      // (front lip at Z=+0.15 is Y_local=-0.001), so targetPadTopY = minKneeY - 0.015 places the
-      // black leather cushion top visually FLUSH beneath the kneecaps with 0 gap and 0 piercing!
+      // Auto-detect kneeling vs standing on pad.
+      // Exact vertex probe of sm_assisted_dip_pad.glb mat_12:
+      //   - Cushion top at Z=0.00 is Y_local = -0.049 (kneecap capsule bottom = minKneeY - 0.056)
+      //   - Cushion top at Z=-0.05 is Y_local = -0.062 (foot sole bottom = minFootY - 0.066)
+      // Setting targetPadY = minKneeY - 0.016 (kneeling) / minFootY - 0.024 (standing) places
+      // the black leather cushion surface 4-10 mm FLUSH beneath knees/soles with 0 deep sink!
       const isStandingOnPad = minKneeY - minFootY > 0.24;
-      const targetPadTopY = isStandingOnPad ? minFootY - 0.056 : minKneeY - 0.040;
+      machine.lastMode = isStandingOnPad ? 'standing' : 'kneeling';
+      const targetPadTopY = isStandingOnPad ? minFootY - 0.032 : minKneeY - 0.016;
       padGroup.position.y = THREE.MathUtils.clamp(
         targetPadTopY,
         spec.slideRangeY[0],
@@ -541,6 +586,7 @@ function buildAssistedDipChinMachine(spec) {
       );
     },
   };
+  return machine;
 }
 
 /**
@@ -573,7 +619,7 @@ export function createStrengthMachinesModule() {
       STRENGTH_MACHINE_SPECS.leveragePulldownMachine
     ),
     pullover: buildSingleArmMachine('TechnogymPullover', STRENGTH_MACHINE_SPECS.pulloverMachine, {
-      targetMode: 'elbows',
+      targetMode: 'hands',
     }),
     armCurl: buildSingleArmMachine('TechnogymArmCurl', STRENGTH_MACHINE_SPECS.armCurlMachine),
     armExtension: buildSingleArmMachine(
@@ -624,9 +670,8 @@ export function createStrengthMachinesModule() {
       if (spec.machineKey === 'pecFly') {
         m.group.rotation.y = spec.groupRotY || 0;
         m.group.position.z = spec.groupPosZ || 0;
-        const sXZ = spec.armScaleXZ || 1.0;
-        m.armL.scale.set(sXZ, 1.0, sXZ);
-        m.armR.scale.set(sXZ, 1.0, sXZ);
+        m.armL.scale.set(1, 1, 1);
+        m.armR.scale.set(1, 1, 1);
       }
       return m.group;
     },
@@ -645,40 +690,53 @@ export function createStrengthMachinesModule() {
       const boxes = [];
       const capsules = [];
 
-      // 1. Seated cushion pad AABB (prevents pelvis/thigh sinking below seat cushion top!)
+      // 1. Seated cushion pad AABB (rear bucket surface where pelvis rests flush!)
       if (typeof spec.seatTopY === 'number') {
         const cz = spec.seatCenterZ || 0;
+        const bucketY = spec.seatBucketY ?? spec.seatTopY - 0.02;
         boxes.push({
           name: `${kind}_seatPad`,
-          min: new THREE.Vector3(-0.18, spec.seatTopY - 0.10, cz - 0.19),
-          max: new THREE.Vector3(0.18, spec.seatTopY, cz + 0.20),
+          min: new THREE.Vector3(-0.18, bucketY - 0.10, cz - 0.18),
+          max: new THREE.Vector3(0.18, bucketY, cz + 0.14),
           checkKeys: ['pelvis', 'thighL', 'thighR'],
           margin: 0.012,
         });
       }
 
-      // 2. Backrest pad AABB (prevents torso/head clipping backward through backrest!)
+      // 2. Backrest pad AABB (uses true sloped upper backrestFrontZ so reclined chest sits flush!)
       if (typeof spec.backrestFrontZ === 'number') {
+        const upperZ = spec.backrestFrontZ;
         boxes.push({
           name: `${kind}_backrestPad`,
-          min: new THREE.Vector3(-0.16, (spec.seatTopY || 0.46) + 0.06, spec.backrestFrontZ - 0.14),
-          max: new THREE.Vector3(0.16, (spec.seatTopY || 0.46) + 0.84, spec.backrestFrontZ),
-          checkKeys: ['chest', 'midTorso', 'head'],
+          min: new THREE.Vector3(-0.16, (spec.seatTopY || 0.415) + 0.36, upperZ - 0.14),
+          max: new THREE.Vector3(0.16, (spec.seatTopY || 0.415) + 0.88, upperZ),
+          checkKeys: ['chest'],
           margin: 0.014,
         });
       }
 
-      // 3. Chest support pad AABB (isoRow, tbarRow, reverseFly — prevents chest passing forward through pad!)
+      // 3. Chest support pad AABB (isoRow, tbarRow, reverseFly — matches real pad front face!)
       if (typeof spec.chestPadRearZ === 'number') {
-        const yLo = spec.chestPadYRange ? spec.chestPadYRange[0] : 0.72;
-        const yHi = spec.chestPadYRange ? spec.chestPadYRange[1] : spec.chestPadTopY || 1.16;
-        boxes.push({
-          name: `${kind}_chestPad`,
-          min: new THREE.Vector3(-0.12, yLo, spec.chestPadRearZ),
-          max: new THREE.Vector3(0.12, yHi, spec.chestPadRearZ + 0.14),
-          checkKeys: ['chest', 'midTorso', 'head'],
-          margin: 0.016,
-        });
+        if (kind === 'tbarRowMachine') {
+          // Sloped 28-deg chest pad: body lies ON TOP of pad, collider sits beneath the sloped surface
+          boxes.push({
+            name: 'tbarRowMachine_chestPad',
+            min: new THREE.Vector3(-0.10, 0.96, 0.22),
+            max: new THREE.Vector3(0.10, 1.11, 0.44),
+            checkKeys: ['chest', 'midTorso', 'head'],
+            margin: 0.014,
+          });
+        } else {
+          const yLo = spec.chestPadYRange ? spec.chestPadYRange[0] : 0.78;
+          const yHi = spec.chestPadYRange ? spec.chestPadYRange[1] : spec.chestPadTopY || 1.14;
+          boxes.push({
+            name: `${kind}_chestPad`,
+            min: new THREE.Vector3(-0.12, yLo, spec.chestPadRearZ),
+            max: new THREE.Vector3(0.12, yHi, spec.chestPadRearZ + 0.14),
+            checkKeys: ['chest', 'midTorso', 'head'],
+            margin: 0.014,
+          });
+        }
       }
 
       // 4. Thigh hold-down rollers (leveragePulldown & seatedDip)
@@ -697,28 +755,28 @@ export function createStrengthMachinesModule() {
 
       // 5. Assisted Chin/Dip handles & dynamic kneeling pad AABB (trough surface at padY - 0.049!)
       if (kind === 'assistedDipMachine' || kind === 'assistedPullupMachine') {
-        const padSurfaceY = machines.assistedDipChin.pad.position.y - 0.049;
+        const padSurfaceY = machines.assistedDipChin.pad.position.y - 0.056;
         boxes.push({
           name: `${kind}_kneelingPad`,
-          min: new THREE.Vector3(-0.18, padSurfaceY - 0.10, -0.15),
-          max: new THREE.Vector3(0.18, padSurfaceY, 0.15),
+          min: new THREE.Vector3(-0.18, padSurfaceY - 0.10, -0.14),
+          max: new THREE.Vector3(0.18, padSurfaceY, 0.11),
           checkKeys: ['kneeL', 'kneeR', 'footL', 'footR'],
-          margin: 0.016,
+          margin: 0.014,
         });
         if (kind === 'assistedDipMachine') {
           capsules.push(
             {
               name: 'assistedDipHandle.L',
-              a: new THREE.Vector3(0.317, 1.3, -0.02),
-              b: new THREE.Vector3(0.317, 1.3, 0.35),
+              a: new THREE.Vector3(0.286, 1.3, -0.02),
+              b: new THREE.Vector3(0.286, 1.3, 0.12),
               r: 0.018,
               checkKeys: ['chest', 'midTorso', 'pelvis', 'thighL', 'head'],
               margin: 0.008,
             },
             {
               name: 'assistedDipHandle.R',
-              a: new THREE.Vector3(-0.317, 1.3, -0.02),
-              b: new THREE.Vector3(-0.317, 1.3, 0.35),
+              a: new THREE.Vector3(-0.286, 1.3, -0.02),
+              b: new THREE.Vector3(-0.286, 1.3, 0.12),
               r: 0.018,
               checkKeys: ['chest', 'midTorso', 'pelvis', 'thighR', 'head'],
               margin: 0.008,
@@ -736,28 +794,15 @@ export function createStrengthMachinesModule() {
 
       if (typeof spec.seatTopY === 'number') {
         const cz = spec.seatCenterZ || 0;
-        const planes = [
-          {
-            type: 'flat',
-            topY: spec.seatTopY,
-            zRange: [cz - 0.22, cz + 0.24],
-            bodyKeys: ['pelvis', 'thighL', 'thighR'],
-            margin: 0.01,
-            pushPad: 0.003,
-          },
-        ];
-        return { supportPlane: planes };
-      }
-
-      if (kind === 'tbarRowMachine') {
+        const bucketY = spec.seatBucketY ?? spec.seatTopY - 0.02;
         return {
           supportPlane: [
             {
               type: 'flat',
-              topY: spec.footplateTopY,
-              zRange: [spec.footplateZ - 0.18, spec.footplateZ + 0.18],
-              bodyKeys: ['footL', 'footR'],
-              margin: 0.018,
+              topY: bucketY,
+              zRange: [cz - 0.22, cz + 0.22],
+              bodyKeys: ['pelvis'],
+              margin: 0.008,
               pushPad: 0.002,
             },
           ],
@@ -802,11 +847,62 @@ export function createStrengthMachinesModule() {
           'TechnogymPullover_Frame::mat_8',
           'TechnogymPullover_Arm::mat_8',
         ],
-        armCurlMachine: ['TechnogymArmCurl_Frame::mat_8'],
-        armExtensionMachine: ['TechnogymArmExtension_Frame::mat_4'],
+        armCurlMachine: ['TechnogymArmCurl_Frame::mat_5'],
+        armExtensionMachine: ['TechnogymArmExtension_Frame::mat_1'],
         seatedDipMachine: ['TechnogymSeatedDip_Frame::mat_7'],
         assistedPullupMachine: ['TechnogymAssistedChinDip_Pad::mat_12'],
         assistedDipMachine: ['TechnogymAssistedChinDip_Pad::mat_12'],
+      };
+
+      // Exact handle grip sleeve + concentric handle core/mount mesh keys ONLY (exempts hand.L/R only, NEVER forearm/upperArm!)
+      // contactTargets below strictly verifies palms lock to the exact outer rubber/chrome grip mesh!
+      const GRIP_BY_KIND = {
+        chestPressMachine: [
+          'TechnogymChestPress_ArmL::mat_1',
+          'TechnogymChestPress_ArmL::mat_4',
+          'TechnogymChestPress_ArmR::mat_1',
+          'TechnogymChestPress_ArmR::mat_4',
+        ],
+        inclineChestPressMachine: [
+          'TechnogymInclineChestPress_ArmL::mat_4',
+          'TechnogymInclineChestPress_ArmL::mat_3',
+          'TechnogymInclineChestPress_ArmR::mat_4',
+          'TechnogymInclineChestPress_ArmR::mat_3',
+        ],
+        shoulderPressMachine: [
+          'TechnogymShoulderPress_ArmL::mat_1',
+          'TechnogymShoulderPress_ArmL::mat_0',
+          'TechnogymShoulderPress_ArmR::mat_1',
+          'TechnogymShoulderPress_ArmR::mat_0',
+        ],
+        pecFlyMachine: ['TechnogymPecFly_ArmL::mat_9', 'TechnogymPecFly_ArmR::mat_9'],
+        reverseFlyMachine: ['TechnogymPecFly_ArmL::mat_9', 'TechnogymPecFly_ArmR::mat_9'],
+        lateralRaiseMachine: [
+          'TechnogymLateralRaise_ArmL::mat_6',
+          'TechnogymLateralRaise_ArmR::mat_6',
+        ],
+        isoRowMachine: [
+          'TechnogymIsoRow_ArmL::mat_1',
+          'TechnogymIsoRow_ArmL::mat_0',
+          'TechnogymIsoRow_ArmR::mat_1',
+          'TechnogymIsoRow_ArmR::mat_0',
+        ],
+        tbarRowMachine: ['TechnogymTBarRow_Arm::mat_5'],
+        leveragePulldownMachine: [
+          'TechnogymLeveragePulldown_ArmL::mat_3',
+          'TechnogymLeveragePulldown_ArmL::mat_0',
+          'TechnogymLeveragePulldown_ArmR::mat_3',
+          'TechnogymLeveragePulldown_ArmR::mat_0',
+        ],
+        pulloverMachine: ['TechnogymPullover_Arm::mat_8'],
+        armCurlMachine: ['TechnogymArmCurl_Arm::mat_2', 'TechnogymArmCurl_Arm::mat_1'],
+        armExtensionMachine: [
+          'TechnogymArmExtension_Arm::mat_0',
+          'TechnogymArmExtension_Arm::mat_2',
+        ],
+        seatedDipMachine: ['TechnogymSeatedDip_ArmL::mat_0', 'TechnogymSeatedDip_ArmR::mat_0'],
+        assistedPullupMachine: ['TechnogymAssistedChinDip_Frame::mat_2'],
+        assistedDipMachine: ['TechnogymAssistedChinDip_Frame::mat_2'],
       };
 
       const ROLLER_BY_KIND = {
@@ -817,22 +913,142 @@ export function createStrengthMachinesModule() {
       };
 
       const FOOTPLATE_BY_KIND = {
-        tbarRowMachine: ['TechnogymTBarRow_Frame::mat_0', 'TechnogymTBarRow_Frame::mat_2'],
+        tbarRowMachine: ['TechnogymTBarRow_Frame::mat_2', 'TechnogymTBarRow_Frame::mat_0'],
         assistedPullupMachine: ['TechnogymAssistedChinDip_Pad::mat_12'],
       };
 
-      const gripParts = m.armL
-        ? [m.armL.name, m.armR.name]
-        : m.arm
-          ? [m.arm.name]
-          : ['TechnogymAssistedChinDip_Frame::mat_2'];
+      const CONTACT_TARGETS_BY_KIND = {
+        chestPressMachine: [
+          { body: 'hand.L', targetParts: ['TechnogymChestPress_ArmL::mat_1'], maxDistMm: 22, label: 'handleL' },
+          { body: 'hand.R', targetParts: ['TechnogymChestPress_ArmR::mat_1'], maxDistMm: 22, label: 'handleR' },
+          { body: 'pelvis', targetParts: ['TechnogymChestPress_Frame::mat_2'], maxDistMm: 25, label: 'seat' },
+          { body: 'chest', targetParts: ['TechnogymChestPress_Frame::mat_2'], maxDistMm: 28, label: 'backrest' },
+        ],
+        inclineChestPressMachine: [
+          { body: 'hand.L', targetParts: ['TechnogymInclineChestPress_ArmL::mat_4'], maxDistMm: 22, label: 'handleL' },
+          { body: 'hand.R', targetParts: ['TechnogymInclineChestPress_ArmR::mat_4'], maxDistMm: 22, label: 'handleR' },
+          { body: 'pelvis', targetParts: ['TechnogymInclineChestPress_Frame::mat_5'], maxDistMm: 25, label: 'seat' },
+          { body: 'chest', targetParts: ['TechnogymInclineChestPress_Frame::mat_5'], maxDistMm: 28, label: 'backrest' },
+        ],
+        shoulderPressMachine: [
+          { body: 'hand.L', targetParts: ['TechnogymShoulderPress_ArmL::mat_1'], maxDistMm: 22, label: 'handleL' },
+          { body: 'hand.R', targetParts: ['TechnogymShoulderPress_ArmR::mat_1'], maxDistMm: 22, label: 'handleR' },
+          { body: 'pelvis', targetParts: ['TechnogymShoulderPress_Frame::mat_6'], maxDistMm: 25, label: 'seat' },
+          { body: 'chest', targetParts: ['TechnogymShoulderPress_Frame::mat_6'], maxDistMm: 28, label: 'backrest' },
+        ],
+        pecFlyMachine: [
+          { body: 'hand.L', targetParts: ['TechnogymPecFly_ArmL::mat_9'], maxDistMm: 22, label: 'handleL' },
+          { body: 'hand.R', targetParts: ['TechnogymPecFly_ArmR::mat_9'], maxDistMm: 22, label: 'handleR' },
+          { body: 'pelvis', targetParts: ['TechnogymPecFly_Frame::mat_7'], maxDistMm: 25, label: 'seat' },
+          { body: 'chest', targetParts: ['TechnogymPecFly_Frame::mat_7'], maxDistMm: 28, label: 'backrest' },
+        ],
+        reverseFlyMachine: [
+          // Frame is rotated 180 deg around Y, so athlete hand.L grips ArmR::mat_9 and hand.R grips ArmL::mat_9
+          { body: 'hand.L', targetParts: ['TechnogymPecFly_ArmR::mat_9'], maxDistMm: 22, label: 'revHandleL' },
+          { body: 'hand.R', targetParts: ['TechnogymPecFly_ArmL::mat_9'], maxDistMm: 22, label: 'revHandleR' },
+          { body: 'pelvis', targetParts: ['TechnogymPecFly_Frame::mat_7'], maxDistMm: 25, label: 'seat' },
+          { body: 'chest', targetParts: ['TechnogymPecFly_Frame::mat_7'], maxDistMm: 28, label: 'chestPad' },
+        ],
+        lateralRaiseMachine: [
+          { body: 'hand.L', targetParts: ['TechnogymLateralRaise_ArmL::mat_6'], maxDistMm: 22, label: 'gripPegL' },
+          { body: 'hand.R', targetParts: ['TechnogymLateralRaise_ArmR::mat_6'], maxDistMm: 22, label: 'gripPegR' },
+          { body: 'elbow.L', targetParts: ['TechnogymLateralRaise_ArmL::mat_0'], maxDistMm: 28, label: 'elbowPadL' },
+          { body: 'elbow.R', targetParts: ['TechnogymLateralRaise_ArmR::mat_0'], maxDistMm: 28, label: 'elbowPadR' },
+          { body: 'pelvis', targetParts: ['TechnogymLateralRaise_Frame::mat_0'], maxDistMm: 25, label: 'seat' },
+          { body: 'chest', targetParts: ['TechnogymLateralRaise_Frame::mat_0'], maxDistMm: 28, label: 'backrest' },
+        ],
+        isoRowMachine: [
+          { body: 'hand.L', targetParts: ['TechnogymIsoRow_ArmL::mat_1'], maxDistMm: 22, label: 'handleL' },
+          { body: 'hand.R', targetParts: ['TechnogymIsoRow_ArmR::mat_1'], maxDistMm: 22, label: 'handleR' },
+          { body: 'pelvis', targetParts: ['TechnogymIsoRow_Frame::mat_7'], maxDistMm: 25, label: 'seat' },
+          { body: 'chest', targetParts: ['TechnogymIsoRow_Frame::mat_7'], maxDistMm: 28, label: 'chestPad' },
+        ],
+        tbarRowMachine: [
+          { body: 'hand.L', targetParts: ['TechnogymTBarRow_Arm::mat_5'], maxDistMm: 22, label: 'handleL' },
+          { body: 'hand.R', targetParts: ['TechnogymTBarRow_Arm::mat_5'], maxDistMm: 22, label: 'handleR' },
+          { body: 'chest', targetParts: ['TechnogymTBarRow_Frame::mat_7'], maxDistMm: 25, label: 'chestPad' },
+          { body: 'foot.L', targetParts: ['TechnogymTBarRow_Frame::mat_2'], maxDistMm: 28, label: 'footplateL' },
+          { body: 'foot.R', targetParts: ['TechnogymTBarRow_Frame::mat_2'], maxDistMm: 28, label: 'footplateR' },
+        ],
+        leveragePulldownMachine: [
+          { body: 'hand.L', targetParts: ['TechnogymLeveragePulldown_ArmL::mat_3'], maxDistMm: 22, label: 'handleL' },
+          { body: 'hand.R', targetParts: ['TechnogymLeveragePulldown_ArmR::mat_3'], maxDistMm: 22, label: 'handleR' },
+          { body: 'pelvis', targetParts: ['TechnogymLeveragePulldown_Frame::mat_4'], maxDistMm: 25, label: 'seat' },
+          { body: 'thigh.L', targetParts: ['TechnogymLeveragePulldown_Frame::mat_4'], maxDistMm: 25, label: 'thighRollerL' },
+          { body: 'thigh.R', targetParts: ['TechnogymLeveragePulldown_Frame::mat_4'], maxDistMm: 25, label: 'thighRollerR' },
+        ],
+        pulloverMachine: [
+          { body: 'elbow.L', targetParts: ['TechnogymPullover_Arm::mat_8'], maxDistMm: 25, label: 'elbowPadL' },
+          { body: 'elbow.R', targetParts: ['TechnogymPullover_Arm::mat_8'], maxDistMm: 25, label: 'elbowPadR' },
+          { body: 'hand.L', targetParts: ['TechnogymPullover_Arm::mat_8'], maxDistMm: 30, label: 'armPadHandL' },
+          { body: 'hand.R', targetParts: ['TechnogymPullover_Arm::mat_8'], maxDistMm: 30, label: 'armPadHandR' },
+          { body: 'pelvis', targetParts: ['TechnogymPullover_Frame::mat_8'], maxDistMm: 25, label: 'seat' },
+          { body: 'chest', targetParts: ['TechnogymPullover_Frame::mat_8'], maxDistMm: 28, label: 'backrest' },
+        ],
+        armCurlMachine: [
+          { body: 'hand.L', targetParts: ['TechnogymArmCurl_Arm::mat_2'], maxDistMm: 22, label: 'ezHandleL' },
+          { body: 'hand.R', targetParts: ['TechnogymArmCurl_Arm::mat_2'], maxDistMm: 22, label: 'ezHandleR' },
+          { body: 'upperArm.L', targetParts: ['TechnogymArmCurl_Frame::mat_5'], maxDistMm: 28, label: 'preacherPadL' },
+          { body: 'upperArm.R', targetParts: ['TechnogymArmCurl_Frame::mat_5'], maxDistMm: 28, label: 'preacherPadR' },
+          { body: 'pelvis', targetParts: ['TechnogymArmCurl_Frame::mat_5'], maxDistMm: 25, label: 'seat' },
+        ],
+        armExtensionMachine: [
+          { body: 'hand.L', targetParts: ['TechnogymArmExtension_Arm::mat_0'], maxDistMm: 22, label: 'handleL' },
+          { body: 'hand.R', targetParts: ['TechnogymArmExtension_Arm::mat_0'], maxDistMm: 22, label: 'handleR' },
+          { body: 'pelvis', targetParts: ['TechnogymArmExtension_Frame::mat_1'], maxDistMm: 25, label: 'seat' },
+          { body: 'chest', targetParts: ['TechnogymArmExtension_Frame::mat_1'], maxDistMm: 28, label: 'backrest' },
+        ],
+        seatedDipMachine: [
+          { body: 'hand.L', targetParts: ['TechnogymSeatedDip_ArmL::mat_0'], maxDistMm: 22, label: 'handleL' },
+          { body: 'hand.R', targetParts: ['TechnogymSeatedDip_ArmR::mat_0'], maxDistMm: 22, label: 'handleR' },
+          { body: 'pelvis', targetParts: ['TechnogymSeatedDip_Frame::mat_7'], maxDistMm: 25, label: 'seat' },
+          { body: 'thigh.L', targetParts: ['TechnogymSeatedDip_Frame::mat_7'], maxDistMm: 25, label: 'thighRollerL' },
+          { body: 'thigh.R', targetParts: ['TechnogymSeatedDip_Frame::mat_7'], maxDistMm: 25, label: 'thighRollerR' },
+        ],
+        assistedPullupMachine: [
+          { body: 'hand.L', targetParts: ['TechnogymAssistedChinDip_Frame::mat_2'], maxDistMm: 22, label: 'pullupBarL' },
+          { body: 'hand.R', targetParts: ['TechnogymAssistedChinDip_Frame::mat_2'], maxDistMm: 22, label: 'pullupBarR' },
+          ...(m.lastMode === 'standing'
+            ? [
+                { body: 'foot.L', targetParts: ['TechnogymAssistedChinDip_Pad::mat_12'], maxDistMm: 25, label: 'standPadL' },
+                { body: 'foot.R', targetParts: ['TechnogymAssistedChinDip_Pad::mat_12'], maxDistMm: 25, label: 'standPadR' },
+              ]
+            : [
+                { body: 'knee.L', targetParts: ['TechnogymAssistedChinDip_Pad::mat_12'], maxDistMm: 25, label: 'kneePadL' },
+                { body: 'knee.R', targetParts: ['TechnogymAssistedChinDip_Pad::mat_12'], maxDistMm: 25, label: 'kneePadR' },
+              ]),
+        ],
+        assistedDipMachine: [
+          { body: 'hand.L', targetParts: ['TechnogymAssistedChinDip_Frame::mat_2'], maxDistMm: 22, label: 'dipBarL' },
+          { body: 'hand.R', targetParts: ['TechnogymAssistedChinDip_Frame::mat_2'], maxDistMm: 22, label: 'dipBarR' },
+          { body: 'knee.L', targetParts: ['TechnogymAssistedChinDip_Pad::mat_12'], maxDistMm: 25, label: 'kneePadL' },
+          { body: 'knee.R', targetParts: ['TechnogymAssistedChinDip_Pad::mat_12'], maxDistMm: 25, label: 'kneePadR' },
+        ],
+      };
+
+      // Explicit cushionBodies so limbs legitimately resting against padded arm/elbow/preacher cushions
+      // allow soft flush contact while metal frame/arm struts remain 100% unexempted!
+      const CUSHION_BODIES_BY_KIND = {
+        lateralRaiseMachine: {
+          'TechnogymLateralRaise_ArmL::mat_0': ['upperArm.L', 'elbow.L', 'forearm.L'],
+          'TechnogymLateralRaise_ArmR::mat_0': ['upperArm.R', 'elbow.R', 'forearm.R'],
+        },
+        pulloverMachine: {
+          'TechnogymPullover_Arm::mat_8': ['upperArm.L', 'upperArm.R', 'elbow.L', 'elbow.R', 'forearm.L', 'forearm.R'],
+        },
+        armCurlMachine: {
+          'TechnogymArmCurl_Frame::mat_5': ['upperArm.L', 'upperArm.R', 'elbow.L', 'elbow.R', 'chest', 'pelvis', 'thigh.L', 'thigh.R'],
+        },
+      };
 
       return {
         groundedParts: [m.frameGroup.name],
         cushionMeshes: CUSHION_BY_KIND[kind] || [],
-        gripParts,
+        cushionBodies: CUSHION_BODIES_BY_KIND[kind] || undefined,
+        gripParts: GRIP_BY_KIND[kind] || [],
         footplateParts: FOOTPLATE_BY_KIND[kind] || [],
         rollerParts: ROLLER_BY_KIND[kind] || [],
+        contactTargets: CONTACT_TARGETS_BY_KIND[kind] || [],
         movingParts,
       };
     },

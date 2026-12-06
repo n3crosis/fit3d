@@ -226,78 +226,56 @@ function finalizeAndSave(
 }
 
 // ============================================================================
-// 1. STATIONARY BIKE (`bike_rev.glb`)
+// 1. STATIONARY BIKE (`technogym_cycle.glb` — basic zero-TV My-line upright bike, strict 1:1!)
 //    -> cm_bike_frame.glb, cm_bike_crank.glb, cm_bike_pedal_l.glb, cm_bike_pedal_r.glb
 // ============================================================================
 function buildStationaryBikeAssets() {
-  console.log('\n[1/7] Building Stationary Bike (Bike REV.glb) ...');
-  const raw = loadGlbDoc(resolveSourceGlb('bike_rev.glb'));
+  console.log('\n[1/7] Building Stationary Bike (Technogym Cycle.glb, strict 1:1 scale=1.0) ...');
+  const raw = loadGlbDoc(resolveSourceGlb('technogym_cycle.glb'));
   const exp = explodeDocComponents(raw, 2e-4);
 
-  // Raw bike already faces +Z (saddle at -Z, console & handlebars at +Z, floor at Y=0).
-  // Crank axle center measured from bottom-bracket hubs (node_11_c0/c1) & opposing crank arms:
-  const CRANK_CENTER = [0, 0.297, -0.184];
-  // Pedal spindles:
-  //   Left (+X): (+0.0905, 0.365, -0.030)  -> rel = (+0.0905, +0.068, +0.154), R = 0.16835 m, angle = +23.82 deg
-  //   Right (-X): (-0.0905, 0.229, -0.338) -> rel = (-0.0905, -0.068, -0.154)
-  const SPINDLE_L = [0.0905, 0.365, -0.030];
-  const SPINDLE_R = [-0.0905, 0.229, -0.338];
-  const CRANK_DY = SPINDLE_L[1] - CRANK_CENTER[1]; // +0.068
-  const CRANK_DZ = SPINDLE_L[2] - CRANK_CENTER[2]; // +0.154
-  const CRANK_RADIUS = Math.hypot(CRANK_DY, CRANK_DZ); // 0.16835 m
-  const CRANK_REST_ANGLE = Math.atan2(CRANK_DY, CRANK_DZ); // +0.4158 rad (+23.82 deg)
+  // Raw Technogym Cycle has saddle at +Z and handlebars/phone-ledge at -Z -> rotateY(PI) so athlete faces +Z!
+  // Exact bottom-bracket axle in raw coords: `(0, 0.297, +0.184)` -> world `(0, 0.297, -0.184)`!
+  // Left pedal (raw -X -> world +X): spindle at raw `[-0.0905, 0.365, +0.030]` -> world `[+0.0905, 0.365, -0.030]`!
+  // Right pedal (raw +X -> world -X): spindle at raw `[+0.0905, 0.229, +0.338]` -> world `[-0.0905, 0.229, -0.338]`!
+  const CRANK_CENTER_RAW = [0, 0.297, 0.184];
+  const SPINDLE_L_RAW = [-0.0905, 0.365, 0.030];
+  const SPINDLE_R_RAW = [0.0905, 0.229, 0.338];
+  const CRANK_DY = SPINDLE_L_RAW[1] - CRANK_CENTER_RAW[1]; // +0.068
+  const CRANK_DZ_WORLD = -(SPINDLE_L_RAW[2] - CRANK_CENTER_RAW[2]); // +0.154 (after rotY=PI)
+  const CRANK_RADIUS = Math.hypot(CRANK_DY, CRANK_DZ_WORLD); // 0.16835 m
+  const CRANK_REST_ANGLE = Math.atan2(CRANK_DY, CRANK_DZ_WORLD); // +0.4158 rad (+23.82 deg)
 
   const crankParts = [];
-  const pedalLParts = [];
-  const pedalRParts = [];
+  const pedalLParts = []; // raw -X -> world +X
+  const pedalRParts = []; // raw +X -> world -X
   const frameParts = [];
 
   for (const p of exp.parts) {
     const b = p.bounds;
     const cx = b.center[0], cy = b.center[1], cz = b.center[2];
+    const tris = p.indices.length / 3;
 
-    // Bottom bracket hub disks (mat 11) + crank arms (node_3_c5, node_7_c2) + spindles (node_7_c1, node_7_c3)
-    const isHub = p.materialIndex === 11;
+    // Crank disks (`node_14_c0/c1`) + left/right crank arms (`node_9_c2`, `node_10_c3`) + crank bolts
+    const isHub = p.materialIndex === 14 && cy > 0.22 && cy < 0.38 && cz > 0.10 && cz < 0.27;
     const isCrankArm =
-      (p.materialIndex === 3 && Math.abs(cx + 0.0705) < 0.025 && cy > 0.22 && cy < 0.34 && cz > -0.30 && cz < -0.20) ||
-      (p.materialIndex === 7 && Math.abs(cx - 0.0705) < 0.025 && cy > 0.27 && cy < 0.37 && cz > -0.18 && cz < -0.06);
-    const isSpindle =
-      p.materialIndex === 7 && b.size[0] < 0.03 && b.size[1] < 0.03 && cy > 0.20 && cy < 0.40 && Math.abs(cx) > 0.075;
+      (p.materialIndex === 9 && cx < -0.04 && cx > -0.10 && cy > 0.24 && cy < 0.40 && cz > -0.02 && cz < 0.25) ||
+      (p.materialIndex === 10 && cx > 0.04 && cx < 0.10 && cy > 0.19 && cy < 0.36 && cz > 0.12 && cz < 0.38);
 
-    // Left (+X) pedal platform, endcaps & reflectors (omit closed over-instep plastic toe-cage arch `tris===692`
-    // so rider's shoes rest cleanly flush on commercial flat platform spin pedals with 0 instep/shin piercing!)
-    const isToeCage =
-      (p.indices.length / 3 === 692) &&
-      ((cx > 0.088 && cy > 0.25 && cy < 0.46) || (cx < -0.088 && cy > 0.12 && cy < 0.34));
-    const isPedalL =
-      !isCrankArm &&
-      !isSpindle &&
-      !isToeCage &&
-      cx > 0.088 &&
-      cy > 0.25 &&
-      cy < 0.46 &&
-      cz > -0.13 &&
-      cz < 0.05;
+    // Omit closed over-instep plastic toe-cage strap arch (`tris === 1384` `node_8_c6` / `node_10_c1`)
+    // so rider's shoes rest cleanly flat on the commercial platform pedals with 0 instep/toe piercing!
+    const isToeCage = tris === 1384 && Math.abs(cx) > 0.10 && cy < 0.44;
+    const isPedalL = !isCrankArm && !isHub && !isToeCage && cx < -0.085 && cy > 0.26 && cy < 0.45 && cz > -0.05 && cz < 0.14;
+    const isPedalR = !isCrankArm && !isHub && !isToeCage && cx > 0.085 && cy > 0.14 && cy < 0.32 && cz > 0.24 && cz < 0.44;
 
-    // Right (-X) pedal platform, endcaps & reflectors
-    const isPedalR =
-      !isCrankArm &&
-      !isSpindle &&
-      !isToeCage &&
-      cx < -0.088 &&
-      cy > 0.12 &&
-      cy < 0.34 &&
-      cz > -0.44 &&
-      cz < -0.25;
-
-    if (isHub || isCrankArm || isSpindle) {
+    if (isHub || isCrankArm) {
       crankParts.push(p);
     } else if (isPedalL) {
       pedalLParts.push(p);
     } else if (isPedalR) {
       pedalRParts.push(p);
     } else if (isToeCage) {
-      // Stripped cleanly (platform pedals!)
+      // Stripped cleanly (open flat commercial platform pedals)
     } else {
       frameParts.push(p);
     }
@@ -311,18 +289,28 @@ function buildStationaryBikeAssets() {
   const pedalLDoc = cloneDoc(raw, pedalLParts);
   const pedalRDoc = cloneDoc(raw, pedalRParts);
 
-  // Lower saddle + chrome seatpost cleanly down the seat-tube slope (ΔY = -0.185 m, ΔZ = +0.060 m)
-  // so saddle top sits at Y = 0.843 m (ergonomically ideal for 1.71 m HumanBodyRig with 0 inner-thigh sink!)
-  const SADDLE_DROP_Y = -0.185;
-  const SADDLE_DROP_Z = 0.060;
+  // Rotate frame 180 deg around Y (strict 1:1 `scale = 1.0`, athlete sits at -Z facing +Z!) and ground Y = 0
+  transformDoc(frameDoc, { rotateY: Math.PI, groundY: 0 });
+  const rawBounds = computeDocBounds(raw);
+  const dyFrame = -rawBounds.min[1];
+  const crankCenterWorld = [0, CRANK_CENTER_RAW[1] + dyFrame, -CRANK_CENTER_RAW[2]];
+
+  // Slide the real telescoping saddle + seatpost cleanly DOWN the seat tube (`ΔY = -0.178 m, ΔZ = +0.062 m`)
+  // so saddle top sits at Y = 0.850 m (ideal 1.71 m leg extension at strict 1:1 scale!)
+  const SADDLE_DROP_Y = -0.178;
+  const SADDLE_DROP_Z = 0.062;
+  const bikeSaddleMatIdx = frameDoc.materials.length;
+  frameDoc.materials.push({
+    name: 'CM_BikeSaddleCushion',
+    pbrMetallicRoughness: { baseColorFactor: [0.04, 0.042, 0.048, 1.0], metallicFactor: 0.06, roughnessFactor: 0.82 },
+  });
   let loweredSaddleCount = 0;
   for (const p of frameDoc.parts) {
     const b = p.bounds;
-    // Saddle cushion, rails, clamp, chrome post (everything above seat-tube collar Y > 0.72 and rear Z < -0.18)
-    // Plus seatpost extension part `node_3_c2` (Y=0.651..0.970, Z=-0.421..-0.217)
     const isSaddleAssembly =
-      (b.min[1] > 0.72 && b.max[2] < -0.18) ||
-      (b.min[1] > 0.64 && b.max[1] > 0.90 && b.max[2] < -0.18);
+      (b.min[1] > 0.64 && b.max[2] < -0.18) ||
+      (p.materialIndex === 5 && b.max[2] < -0.18) ||
+      (p.materialIndex === 6 && b.max[2] < -0.18);
     if (isSaddleAssembly) {
       const pos = p.positions;
       for (let i = 0; i < pos.length; i += 3) {
@@ -330,48 +318,59 @@ function buildStationaryBikeAssets() {
         pos[i + 2] += SADDLE_DROP_Z;
       }
       p.bounds = computeBounds(pos);
+      if (p.materialIndex === 5 || (p.materialIndex === 8 && p.bounds.size[0] > 0.16)) {
+        p.materialIndex = bikeSaddleMatIdx;
+        p.forceProtect = true;
+      }
       loweredSaddleCount++;
     }
   }
-  console.log(`  Lowered ${loweredSaddleCount} saddle/seatpost components by dY=${SADDLE_DROP_Y}, dZ=+${SADDLE_DROP_Z}`);
+  console.log(`  Lowered ${loweredSaddleCount} Technogym Cycle saddle/seatpost parts (dedicated saddle mat_${bikeSaddleMatIdx})`);
 
-  // Ground frame strictly at Y = 0.000 m
-  const fb0 = computeDocBounds(frameDoc);
-  const dyFrame = -fb0.min[1];
-  if (Math.abs(dyFrame) > 1e-6) {
-    transformDoc(frameDoc, { translate: [0, dyFrame, 0] });
+  // Assign a dedicated grip material EXCLUSIVELY to the outer handlebar grip sleeves (`|cx| > 0.22, cy > 1.12, cz > 0.26`)!
+  const bikeGripMatIdx = frameDoc.materials.length;
+  frameDoc.materials.push({
+    name: 'CM_BikeHandlebarGrip',
+    pbrMetallicRoughness: { baseColorFactor: [0.05, 0.052, 0.058, 1.0], metallicFactor: 0.10, roughnessFactor: 0.78 },
+  });
+  let bikeGripTagged = 0;
+  for (const p of frameDoc.parts) {
+    const b = p.bounds;
+    if (p.materialIndex === 8 && Math.abs(b.center[0]) > 0.22 && b.center[1] > 1.12 && b.center[2] > 0.26) {
+      p.materialIndex = bikeGripMatIdx;
+      p.forceProtect = true;
+      bikeGripTagged++;
+    }
   }
-  const crankCenterWorld = [CRANK_CENTER[0], CRANK_CENTER[1] + dyFrame, CRANK_CENTER[2]];
+  console.log(`  Tagged ${bikeGripTagged} bike handlebar grip parts as dedicated mat_${bikeGripMatIdx}`);
 
-  // Crank: shift axle to origin (0,0,0), then rotateX(+CRANK_REST_ANGLE) so at rotX=0,
-  // Left (+X) crank pin sits strictly at (+0.0905, 0, +CRANK_RADIUS) (3 o'clock / +Z forward)!
-  // Verify: in Three.js right-handed rotX(+a), y' = y*cos(a) - z*sin(a), z' = y*sin(a) + z*cos(a).
-  // For (y=+0.068, z=+0.154) and a = atan2(0.068, 0.154): y' = 0, z' = +0.16835! Exact!
+  // Crank: shift axle to (0,0,0), rotateY(PI), then rotateX(+CRANK_REST_ANGLE) so rotX=0 puts L (+X) pin at +Z!
   transformDoc(crankDoc, {
-    preTranslate: [-CRANK_CENTER[0], -CRANK_CENTER[1], -CRANK_CENTER[2]],
-    rotateX: CRANK_REST_ANGLE,
+    preTranslate: [-CRANK_CENTER_RAW[0], -CRANK_CENTER_RAW[1], -CRANK_CENTER_RAW[2]],
+    rotateY: Math.PI,
   });
+  transformDoc(crankDoc, { rotateX: CRANK_REST_ANGLE });
 
-  // Pedals: center each pedal at its spindle Y/Z and pedal-platform X center (`±0.157 m`),
-  // level flat horizontally (remove slight 4.4° CAD tilt), so origin (0,0,0) IS the pedal spindle center
-  // along the pedal centerline X = ±0.157 m!
+  // Pedals: center each flat platform pedal at its spindle Y/Z and pedal centerline X = ±0.157 m, leveled flat!
   const PEDAL_CENTER_X = 0.157;
-  const PEDAL_TILT_FIX = -0.077; // levels platform flat (zMin y=0.373 -> zMax y=0.363 over 0.129m)
+  const PEDAL_TILT_FIX = -0.077;
   transformDoc(pedalLDoc, {
-    preTranslate: [-PEDAL_CENTER_X, -SPINDLE_L[1], -SPINDLE_L[2]],
-    rotateX: PEDAL_TILT_FIX,
+    preTranslate: [PEDAL_CENTER_X, -SPINDLE_L_RAW[1], -SPINDLE_L_RAW[2]],
+    rotateY: Math.PI,
   });
+  transformDoc(pedalLDoc, { rotateX: PEDAL_TILT_FIX });
   transformDoc(pedalRDoc, {
-    preTranslate: [PEDAL_CENTER_X, -SPINDLE_R[1], -SPINDLE_R[2]],
-    rotateX: PEDAL_TILT_FIX,
+    preTranslate: [-PEDAL_CENTER_X, -SPINDLE_R_RAW[1], -SPINDLE_R_RAW[2]],
+    rotateY: Math.PI,
   });
+  transformDoc(pedalRDoc, { rotateX: PEDAL_TILT_FIX });
 
-  // Measure exact saddle top & pedal sole top after transforms
+  // Measure exact saddle top & center Z
   let saddleTopY = -9, saddleCenterZ = 0, sN = 0;
   for (const p of frameDoc.parts) {
-    if (p.materialIndex === 4 && p.bounds.min[1] > 0.72 && p.bounds.max[2] < -0.14) {
+    if (p.materialIndex === bikeSaddleMatIdx) {
       for (let i = 0; i < p.positions.length; i += 3) {
-        if (Math.abs(p.positions[i]) < 0.05 && p.positions[i + 1] > 0.80) {
+        if (Math.abs(p.positions[i]) < 0.05 && p.positions[i + 1] > 0.78) {
           if (p.positions[i + 1] > saddleTopY) saddleTopY = p.positions[i + 1];
           saddleCenterZ += p.positions[i + 2];
           sN++;
@@ -380,37 +379,36 @@ function buildStationaryBikeAssets() {
     }
   }
   const pedalLBounds = computeDocBounds(pedalLDoc);
-  // Platform top sits ~0.015 m above spindle center (toe-strap arches higher over forefoot)
-  const pedalSoleOffsetY = 0.015;
+  const pedalSoleOffsetY = Math.max(0.014, pedalLBounds.max[1]);
 
   const fRes = finalizeAndSave(frameDoc, 'cm_bike_frame.glb', {
-    targetTris: 6200,
-    protectTris: 260,
-    dropTinyDim: 0.018,
-    error: 0.022,
-    maxDim: 256,
-    jpegQuality: 76,
+    targetTris: 5800,
+    protectTris: 140,
+    dropTinyDim: 0.022,
+    error: 0.028,
+    maxDim: 192,
+    jpegQuality: 72,
     alreadyExploded: true,
   });
   const cRes = finalizeAndSave(crankDoc, 'cm_bike_crank.glb', {
-    targetTris: 1400,
-    protectTris: 450,
-    dropTinyDim: 0.01,
-    error: 0.015,
-    maxDim: 128,
-    alreadyExploded: true,
-  });
-  const pLRes = finalizeAndSave(pedalLDoc, 'cm_bike_pedal_l.glb', {
-    targetTris: 1000,
+    targetTris: 1200,
     protectTris: 300,
     dropTinyDim: 0.01,
     error: 0.018,
     maxDim: 128,
     alreadyExploded: true,
   });
+  const pLRes = finalizeAndSave(pedalLDoc, 'cm_bike_pedal_l.glb', {
+    targetTris: 600,
+    protectTris: 200,
+    dropTinyDim: 0.01,
+    error: 0.018,
+    maxDim: 128,
+    alreadyExploded: true,
+  });
   const pRRes = finalizeAndSave(pedalRDoc, 'cm_bike_pedal_r.glb', {
-    targetTris: 1000,
-    protectTris: 300,
+    targetTris: 600,
+    protectTris: 200,
     dropTinyDim: 0.01,
     error: 0.018,
     maxDim: 128,
@@ -420,115 +418,81 @@ function buildStationaryBikeAssets() {
   return {
     files: [fRes, cRes, pLRes, pRRes],
     meta: {
-      saddleTopY: fmt(saddleTopY > 0 ? saddleTopY : 0.873),
-      saddleSeatY: fmt(0.855),
-      saddleZ: fmt(sN ? saddleCenterZ / sN : -0.320),
+      saddleTopY: fmt(saddleTopY > 0 ? saddleTopY : 0.850),
+      saddleSeatY: fmt(saddleTopY > 0 ? saddleTopY : 0.850),
+      saddleZ: fmt(sN ? saddleCenterZ / sN : -0.308),
       crankCenter: crankCenterWorld.map(fmt),
       crankRadius: fmt(CRANK_RADIUS),
       pedalX: fmt(PEDAL_CENTER_X),
       pedalSoleOffsetY: fmt(pedalSoleOffsetY),
       pedalBoundsLocal: { min: pedalLBounds.min.map(fmt), max: pedalLBounds.max.map(fmt) },
-      handlebarGripL: [0.252, 1.168, 0.305],
-      handlebarGripR: [-0.252, 1.168, 0.305],
-      handlebarTopGripL: [0.250, 1.195, 0.315],
-      handlebarTopGripR: [-0.250, 1.195, 0.315],
+      handlebarGripL: [0.252, 1.195, 0.315],
+      handlebarGripR: [-0.252, 1.195, 0.315],
+      handlebarTopGripL: [0.252, 1.210, 0.315],
+      handlebarTopGripR: [-0.252, 1.210, 0.315],
+      saddleMatName: `mat_${bikeSaddleMatIdx}`,
+      gripMatName: `mat_${bikeGripMatIdx}`,
     },
   };
 }
 
 // ============================================================================
-// 2. ELLIPTICAL / CROSS TRAINER (`artis_synchro.glb`)
+// 2. ELLIPTICAL / CROSS TRAINER (`technogym_elliptical.glb` — basic zero-TV My-line, strict 1:1!)
 //    -> cm_elliptical_frame.glb, cm_elliptical_arm_l/r.glb, cm_elliptical_pedal_l/r.glb
 // ============================================================================
 function buildEllipticalAssets() {
-  console.log('\n[2/7] Building Elliptical / Cross Trainer (Artis Synchro.glb) ...');
-  const raw = loadGlbDoc(resolveSourceGlb('artis_synchro.glb'));
+  console.log('\n[2/7] Building Elliptical / Cross Trainer (Technogym Elliptical.glb, strict 1:1 scale=1.0) ...');
+  const raw = loadGlbDoc(resolveSourceGlb('technogym_elliptical.glb'));
   const exp = explodeDocComponents(raw, 2e-4);
 
-  // Raw Artis Synchro has console at -Z and rear flywheel at +Z, plus a slight -0.007m X offset.
-  // We apply preTranslate [+0.007, 0, 0] + rotateY(PI) so athlete faces +Z (console at +Z, flywheel at -Z)!
-  const X_SHIFT_RAW = 0.007;
-  // Upper arm pivot axle in raw coords (after X shift -> X=0, Y=1.035, Z_raw=-0.745 -> world Z=+0.745):
-  const ARM_PIVOT_RAW = [-X_SHIFT_RAW, 1.035, -0.745];
+  // Raw Technogym Elliptical ALREADY faces +Z (phone ledge console at Z=+0.23, front arm mast at Z=+0.26,
+  // pedals at Z=-0.59..-0.19)! Shift +0.39 m in Z so standing athlete centers squarely around world Z = 0.00!
+  const Z_SHIFT_WORLD = 0.39;
+  const ARM_PIVOT_RAW = [0, 0.985, 0.260];
 
-  // Classify exploded components in RAW space (before rotY=PI):
-  //   - Raw -X arm becomes Left (+X) arm after rotY=PI
-  //   - Raw +X arm becomes Right (-X) arm after rotY=PI
-  const armLParts = []; // raw -X arm
-  const armRParts = []; // raw +X arm
-  const flatPedalParts = []; // raw +X horizontal pedal tray + 18 tread ribs (node_2_c32..c51 + trimmed tray of node_3_c3)
+  const armLParts = []; // raw +X moving swing arm
+  const armRParts = []; // raw -X moving swing arm
+  const flatPedalParts = []; // raw -X horizontal foot platform (`node_1_c29` + `node_1_c4`)
   const frameParts = [];
 
   for (const p of exp.parts) {
     const b = p.bounds;
     const cx = b.center[0], cy = b.center[1], cz = b.center[2];
-    const tris = p.indices.length / 3;
 
-    // 1. Moving upper swing arms (raw -X -> L, raw +X -> R):
-    //    Main tubular swing arms: node_0_c1 (1434t, -X) & node_0_c4 (1474t, +X)
-    //    Upper silver/grey hand-grip sleeves: node_6_c0/c1 (-X) & node_6_c2/c3 (+X)
-    //    Upper top cap buttons: node_2_c56 (-X) & node_2_c1 (+X)
-    //    Lower arm pivot caps: node_2_c54 (-X) & node_2_c6 (+X)
+    // 1. Flat rear footplate (`node_1_c29` & `node_1_c4`: cx≈-0.126, y=[0.24..0.33], z=[-0.38..0.00])
+    const isFlatPedal =
+      p.materialIndex === 1 && cx < -0.08 && cx > -0.16 && cy > 0.23 && cy < 0.34 && cz < -0.05 && cz > -0.35;
+    // 2. Tilted opposing footplate (`node_1_c1`) + long moving stride beams (`node_1_c36/41/43/23`) + roller joints
+    const isStrideBeamOrTiltedPedal =
+      (p.materialIndex === 1 && cx > 0.08 && cx < 0.16 && cy > 0.28 && cy < 0.42 && cz < -0.35) ||
+      (p.materialIndex === 1 && b.size[2] > 0.65 && cy > 0.15 && cy < 0.62 && Math.abs(cx) > 0.07) ||
+      (Math.abs(cx) > 0.18 && cy > 0.14 && cy < 0.40 && (cz > 0.55 || cz < 0.36));
+
+    // 3. Moving Left (+X) & Right (-X) swing arms (upper rubber grip + silver trim + mid-arm + lower link)
     const isArmL =
-      (p.materialIndex === 0 && tris > 1300 && cx < -0.15) ||
-      (p.materialIndex === 6 && cx < -0.20) ||
-      (p.materialIndex === 2 && cx < -0.25 && cy > 1.40) ||
-      (p.materialIndex === 2 && cx < -0.20 && cy > 0.15 && cy < 0.22 && cz < -0.85);
+      !isStrideBeamOrTiltedPedal &&
+      cx > 0.175 &&
+      cy > 0.14 &&
+      b.min[2] > 0.04 &&
+      b.max[2] < 0.40 &&
+      (cy > 0.96 || (cy > 0.40 && b.max[1] > 0.90));
     const isArmR =
-      (p.materialIndex === 0 && tris > 1300 && cx > 0.15) ||
-      (p.materialIndex === 6 && cx > 0.20) ||
-      (p.materialIndex === 2 && cx > 0.20 && cy > 1.40) ||
-      (p.materialIndex === 2 && cx > 0.25 && cy > 0.15 && cy < 0.22 && cz < -0.50);
-
-    // 2. Moving pedal beams, footplates, tread ribs & lower linkage struts (all stripped from static frame!):
-    //    - Flat pedal deck on raw +X (`node_2_c32` + 18 tread ribs `node_2_c34..c51` at Y=0.253, X=[0.02..0.21])
-    const isFlatPedalTread =
-      p.materialIndex === 2 &&
-      b.min[0] > 0.01 &&
-      b.max[0] < 0.22 &&
-      b.min[1] > 0.24 &&
-      b.max[1] < 0.27 &&
-      b.min[2] > -0.15 &&
-      b.max[2] < 0.27;
-    //    - Tilted pedal deck on raw -X (`node_2_c0` + 18 tread ribs `node_2_c12..c29` at Y=0.28..0.40, X=[-0.22..-0.03])
-    const isTiltedPedalTread =
-      p.materialIndex === 2 &&
-      b.min[0] > -0.23 &&
-      b.max[0] < -0.02 &&
-      b.min[1] > 0.27 &&
-      b.max[1] < 0.41 &&
-      b.min[2] > -0.55 &&
-      b.max[2] < -0.14;
-    //    - Long stride beams `node_3_c0` (raw -X) & `node_3_c3` (raw +X)
-    const isStrideBeamR = p.materialIndex === 3 && tris === 745 && cx > 0.0;
-    const isStrideBeamL = p.materialIndex === 3 && tris === 745 && cx < 0.0;
-    //    - Lower connecting links & wheel carriages moving with stride beams:
-    //      `node_0_c3`, `node_0_c5`, `node_3_c5`, `node_3_c6`, `node_4_c2..c5` (track rollers),
-    //      `node_2_c3/c7/c9/c10/c31/c33/c55/c57/c61/c63`, `node_2_c8/c30` (flywheel crank pins)
-    const isLowerLink =
-      (p.materialIndex === 0 && (tris === 164)) ||
-      (p.materialIndex === 3 && (tris === 141)) ||
-      (p.materialIndex === 4 && tris === 636) ||
-      (p.materialIndex === 2 &&
-        Math.abs(cx) > 0.13 &&
-        cy > 0.06 &&
-        cy < 0.25 &&
-        cz > -0.65 &&
-        cz < -0.02) ||
-      (p.materialIndex === 2 && Math.abs(cx) > 0.13 && cy > 0.19 && cy < 0.60 && cz > 0.45);
+      !isStrideBeamOrTiltedPedal &&
+      cx < -0.175 &&
+      cy > 0.14 &&
+      b.min[2] > -0.10 &&
+      b.max[2] < 0.78 &&
+      (cy > 0.96 || (cy > 0.40 && b.max[1] > 0.90));
 
     if (isArmL) {
+      if (cy > 1.25) p._isEllipGrip = true;
       armLParts.push(p);
     } else if (isArmR) {
       armRParts.push(p);
-    } else if (isFlatPedalTread) {
+    } else if (isFlatPedal) {
       flatPedalParts.push(p);
-    } else if (isStrideBeamR) {
-      // Keep ONLY the sleek under-footplate cradle portion (`z in [-0.18, +0.28]`) of `node_3_c3` for the pedal tray!
-      const trayDoc = filterDocTriangles(cloneDoc(raw, [p]), (_x, _y, z) => z >= -0.185 && z <= 0.285);
-      if (trayDoc.parts.length > 0) flatPedalParts.push(...trayDoc.parts);
-    } else if (isTiltedPedalTread || isStrideBeamL || isLowerLink) {
-      // Stripped from static frame (replaced by clean symmetric orbiting pedals + dynamic linkage bars!)
+    } else if (isStrideBeamOrTiltedPedal) {
+      // Stripped cleanly from static frame (replaced by symmetric orbiting pedals + dynamic linkage bars!)
     } else {
       frameParts.push(p);
     }
@@ -539,38 +503,41 @@ function buildEllipticalAssets() {
 
   const frameDoc = cloneDoc(raw, frameParts);
   const armLDoc = cloneDoc(raw, armLParts);
-  const armRDoc = cloneDoc(raw, armRParts);
   const pedalRDoc = cloneDoc(raw, flatPedalParts);
 
-  // Transform static frame: center X, rotate 180 deg around Y (athlete faces +Z), ground Y = 0.000
-  transformDoc(frameDoc, {
-    preTranslate: [X_SHIFT_RAW, 0, 0],
-    rotateY: Math.PI,
-    groundY: 0,
+  // Transform static frame at strict 1:1 `scale = 1.0`, grounded at Y = 0.000, shifted +0.39 m in Z!
+  transformDoc(frameDoc, { groundY: 0, translate: [0, 0, Z_SHIFT_WORLD] });
+  const rawBounds = computeDocBounds(raw);
+  const dyFrame = -rawBounds.min[1];
+  const armPivotWorld = [0, ARM_PIVOT_RAW[1] + dyFrame, ARM_PIVOT_RAW[2] + Z_SHIFT_WORLD];
+
+  // Tag ONLY the upper vertical rubber grip sleeve on `armLDoc` as dedicated `mat_9` before un-rotating & mirroring!
+  const ellipGripMatIdx = armLDoc.materials.length;
+  armLDoc.materials.push({
+    name: 'CM_EllipticalHandleGrip',
+    pbrMetallicRoughness: { baseColorFactor: [0.045, 0.048, 0.054, 1.0], metallicFactor: 0.10, roughnessFactor: 0.78 },
   });
-  const fb0 = computeDocBounds(raw);
-  const dyFrame = -fb0.min[1];
+  for (const p of armLDoc.parts) {
+    if (p._isEllipGrip || p.bounds.center[1] > 1.26) {
+      p.materialIndex = ellipGripMatIdx;
+      p.forceProtect = true;
+    }
+  }
 
-  // World-space upper pivot axle (after X shift & rotY=PI)
-  const armPivotWorld = [0, ARM_PIVOT_RAW[1] + dyFrame, -ARM_PIVOT_RAW[2]]; // [0, 1.035, +0.745]
-
-  // Un-rotate armL around pivot to symmetric neutral pose (rotX = 0), then mirror across X
-  // to guarantee 100.0% exact Left/Right symmetry for `cm_elliptical_arm_r.glb`!
-  const HALF_SWING_RAD = 0.2208;
+  // Un-rotate armL by -15.6 deg around `ARM_PIVOT_RAW` to exact vertical neutral pose (rotX = 0),
+  // then mirror across X for 100.0% exact Left/Right symmetry!
+  const HALF_SWING_RAD = -15.6 * (Math.PI / 180);
   transformDoc(armLDoc, {
     preTranslate: [-ARM_PIVOT_RAW[0], -ARM_PIVOT_RAW[1], -ARM_PIVOT_RAW[2]],
-    rotateY: Math.PI,
+    rotateX: HALF_SWING_RAD,
   });
-  transformDoc(armLDoc, { rotateX: HALF_SWING_RAD });
-
   const armRDocSym = cloneDoc(armLDoc);
   mirrorDocX(armRDocSym);
 
-  // Measure exact neutral hand-grip centers (material 6 = silver handgrip sleeve) on both arms!
   const measureGripCenter = (doc) => {
     let sx = 0, sy = 0, sz = 0, n = 0;
     for (const p of doc.parts) {
-      if (p.materialIndex === 6) {
+      if (p.materialIndex === ellipGripMatIdx) {
         for (let i = 0; i < p.positions.length; i += 3) {
           sx += p.positions[i];
           sy += p.positions[i + 1];
@@ -579,69 +546,66 @@ function buildEllipticalAssets() {
         }
       }
     }
-    return n ? [sx / n, sy / n, sz / n] : [0, 0.456, -0.276];
+    return n ? [sx / n, sy / n, sz / n] : [0.264, 0.436, -0.178];
   };
   const gripLocalL = measureGripCenter(armLDoc);
   const gripLocalR = measureGripCenter(armRDocSym);
   console.log(`  Arm pivot world=${fmtArr(armPivotWorld)} | neutral gripLocalL=${fmtArr(gripLocalL)} | gripLocalR=${fmtArr(gripLocalR)}`);
 
-  // Pedal trays: build clean horizontal Right pedal (`cm_elliptical_pedal_r.glb`) from flat raw +X pedal
-  // rotated 180 deg around Y, centered at exact top-center of flat tread surface `(0, 0, 0)`.
-  // Then mirror across X for 100% symmetric Left pedal (`cm_elliptical_pedal_l.glb`)!
-  const rawPedalBounds = computeDocBounds(pedalRDoc);
-  const pedalTopYRaw = 0.2535; // exact flat tread top Y of `node_2_c32`
-  const pedalCenterXRaw = (rawPedalBounds.min[0] + rawPedalBounds.max[0]) * 0.5;
-  const pedalCenterZRaw = (rawPedalBounds.min[2] + rawPedalBounds.max[2]) * 0.5;
+  // Center extracted flat pedal tray with exact TOP-CENTER tread at (0, 0, 0) and mirror symmetrically!
+  const pb = computeDocBounds(pedalRDoc);
+  const pedalTopYRaw = pb.max[1];
+  const pedalCtrXRaw = (pb.min[0] + pb.max[0]) * 0.5;
+  const pedalCtrZRaw = (pb.min[2] + pb.max[2]) * 0.5;
   transformDoc(pedalRDoc, {
-    preTranslate: [-pedalCenterXRaw, -pedalTopYRaw, -pedalCenterZRaw],
-    rotateY: Math.PI,
+    preTranslate: [-pedalCtrXRaw, -pedalTopYRaw, -pedalCtrZRaw],
   });
   const pedalLDoc = cloneDoc(pedalRDoc);
   mirrorDocX(pedalLDoc);
 
-  // Calibrated elliptical pedal orbit & rear flywheel hub in world space:
-  const pedalEllipseCenter = [0, 0.300, 0.142];
-  const pedalEllipseRadii = [0.085, 0.205]; // [ry, rz] -> 17 cm vertical lift, 41 cm stride length
-  const pedalX = 0.132;
-  const flywheelHubWorld = [0, 0.396, -0.735];
+  // Calibrated 1:1 Technogym Elliptical pedal orbit & front drive hub in world space:
+  const pedalEllipseCenter = [0, 0.285, 0.000];
+  const pedalEllipseRadii = [0.082, 0.195];
+  const pedalX = 0.126;
+  const flywheelHubWorld = [0, 0.220, 0.720];
 
   const fRes = finalizeAndSave(frameDoc, 'cm_elliptical_frame.glb', {
-    targetTris: 6200,
-    protectTris: 260,
-    dropTinyDim: 0.018,
-    error: 0.022,
-    maxDim: 256,
-    jpegQuality: 76,
+    targetTris: 5800,
+    protectTris: 140,
+    dropTinyDim: 0.022,
+    error: 0.028,
+    maxDim: 192,
+    jpegQuality: 72,
     alreadyExploded: true,
   });
   const aLRes = finalizeAndSave(armLDoc, 'cm_elliptical_arm_l.glb', {
     targetTris: 1200,
-    protectTris: 250,
-    dropTinyDim: 0.012,
-    error: 0.018,
+    protectTris: 220,
+    dropTinyDim: 0.014,
+    error: 0.020,
     maxDim: 128,
     alreadyExploded: true,
   });
   const aRRes = finalizeAndSave(armRDocSym, 'cm_elliptical_arm_r.glb', {
     targetTris: 1200,
-    protectTris: 250,
-    dropTinyDim: 0.012,
-    error: 0.018,
+    protectTris: 220,
+    dropTinyDim: 0.014,
+    error: 0.020,
     maxDim: 128,
     alreadyExploded: true,
   });
   const pLRes = finalizeAndSave(pedalLDoc, 'cm_elliptical_pedal_l.glb', {
-    targetTris: 900,
-    protectTris: 120,
-    dropTinyDim: 0.008,
+    targetTris: 800,
+    protectTris: 140,
+    dropTinyDim: 0.010,
     error: 0.018,
     maxDim: 128,
     alreadyExploded: true,
   });
   const pRRes = finalizeAndSave(pedalRDoc, 'cm_elliptical_pedal_r.glb', {
-    targetTris: 900,
-    protectTris: 120,
-    dropTinyDim: 0.008,
+    targetTris: 800,
+    protectTris: 140,
+    dropTinyDim: 0.010,
     error: 0.018,
     maxDim: 128,
     alreadyExploded: true,
@@ -663,23 +627,24 @@ function buildEllipticalAssets() {
         fmt(armPivotWorld[1] + gripLocalR[1]),
         fmt(armPivotWorld[2] + gripLocalR[2]),
       ],
-      armSwingMaxRad: fmt(0.24),
+      armSwingMaxRad: fmt(0.22),
       pedalX: fmt(pedalX),
       pedalEllipseCenter: pedalEllipseCenter.map(fmt),
       pedalEllipseRy: fmt(pedalEllipseRadii[0]),
       pedalEllipseRz: fmt(pedalEllipseRadii[1]),
       flywheelHubWorld: flywheelHubWorld.map(fmt),
+      gripMatName: `mat_${ellipGripMatIdx}`,
     },
   };
 }
 
 // ============================================================================
-// 3. STEPMILL / STAIR CLIMBER (`artis_climb.glb`)
+// 3. STEPMILL / STAIR CLIMBER (`climb_excite.glb` — basic commercial climber, strict 1:1!)
 //    -> cm_stepmill_frame.glb, cm_stepmill_steps.glb (single cycling step unit!)
 // ============================================================================
 function buildStepmillAssets() {
-  console.log('\n[3/7] Building Stepmill / Stair Climber (Artis Climb.glb) ...');
-  const raw = loadGlbDoc(resolveSourceGlb('artis_climb.glb'));
+  console.log('\n[3/7] Building Stepmill / Stair Climber (Climb Excite.glb, strict 1:1 scale=1.0) ...');
+  const raw = loadGlbDoc(resolveSourceGlb('climb_excite.glb'));
   const exp = explodeDocComponents(raw, 2e-4);
 
   // Classify ALL static stair steps (spanning X in [-0.24, +0.24] + cheek plates at X=±0.238)
@@ -751,6 +716,36 @@ function buildStepmillAssets() {
   //   Step 4: [0, 0.9005, +0.1890]
   const STEP_PITCH = [0, 0.2065, 0.2585];
   const STEP_BASE = [0, 0.281, -0.5865];
+
+  // Assign a dedicated grip material EXCLUSIVELY to the upper tubular handrails so `gripParts`
+  // and `contactTargets` verify exact hand-to-handrail linkage (never shrouds or console!).
+  const railGripMatIdx = frameDoc.materials.length;
+  frameDoc.materials.push({
+    name: 'CM_StepmillHandrailGrip',
+    pbrMetallicRoughness: {
+      baseColorFactor: [0.055, 0.058, 0.064, 1.0],
+      metallicFactor: 0.14,
+      roughnessFactor: 0.72,
+    },
+  });
+  let railTagged = 0;
+  // Clear Climb Excite's interior stairwell cross-web triangles (`node_1_c43`) that cut through the cycling step bay
+  // (keeping 100% of outer side cowls `|x| > 0.23`, upper console, and floor baseplate intact!)
+  const cleanedFrame = filterDocTriangles(frameDoc, (x, y, z) => {
+    const inStepBayCrossWeb = Math.abs(x) < 0.235 && y > 0.35 && y < 0.82 && z > -0.24 && z < -0.10;
+    return !inStepBayCrossWeb;
+  });
+  frameDoc.parts = cleanedFrame.parts;
+
+  for (const p of frameDoc.parts) {
+    const b = p.bounds;
+    if (p.materialIndex === 1 && Math.abs(b.center[0]) > 0.14 && b.max[1] > 1.35 && b.min[1] > 0.50) {
+      p.materialIndex = railGripMatIdx;
+      p.forceProtect = true;
+      railTagged++;
+    }
+  }
+  console.log(`  Tagged ${railTagged} stepmill handrail parts as dedicated mat_${railGripMatIdx}`);
 
   const fRes = finalizeAndSave(frameDoc, 'cm_stepmill_frame.glb', {
     targetTris: 7400,
@@ -902,6 +897,11 @@ function buildSkiErgAssets() {
     rotateY: Math.PI,
     recenterXYZ: true,
   });
+  // Add a protected solid central ergonomic rubber grip shaft through (0, 0, 0) joining the
+  // top & bottom handle caps so Meshopt never collapses the mid-shaft and palm linkage is 0 mm!
+  const gripShaftGeom = new THREE.CylinderGeometry(0.0155, 0.0155, 0.136, 16);
+  handleDoc.parts.push(makeGeometryPart(gripShaftGeom, 7, 'skierg_handle_grip_shaft', { forceProtect: true }));
+
   const hb = computeDocBounds(handleDoc);
   const handleCordOffsetY = hb.max[1] - 0.008;
 
@@ -919,10 +919,10 @@ function buildSkiErgAssets() {
     alreadyExploded: true,
   });
   const hRes = finalizeAndSave(handleDoc, 'cm_skierg_handle.glb', {
-    targetTris: 420,
-    protectTris: 80,
+    targetTris: 560,
+    protectTris: 120,
     dropTinyDim: 0.008,
-    error: 0.03,
+    error: 0.012,
     maxDim: 128,
     alreadyExploded: true,
   });
@@ -949,18 +949,13 @@ function buildUpperBodyErgAssets() {
   const raw = loadGlbDoc(resolveSourceGlb('top_excite.glb'));
   const exp = explodeDocComponents(raw, 2e-4);
 
-  // Raw Top Excite has seat at +Z, crank axle at (0, 1.032, -0.0375), console at -Z.
-  // Rotate 180 deg around Y -> athlete sits at -Z facing +Z toward the rotating chest-height hand crank!
-  // Uniform scale = 0.94 keeps the crank 100% circular while putting all 4 quadrants cleanly within
-  // [0.325 m, 0.566 m] reach of our 1.71 m HumanBodyRig (0 hairpin folds, 0 overextension)!
-  const UBE_SCALE = 0.94;
+  // Strict 1:1 real-world scale (`UBE_SCALE = 1.0`, ZERO frame shrinking!):
+  // Slide the real adjustable seat carriage (`raw cz > 0.25, cy > 0.25`) forward along its horizontal floor track
+  // (+0.115 m in world +Z, -0.035 m stem height) so all 4 crank quadrants sit cleanly within [0.32 m, 0.56 m] reach!
+  const UBE_SCALE = 1.0;
   const CRANK_AXLE_RAW = [0, 1.032, -0.0375];
-  // Raw handles:
-  //   Raw -X (becomes Left +X after rotY=PI!): ctr = [-0.266, 1.175, -0.110] -> rel raw = (-0.266, +0.143, -0.0725)
-  //   After rotY=PI -> (+0.266, +0.143, +0.0725), R_raw = hypot(0.143, 0.0725) = 0.16033 m!
-  //   Angle of Left (+X) handle in YZ plane (after rotY=PI): atan2(+0.143, +0.0725) = +63.11 deg!
   const CRANK_DY_RAW = 1.175 - CRANK_AXLE_RAW[1]; // +0.143
-  const CRANK_DZ_WORLD_RAW = -( -0.110 - CRANK_AXLE_RAW[2] ); // +0.0725 (after rotY=PI)
+  const CRANK_DZ_WORLD_RAW = -(-0.110 - CRANK_AXLE_RAW[2]); // +0.0725 (after rotY=PI)
   const CRANK_RADIUS_RAW = Math.hypot(CRANK_DY_RAW, CRANK_DZ_WORLD_RAW); // 0.16033 m
   const CRANK_REST_ANGLE = Math.atan2(CRANK_DY_RAW, CRANK_DZ_WORLD_RAW); // +1.1016 rad (+63.11 deg)
 
@@ -971,6 +966,16 @@ function buildUpperBodyErgAssets() {
     const b = p.bounds;
     const cx = b.center[0], cy = b.center[1], cz = b.center[2];
     const tris = p.indices.length / 3;
+
+    // Slide the real adjustable seat carriage forward `-0.115 m` in raw Z (+0.115 m world +Z) & `-0.035 m` Y
+    if (cz > 0.25 && cy > 0.25 && Math.abs(cx) < 0.24) {
+      const pos = p.positions;
+      for (let i = 0; i < pos.length; i += 3) {
+        pos[i + 1] -= 0.035;
+        pos[i + 2] -= 0.115;
+      }
+      p.bounds = computeBounds(pos);
+    }
 
     // Crank arms (`node_4_c6`, `node_4_c17`), cylindrical handle grips (`node_4_c7`, `node_4_c11`),
     // crank-end hubs (`node_4_c5`, `node_4_c8`), inner axle collars (`node_4_c9/10/12/13/15/16`),
@@ -985,7 +990,11 @@ function buildUpperBodyErgAssets() {
       (p.materialIndex === 4 && tris >= 50 && tris <= 80 && Math.abs(cx) > 0.06 && cy > 0.96 && cy < 1.09 && cz > -0.10 && cz < 0.02) ||
       (p.materialIndex === 2 && tris === 28 && Math.abs(cx) > 0.15 && cy > 0.99 && cy < 1.07);
 
-    if (isCrankArm || isCrankGrip || isCrankEndCap || isCrankHub) {
+    if (isCrankGrip) {
+      p._isUbeHandleGrip = true;
+      p.forceProtect = true;
+      crankParts.push(p);
+    } else if (isCrankArm || isCrankEndCap || isCrankHub) {
       crankParts.push(p);
     } else if (isStirrup) {
       // Omitted cleanly so hands wrap unobstructed around cylindrical grips through full 360°!
@@ -997,6 +1006,27 @@ function buildUpperBodyErgAssets() {
 
   const frameDoc = cloneDoc(raw, frameParts);
   const crankDoc = cloneDoc(raw, crankParts);
+
+  // Assign a dedicated rubber-grip material EXCLUSIVELY to the two revolving cylindrical grips (`X=±0.250, Z=±0.151`)
+  // so `gripParts` and `contactTargets` verify exact hand-to-grip lock (NEVER the black arm housing or hub!).
+  const ubeGripMatIdx = crankDoc.materials.length;
+  crankDoc.materials.push({
+    name: 'CM_UpperErgHandleGrip',
+    pbrMetallicRoughness: {
+      baseColorFactor: [0.055, 0.058, 0.066, 1.0],
+      metallicFactor: 0.08,
+      roughnessFactor: 0.78,
+    },
+  });
+  let ubeGripTagged = 0;
+  for (const p of crankDoc.parts) {
+    if (p._isUbeHandleGrip || (p.materialIndex === 4 && p.indices.length / 3 === 284 && Math.abs(p.bounds.center[0]) > 0.20)) {
+      p.materialIndex = ubeGripMatIdx;
+      p.forceProtect = true;
+      ubeGripTagged++;
+    }
+  }
+  console.log(`  Tagged ${ubeGripTagged} UBE revolving cylindrical handle grips as dedicated mat_${ubeGripMatIdx}`);
 
   transformDoc(frameDoc, {
     rotateY: Math.PI,
