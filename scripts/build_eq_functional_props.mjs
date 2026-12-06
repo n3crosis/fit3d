@@ -160,9 +160,92 @@ function translatePart(part, dx, dy, dz) {
   part.bounds = computeBounds(pos);
 }
 
+function scalePartUniform(part, s) {
+  const pos = part.positions;
+  for (let i = 0; i < pos.length; i++) {
+    pos[i] *= s;
+  }
+  part.bounds = computeBounds(pos);
+}
+
 /**
- * 1. Cambered Olympic EZ-Curl Bar (`fp_ez_bar.glb` <= 120 KB)
- *    Extracted from `scott_bench_pure.glb` (cambered W-shaft + inner collars + chrome sleeves + 1 pair 32 cm plates).
+ * Helper: Extracts ONE clean textured Technogym 20 kg 44 cm urethane grip plate
+ * (UV-mapped body + 2 rubber grip inserts + original Technogym 20 logo texture)
+ * from `inclined_bench.glb`, centered at (0, 0, 0) with circular faces perpendicular to X.
+ * Both +X and -X faces have identical non-mirrored readable TECHNOGYM 20 UVs.
+ */
+let _cachedTechnogymPlate = null;
+function extractTexturedTechnogymPlate() {
+  if (_cachedTechnogymPlate) return _cachedTechnogymPlate;
+  const src = loadGlbDoc(resolveSource('inclined_bench.glb'));
+  const exp = explodeDocComponents(src);
+
+  const shaft = exp.parts.find((p) => p.materialIndex === 6);
+  if (!shaft) throw new Error('Could not find shaft in inclined_bench.glb');
+  const sy = shaft.bounds.center[1];
+  const sz = shaft.bounds.center[2];
+
+  // Pick the inner +X 44 cm textured plate (mat=4) + its 2 rubber grip inserts (mat=0, 130 tris each)
+  const plate = exp.parts
+    .filter((p) => p.materialIndex === 4 && p.bounds.center[0] > 0)
+    .sort((a, b) => a.bounds.center[0] - b.bounds.center[0])[0];
+  if (!plate) throw new Error('Could not find +X textured plate (mat=4) in inclined_bench.glb');
+  if (!plate.uvs || plate.uvs.length === 0) {
+    throw new Error('inclined_bench.glb mat=4 plate is missing UVs');
+  }
+
+  const grips = exp.parts.filter(
+    (p) =>
+      p.materialIndex === 0 &&
+      p.indices.length / 3 === 130 &&
+      Math.abs(p.bounds.center[1] - sy) < 0.04 &&
+      Math.abs(p.bounds.center[0] - plate.bounds.center[0]) < 0.008
+  );
+
+  const texRef = src.materials[4]?.pbrMetallicRoughness?.baseColorTexture;
+  if (!texRef || src.textures[texRef.index] === undefined) {
+    throw new Error('inclined_bench.glb mat=4 is missing baseColorTexture');
+  }
+  const srcImg = src.images[src.textures[texRef.index].source];
+  if (!srcImg || !srcImg.data) {
+    throw new Error('inclined_bench.glb mat=4 baseColorTexture image data missing');
+  }
+
+  const px = plate.bounds.center[0];
+  const plateBody = clonePart(plate, 0);
+  const gripParts = grips.map((g) => {
+    const cg = clonePart(g, 1);
+    cg.uvs = null;
+    return cg;
+  });
+  translatePart(plateBody, -px, -sy, -sz);
+  for (const g of gripParts) translatePart(g, -px, -sy, -sz);
+
+  // Normalize exact 0.4400 m outer diameter (r = 0.2200 m) before downstream uniform scaling
+  const curRad = Math.max(
+    Math.abs(plateBody.bounds.min[1]),
+    Math.abs(plateBody.bounds.max[1]),
+    Math.abs(plateBody.bounds.min[2]),
+    Math.abs(plateBody.bounds.max[2])
+  );
+  if (Math.abs(curRad - 0.22) > 1e-4) {
+    const normS = 0.22 / curRad;
+    scalePartUniform(plateBody, normS);
+    for (const g of gripParts) scalePartUniform(g, normS);
+  }
+
+  _cachedTechnogymPlate = {
+    plateBody,
+    gripParts,
+    plateImage: { mimeType: srcImg.mimeType, data: Buffer.from(srcImg.data) },
+  };
+  return _cachedTechnogymPlate;
+}
+
+/**
+ * 1. Cambered Olympic EZ-Curl Bar (`fp_ez_bar.glb` <= 220 KB)
+ *    Extracted from `scott_bench_pure.glb` (cambered W-shaft + inner collars + chrome sleeves)
+ *    paired with real textured Technogym 20 plates from `inclined_bench.glb` scaled uniformly to 32 cm (r = 0.160 m).
  */
 function buildEzBar() {
   const src = loadGlbDoc(resolveSource('scott_bench_pure.glb'));
@@ -187,38 +270,40 @@ function buildEzBar() {
       p.bounds.size[0] > 0.20 &&
       Math.abs(p.bounds.center[1] - sy) < 0.03
   );
-  // Inner pair of 32 cm Technogym plates (X ≈ ±0.478 m) + their rubber grip cutout inserts
-  const innerPlates = exp.parts.filter(
-    (p) =>
-      p.materialIndex === 8 &&
-      p.bounds.size[1] > 0.30 &&
-      Math.abs(Math.abs(p.bounds.center[0]) - 0.478) < 0.015
-  );
-  const innerGrips = exp.parts.filter(
-    (p) =>
-      p.materialIndex === 7 &&
-      p.indices.length / 3 === 130 &&
-      Math.abs(Math.abs(p.bounds.center[0]) - 0.478) < 0.015
-  );
 
-  if (collars.length !== 2 || sleeves.length !== 2 || innerPlates.length !== 2) {
-    throw new Error(
-      `EZ-bar parts mismatch: collars=${collars.length}, sleeves=${sleeves.length}, plates=${innerPlates.length}`
-    );
+  if (collars.length !== 2 || sleeves.length !== 2) {
+    throw new Error(`EZ-bar parts mismatch: collars=${collars.length}, sleeves=${sleeves.length}`);
   }
 
-  // Clean dark-studio PBR materials (zero bloated rack textures)
-  const parts = [
+  const barParts = [
     clonePart(shaft, 0),
     ...sleeves.map((p) => clonePart(p, 1)),
     ...collars.map((p) => clonePart(p, 1)),
-    ...innerPlates.map((p) => clonePart(p, 2)),
-    ...innerGrips.map((p) => clonePart(p, 3)),
   ];
-  for (const p of parts) p.uvs = null;
+  for (const p of barParts) {
+    p.uvs = null;
+    translatePart(p, 0, -sy, -sz);
+  }
 
-  const doc = {
-    parts,
+  // Mount real textured Technogym 20 plates uniformly scaled to 32 cm (r = 0.160 m) at X = ±0.478 m
+  const { plateBody, gripParts, plateImage } = extractTexturedTechnogymPlate();
+  const ezScale = 0.320 / 0.440;
+  const plateParts = [];
+  for (const sign of [-1, 1]) {
+    const pb = clonePart(plateBody, 2);
+    scalePartUniform(pb, ezScale);
+    translatePart(pb, sign * 0.478, 0, 0);
+    plateParts.push(pb);
+    for (const gp of gripParts) {
+      const g = clonePart(gp, 3);
+      scalePartUniform(g, ezScale);
+      translatePart(g, sign * 0.478, 0, 0);
+      plateParts.push(g);
+    }
+  }
+
+  const barDoc = {
+    parts: barParts,
     materials: [
       {
         name: 'EzBarKnurledSteel',
@@ -236,84 +321,55 @@ function buildEzBar() {
           roughnessFactor: 0.20,
         },
       },
-      {
-        name: 'TechnogymUrethanePlate',
-        pbrMetallicRoughness: {
-          baseColorFactor: [0.06, 0.065, 0.075, 1.0],
-          metallicFactor: 0.14,
-          roughnessFactor: 0.56,
-        },
-      },
-      {
-        name: 'TechnogymYellowGripAccent',
-        pbrMetallicRoughness: {
-          baseColorFactor: [0.85, 0.68, 0.04, 1.0],
-          metallicFactor: 0.18,
-          roughnessFactor: 0.42,
-        },
-      },
     ],
     textures: [],
     samplers: [],
     images: [],
   };
+  simplifyDocGeometry(barDoc, { targetTris: 1400, error: 0.012, creaseDeg: 40, stripUnusedUvs: true });
 
-  // Place sleeve/plate centerline strictly at (0, 0, 0) along local X
-  transformDoc(doc, {
-    preTranslate: [0, -sy, -sz],
-  });
+  const doc = {
+    parts: [...barDoc.parts, ...plateParts],
+    materials: [
+      ...barDoc.materials,
+      {
+        name: 'Technogym20kgPlateFace',
+        pbrMetallicRoughness: {
+          baseColorFactor: [1.0, 1.0, 1.0, 1.0],
+          baseColorTexture: { index: 0, texCoord: 0 },
+          metallicFactor: 0.14,
+          roughnessFactor: 0.50,
+        },
+      },
+      {
+        name: 'PlateRubberGripInserts',
+        pbrMetallicRoughness: {
+          baseColorFactor: [0.055, 0.058, 0.066, 1.0],
+          metallicFactor: 0.08,
+          roughnessFactor: 0.72,
+        },
+      },
+    ],
+    textures: [{ sampler: 0, source: 0 }],
+    samplers: [{ magFilter: 9729, minFilter: 9987, wrapS: 10497, wrapT: 10497 }],
+    images: [{ mimeType: plateImage.mimeType, data: Buffer.from(plateImage.data) }],
+  };
 
-  simplifyDocGeometry(doc, { targetTris: 2600, error: 0.015, creaseDeg: 40 });
+  compressDocImages(doc, { maxDim: 512, jpegQuality: 80 });
   const merged = mergePartsByMaterial(doc);
   const info = saveGlbDoc(merged, path.join(OUT_DIR, 'fp_ez_bar.glb'));
   logResult(
     'EZ-Curl Bar',
     info,
-    120,
-    'Origin (0,0,0) on centerline along X; grip wave Y≈0 at X=±0.24 m; 32 cm plates (r=0.160 m) at X=±0.478 m'
+    240,
+    'Origin (0,0,0) on centerline along X; grip wave Y≈0 at X=±0.24 m; textured Technogym 32 cm plates (r=0.160 m) at X=±0.478 m'
   );
   return info;
 }
 
 /**
- * Helper: Extracts ONE clean Technogym 44 cm urethane grip plate (body + 2 rubber grip inserts)
- * from `inclined_bench.glb`, centered at (0, 0, 0) with circular face perpendicular to X (axis along X).
- */
-function extractSingleTechnogymPlateParts() {
-  const src = loadGlbDoc(resolveSource('inclined_bench.glb'));
-  const exp = explodeDocComponents(src);
-
-  const shaft = exp.parts.find((p) => p.materialIndex === 6);
-  if (!shaft) throw new Error('Could not find shaft in inclined_bench.glb');
-  const sy = shaft.bounds.center[1];
-  const sz = shaft.bounds.center[2];
-
-  // Pick the inner +X 44 cm plate (mat=4) + its 2 rubber grip inserts (mat=0, 130 tris each)
-  const plate = exp.parts
-    .filter((p) => p.materialIndex === 4 && p.bounds.center[0] > 0)
-    .sort((a, b) => a.bounds.center[0] - b.bounds.center[0])[0];
-  if (!plate) throw new Error('Could not find +X plate in inclined_bench.glb');
-
-  const grips = exp.parts.filter(
-    (p) =>
-      p.materialIndex === 0 &&
-      p.indices.length / 3 === 130 &&
-      Math.abs(p.bounds.center[1] - sy) < 0.04 &&
-      Math.abs(p.bounds.center[0] - plate.bounds.center[0]) < 0.008
-  );
-
-  const px = plate.bounds.center[0];
-  const plateBody = clonePart(plate, 0);
-  const gripParts = grips.map((g) => clonePart(g, 1));
-  translatePart(plateBody, -px, -sy, -sz);
-  for (const g of gripParts) translatePart(g, -px, -sy, -sz);
-
-  return { src, plateBody, gripParts, origPlateMat: src.materials[4], origGripMat: src.materials[0] };
-}
-
-/**
- * 2. Olympic Hex / Trap Bar (`fp_trap_bar.glb` <= 180 KB)
- *    From `trap_bar.glb` + 1 pair of 44 cm Technogym 20 kg plates on outer sleeves.
+ * 2. Olympic Hex / Trap Bar (`fp_trap_bar.glb` <= 260 KB)
+ *    From `trap_bar.glb` + 1 pair of real textured 44 cm Technogym 20 kg plates on outer sleeves.
  *    Origin (0, 0, 0) strictly at midpoint between the twin raised neutral side handles (X = ±0.340 m)!
  */
 function buildTrapBar() {
@@ -324,7 +380,7 @@ function buildTrapBar() {
   const HANDLE_Y = 0.162;
   const SLEEVE_Y = 0.038;
 
-  // Separate sleeves (parts at |x| > 0.42) from matte-black hex frame & knurled handles
+  // Separate sleeves (parts at |x| > 0.48) from matte-black hex frame & knurled handles
   const trapParts = exp.parts.map((p) => {
     const isSleeve = Math.abs(p.bounds.center[0]) > 0.48;
     const cp = clonePart(p, isSleeve ? 1 : 0);
@@ -333,25 +389,8 @@ function buildTrapBar() {
     return cp;
   });
 
-  // Add 1 pair of authentic 44 cm Technogym urethane plates on sleeves at X = ±0.505 m, Y = SLEEVE_Y - HANDLE_Y = -0.124 m
-  const { plateBody, gripParts } = extractSingleTechnogymPlateParts();
-  const plateY = SLEEVE_Y - HANDLE_Y; // -0.124 m -> plate bottom strictly at -0.124 - 0.220 = -0.344 m!
-  const plateParts = [];
-  for (const sign of [-1, 1]) {
-    const pb = clonePart(plateBody, 2);
-    pb.uvs = null;
-    translatePart(pb, sign * 0.505, plateY, 0);
-    plateParts.push(pb);
-    for (const gp of gripParts) {
-      const g = clonePart(gp, 3);
-      g.uvs = null;
-      translatePart(g, sign * 0.505, plateY, 0);
-      plateParts.push(g);
-    }
-  }
-
-  const doc = {
-    parts: [...trapParts, ...plateParts],
+  const trapDoc = {
+    parts: trapParts,
     materials: [
       {
         name: 'TrapBarMatteSteel',
@@ -369,36 +408,63 @@ function buildTrapBar() {
           roughnessFactor: 0.22,
         },
       },
-      {
-        name: 'TechnogymUrethanePlate',
-        pbrMetallicRoughness: {
-          baseColorFactor: [0.06, 0.065, 0.075, 1.0],
-          metallicFactor: 0.14,
-          roughnessFactor: 0.56,
-        },
-      },
-      {
-        name: 'TechnogymPlateGripRubber',
-        pbrMetallicRoughness: {
-          baseColorFactor: [0.88, 0.70, 0.04, 1.0],
-          metallicFactor: 0.16,
-          roughnessFactor: 0.44,
-        },
-      },
     ],
     textures: [],
     samplers: [],
     images: [],
   };
+  simplifyDocGeometry(trapDoc, { targetTris: 2600, error: 0.012, creaseDeg: 40, stripUnusedUvs: true });
 
-  simplifyDocGeometry(doc, { targetTris: 4200, error: 0.018, creaseDeg: 40 });
+  // Add 1 pair of authentic textured 44 cm Technogym 20 kg plates on sleeves at X = ±0.505 m, Y = -0.124 m
+  const { plateBody, gripParts, plateImage } = extractTexturedTechnogymPlate();
+  const plateY = SLEEVE_Y - HANDLE_Y; // -0.124 m -> plate bottom strictly at -0.124 - 0.220 = -0.344 m!
+  const plateParts = [];
+  for (const sign of [-1, 1]) {
+    const pb = clonePart(plateBody, 2);
+    translatePart(pb, sign * 0.505, plateY, 0);
+    plateParts.push(pb);
+    for (const gp of gripParts) {
+      const g = clonePart(gp, 3);
+      translatePart(g, sign * 0.505, plateY, 0);
+      plateParts.push(g);
+    }
+  }
+
+  const doc = {
+    parts: [...trapDoc.parts, ...plateParts],
+    materials: [
+      ...trapDoc.materials,
+      {
+        name: 'Technogym20kgPlateFace',
+        pbrMetallicRoughness: {
+          baseColorFactor: [1.0, 1.0, 1.0, 1.0],
+          baseColorTexture: { index: 0, texCoord: 0 },
+          metallicFactor: 0.14,
+          roughnessFactor: 0.50,
+        },
+      },
+      {
+        name: 'PlateRubberGripInserts',
+        pbrMetallicRoughness: {
+          baseColorFactor: [0.055, 0.058, 0.066, 1.0],
+          metallicFactor: 0.08,
+          roughnessFactor: 0.72,
+        },
+      },
+    ],
+    textures: [{ sampler: 0, source: 0 }],
+    samplers: [{ magFilter: 9729, minFilter: 9987, wrapS: 10497, wrapT: 10497 }],
+    images: [{ mimeType: plateImage.mimeType, data: Buffer.from(plateImage.data) }],
+  };
+
+  compressDocImages(doc, { maxDim: 512, jpegQuality: 80 });
   const merged = mergePartsByMaterial(doc);
   const info = saveGlbDoc(merged, path.join(OUT_DIR, 'fp_trap_bar.glb'));
   logResult(
     'Trap / Hex Bar',
     info,
-    180,
-    'Origin (0,0,0) = raised handle grip midpoint; handles X=±0.340 m Z=[-0.175,+0.175]; plate bottom Y=-0.344 m'
+    260,
+    'Origin (0,0,0) = raised handle grip midpoint; handles X=±0.340 m Z=[-0.175,+0.175]; textured Technogym 44 cm plates bottom Y=-0.344 m'
   );
   return info;
 }
@@ -696,71 +762,65 @@ function buildRopeHandle(stSrc, stExp) {
 }
 
 /**
- * 9. Single Technogym 10 kg Urethane Handheld Weight Plate (`fp_weight_plate.glb` <= 70 KB)
- *    Extracted from genuine 32.0 cm (10 kg) Technogym plate on `scott_bench_pure.glb` at STRICT 1:1 scale = 1.0!
- *    Centered at (0, 0, 0), circular face in XY plane (dia 0.320 m, r = 0.160 m, thickness Z = 0.024 m).
+ * 9. Single Technogym Urethane Handheld Weight Plate (`fp_weight_plate.glb` <= 160 KB)
+ *    Extracted from real textured Technogym 20 plate (`inclined_bench.glb`) scaled uniformly to 32.0 cm (r = 0.160 m)!
+ *    Centered at (0, 0, 0), circular faces in XY plane (dia 0.320 m, thickness Z ≈ 0.024 m),
+ *    both +Z and -Z faces carrying crisp, non-mirrored TECHNOGYM 20 logos!
  */
 function buildWeightPlate() {
-  const src = loadGlbDoc(resolveSource('scott_bench_pure.glb'));
-  const exp = explodeDocComponents(src);
+  const { plateBody, gripParts, plateImage } = extractTexturedTechnogymPlate();
+  const plateScale = 0.320 / 0.440;
 
-  const plate = exp.parts.find(
-    (p) => p.materialIndex === 8 && p.bounds.size[1] > 0.30 && Math.abs(Math.abs(p.bounds.center[0]) - 0.478) < 0.015
-  );
-  if (!plate) throw new Error('Could not find genuine 32 cm 10 kg plate in scott_bench_pure.glb');
-
-  const grips = exp.parts.filter(
-    (p) =>
-      p.materialIndex === 7 &&
-      p.indices.length / 3 === 130 &&
-      Math.abs(p.bounds.center[0] - plate.bounds.center[0]) < 0.015
-  );
-
-  // Preserve exact material slot names (`mat_4` outer urethane disc, `mat_0` grip cutouts) for audit compatibility!
-  const pBody = clonePart(plate, 4);
-  const gParts = grips.map((g) => clonePart(g, 0));
-  pBody.uvs = null;
-  for (const g of gParts) g.uvs = null;
-
-  const pc = plate.bounds.center;
-  translatePart(pBody, -pc[0], -pc[1], -pc[2]);
-  for (const g of gParts) translatePart(g, -pc[0], -pc[1], -pc[2]);
+  // Preserve exact material slot names (`mat_4` textured outer urethane disc, `mat_0` grip cutouts) for audit compatibility!
+  const pBody = clonePart(plateBody, 4);
+  scalePartUniform(pBody, plateScale);
+  const gParts = gripParts.map((g) => {
+    const cg = clonePart(g, 0);
+    scalePartUniform(cg, plateScale);
+    return cg;
+  });
 
   const dummyMat = { pbrMetallicRoughness: { baseColorFactor: [0.05, 0.05, 0.06, 1.0], roughnessFactor: 0.6 } };
   const doc = {
     parts: [pBody, ...gParts],
     materials: [
       {
-        name: 'TechnogymYellowGripAccent',
-        pbrMetallicRoughness: { baseColorFactor: [0.85, 0.68, 0.04, 1.0], metallicFactor: 0.16, roughnessFactor: 0.44 },
+        name: 'PlateRubberGripInserts',
+        pbrMetallicRoughness: { baseColorFactor: [0.055, 0.058, 0.066, 1.0], metallicFactor: 0.08, roughnessFactor: 0.72 },
       },
       dummyMat,
       dummyMat,
       dummyMat,
       {
-        name: 'TechnogymUrethanePlate',
-        pbrMetallicRoughness: { baseColorFactor: [0.055, 0.060, 0.070, 1.0], metallicFactor: 0.14, roughnessFactor: 0.52 },
+        name: 'Technogym20kgPlateFace',
+        pbrMetallicRoughness: {
+          baseColorFactor: [1.0, 1.0, 1.0, 1.0],
+          baseColorTexture: { index: 0, texCoord: 0 },
+          metallicFactor: 0.14,
+          roughnessFactor: 0.50,
+        },
       },
     ],
-    textures: [],
-    samplers: [],
-    images: [],
+    textures: [{ sampler: 0, source: 0 }],
+    samplers: [{ magFilter: 9729, minFilter: 9987, wrapS: 10497, wrapT: 10497 }],
+    images: [{ mimeType: plateImage.mimeType, data: Buffer.from(plateImage.data) }],
   };
 
-  // Raw plate circular face is in YZ plane (thickness along X); rotateY +PI/2 -> circular face in XY plane at strict 1:1 scale = 1.0!
+  // Raw plate circular face is in YZ plane (thickness along X); rotateY +PI/2 -> circular face in XY plane (preserves outward winding & non-mirrored UVs!)
   transformDoc(doc, {
     rotateY: Math.PI / 2,
     recenterXYZ: true,
   });
 
-  simplifyDocGeometry(doc, { targetTris: 1400, error: 0.010, creaseDeg: 40 });
+  simplifyDocGeometry(doc, { targetTris: 1400, error: 0.010, creaseDeg: 40, stripUnusedUvs: true });
+  compressDocImages(doc, { maxDim: 512, jpegQuality: 82 });
   const merged = mergePartsByMaterial(doc);
   const info = saveGlbDoc(merged, path.join(OUT_DIR, 'fp_weight_plate.glb'));
   logResult(
     'Weight Plate',
     info,
-    70,
-    `Strict 1:1 scale=1.0 genuine 10 kg plate (dia ${info.bounds.size[0].toFixed(3)} m, r=${(info.bounds.size[0] * 0.5).toFixed(3)} m, thick ${info.bounds.size[2].toFixed(3)} m)`
+    160,
+    `Textured Technogym 20 handheld plate (dia ${info.bounds.size[0].toFixed(3)} m, r=${(info.bounds.size[0] * 0.5).toFixed(3)} m, thick ${info.bounds.size[2].toFixed(3)} m)`
   );
   return info;
 }

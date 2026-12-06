@@ -43,6 +43,8 @@ import {
   simplifyDocGeometry,
   compressDocImages,
   saveGlbDoc,
+  finalizeGlbDoc,
+  pruneFloatingDust,
   computeBounds,
   computeDocBounds,
 } from './glb_toolkit.mjs';
@@ -125,6 +127,41 @@ function makeBoxPart(min, max, materialIndex, name, { forceProtect = true } = {}
   };
 }
 
+function makeHorizontalBarPart(
+  xMin,
+  xMax,
+  y,
+  z,
+  radius,
+  materialIndex,
+  name,
+  { radialSegments = 20, forceProtect = true } = {}
+) {
+  const len = Math.max(1e-3, xMax - xMin);
+  const cx = (xMin + xMax) * 0.5;
+  const geom = new THREE.CylinderGeometry(radius, radius, len, radialSegments, 1, false);
+  geom.rotateZ(Math.PI * 0.5);
+  geom.translate(cx, y, z);
+  const posAttr = geom.getAttribute('position');
+  const normAttr = geom.getAttribute('normal');
+  const idxAttr = geom.getIndex();
+  const positions = new Float32Array(posAttr.array);
+  const normals = normAttr ? new Float32Array(normAttr.array) : null;
+  const indices = idxAttr ? new Uint32Array(idxAttr.array) : new Uint32Array(posAttr.count).map((_, i) => i);
+  geom.dispose();
+  return {
+    name,
+    nodeIndex: -1,
+    materialIndex,
+    positions,
+    normals,
+    uvs: null,
+    indices,
+    bounds: computeBounds(positions),
+    forceProtect,
+  };
+}
+
 function transformPoint(pt, { preTranslate = [0, 0, 0], rotateY = 0, scale = 1, mirrorX = false, translate = [0, 0, 0] }) {
   const sx = Array.isArray(scale) ? scale[0] : scale;
   const sy = Array.isArray(scale) ? scale[1] : scale;
@@ -145,85 +182,49 @@ function transformDirection(dir, { rotateY = 0, mirrorX = false }) {
 }
 
 /**
- * Component-aware simplification BEFORE merging by material (mirrors `build_eq_machinery.mjs`):
- *   - Strips tiny invisible CAD nuts/bolts (`maxExtent < dropTinyDim`)
- *   - Protects low-poly structural steel columns/tubes/rails (`tris <= protectTris && maxExtent >= protectMinDim`)
- *   - Simplifies dense assemblies proportionally to hit web KB & tri budgets cleanly
+ * Component-aware finalize pipeline powered by `finalizeGlbDoc()` from `glb_toolkit.mjs`:
+ *   - Simplifies PER CONNECTED COMPONENT before merging (zero denseBudget starvation!)
+ *   - Automatically strips back-to-back CAD duplicate twins & preserves outward 2-manifold shells
+ *   - Strictly enforces Meshopt error <= 0.015, per-component triangle floors & area/extent guards
+ *   - Automatically repairs inverted closed shells, flipped normals, and open thin sheet `doubleSided`
+ *   - Keeps every GLB strictly <= 400 KB (frames <= 380 KB, moving arms <= 160 KB) via KHR_mesh_quantization
  */
 function finalizeAndSave(
   doc,
   filename,
   {
-    targetTris = 6400,
-    protectTris = 220,
-    protectMinDim = 0.14,
-    dropTinyDim = 0.032,
-    error = 0.024,
+    targetTris = 10000,
+    dropTinyDim = 0.025,
+    error = 0.015,
+    maxError = 0.015,
     maxDim = 256,
-    jpegQuality = 74,
-    creaseDeg = 48,
+    jpegQuality = 78,
+    creaseDeg = 44,
     alreadyExploded = true,
+    pruneDust = false,
+    pruneDustOpts = {},
+    maxKb = filename.includes('_frame.') ? 380 : 180,
   } = {}
 ) {
-  const work = alreadyExploded ? doc : explodeDocComponents(doc, 2e-4);
-
-  const hasTexture = (mat) =>
-    Boolean(
-      mat?.pbrMetallicRoughness?.baseColorTexture ||
-        mat?.pbrMetallicRoughness?.metallicRoughnessTexture ||
-        mat?.normalTexture ||
-        mat?.occlusionTexture ||
-        mat?.emissiveTexture
-    );
-
-  const kept = [];
-  for (const part of work.parts) {
-    const mat = work.materials[part.materialIndex];
-    const isTex = hasTexture(mat);
-    const maxExtent = Math.max(part.bounds.size[0], part.bounds.size[1], part.bounds.size[2]);
-    const tris = part.indices.length / 3;
-    if (!part.forceProtect && !isTex && dropTinyDim > 0 && maxExtent < dropTinyDim && tris >= 16) {
-      continue;
-    }
-    if (!isTex) part.uvs = null;
-    kept.push(part);
-  }
-
-  const protectedParts = [];
-  const simplifiableParts = [];
-  let protectedTriCount = 0;
-  let simplifiableTriCount = 0;
-  for (const p of kept) {
-    const t = p.indices.length / 3;
-    const maxExtent = Math.max(p.bounds.size[0], p.bounds.size[1], p.bounds.size[2]);
-    if (p.forceProtect || (t <= protectTris && maxExtent >= protectMinDim)) {
-      protectedParts.push(p);
-      protectedTriCount += t;
-    } else {
-      simplifiableParts.push(p);
-      simplifiableTriCount += t;
-    }
-  }
-
-  const denseBudget = Math.max(300, targetTris - protectedTriCount);
-  let simplifiedDenseParts = simplifiableParts;
-  if (simplifiableParts.length > 0 && simplifiableTriCount > denseBudget) {
-    const denseDoc = mergePartsByMaterial({ ...work, parts: simplifiableParts });
-    simplifyDocGeometry(denseDoc, {
-      targetTris: denseBudget,
-      error,
-      creaseDeg,
-      stripUnusedUvs: true,
-    });
-    simplifiedDenseParts = denseDoc.parts;
-  }
-
-  const combined = { ...work, parts: [...protectedParts, ...simplifiedDenseParts] };
-  const merged = mergePartsByMaterial(combined);
-  compressDocImages(merged, { maxDim, jpegQuality });
+  const safeErr = Math.min(error, maxError, 0.015);
+  const finalized = finalizeGlbDoc(doc, {
+    targetTris,
+    error: safeErr,
+    maxError: Math.min(maxError, 0.015),
+    creaseDeg,
+    dropTinyDim,
+    pruneDust,
+    pruneDustOpts,
+    maxDim,
+    jpegQuality,
+    alreadyExploded,
+    weldEps: 2e-4,
+    maxKb,
+    quantize: true,
+  });
   const outPath = path.join(OUT_DIR, filename);
-  const res = saveGlbDoc(merged, outPath);
-  const kbTag = res.kb > 320 ? ' [!OVER320]' : '';
+  const res = saveGlbDoc(finalized, outPath, { ensureIntegrity: true, quantize: true, deduplicate: true });
+  const kbTag = res.kb > 400 ? ' [!OVER400]' : res.kb > maxKb ? ` [!OVER${maxKb}]` : '';
   console.log(
     `  SAVED ${filename.padEnd(30)} | ${String(res.kb).padStart(5)} KB${kbTag} | ${String(res.tris).padStart(5)} tris | ${res.parts} mats | ${res.images} imgs | min=${fmtArr(res.bounds.min)} max=${fmtArr(res.bounds.max)}`
   );
@@ -236,6 +237,7 @@ function splitAndTransformBilateral({
   armLName,
   armRName,
   isArmPart,
+  omitFramePart = null,
   isSeatShiftPart = null,
   seatShiftY = 0,
   isExtraShiftPart = null,
@@ -269,6 +271,7 @@ function splitAndTransformBilateral({
       if (p.bounds.center[0] >= -preTranslate[0]) rawPosArmParts.push(p);
       else rawNegArmParts.push(p);
     } else {
+      if (omitFramePart && omitFramePart(p)) continue;
       if (protectFramePart && protectFramePart(p)) p.forceProtect = true;
       frameParts.push(p);
     }
@@ -353,9 +356,9 @@ function splitAndTransformBilateral({
     `  Split: frame=${frameParts.length}, armL=${leftParts.length}, armR=${rightParts.length} | pivotL=${fmtArr(pivotL)} axisL=${fmtArr(axisL)} handleWorldL=${fmtArr(handleWorldL)}`
   );
 
-  const fRes = finalizeAndSave(frameDoc, frameName, { targetTris: 6200, protectTris: 220, ...frameOpts });
-  const lRes = finalizeAndSave(armLDoc, armLName, { targetTris: 1900, protectTris: 140, dropTinyDim: 0.015, maxDim: 192, jpegQuality: 72, ...armOpts });
-  const rRes = finalizeAndSave(armRDoc, armRName, { targetTris: 1900, protectTris: 140, dropTinyDim: 0.015, maxDim: 192, jpegQuality: 72, ...armOpts });
+  const fRes = finalizeAndSave(frameDoc, frameName, { targetTris: 9500, dropTinyDim: 0.025, error: 0.015, maxKb: 380, ...frameOpts });
+  const lRes = finalizeAndSave(armLDoc, armLName, { targetTris: 2600, dropTinyDim: 0.015, error: 0.015, maxDim: 192, jpegQuality: 76, maxKb: 160, ...armOpts });
+  const rRes = finalizeAndSave(armRDoc, armRName, { targetTris: 2600, dropTinyDim: 0.015, error: 0.015, maxDim: 192, jpegQuality: 76, maxKb: 160, ...armOpts });
 
   return {
     files: { [frameName]: fRes.kb, [armLName]: lRes.kb, [armRName]: rRes.kb },
@@ -409,8 +412,8 @@ function buildChestPress() {
     rawAxisNegSide: [0.9211, 0, -0.3893],
     rawHandlePosSide: [0.357, 0.923, -0.015],
     rawHandleNegSide: [-0.357, 0.923, -0.015],
-    frameOpts: { targetTris: 5600, protectTris: 260 },
-    armOpts: { targetTris: 2000, protectTris: 260 },
+    frameOpts: { targetTris: 8500, dropTinyDim: 0.025, error: 0.015, maxKb: 360 },
+    armOpts: { targetTris: 2600, dropTinyDim: 0.015, error: 0.015, maxKb: 160 },
   });
   return { ...meta, seatTopY: 0.415, seatCenterZ: 0.09, backrestFrontZ: -0.18 };
 }
@@ -451,8 +454,8 @@ function buildInclineChestPress() {
     rawAxisNegSide: [0.9551, -0.1739, -0.2400],
     rawHandlePosSide: [0.343, 0.877, 0.205],
     rawHandleNegSide: [-0.343, 0.877, 0.205],
-    frameOpts: { targetTris: 5600, protectTris: 260 },
-    armOpts: { targetTris: 2000, protectTris: 260 },
+    frameOpts: { targetTris: 8500, dropTinyDim: 0.025, error: 0.015, maxKb: 360 },
+    armOpts: { targetTris: 2600, dropTinyDim: 0.015, error: 0.015, maxKb: 160 },
   });
   return { ...meta, seatTopY: 0.415, seatCenterZ: 0.066, backrestFrontZ: -0.16 };
 }
@@ -492,8 +495,8 @@ function buildShoulderPress() {
     rawAxisNegSide: [0.9850, -0.1724, 0.0012],
     rawHandlePosSide: [0.335, 1.104, 0.422],
     rawHandleNegSide: [-0.335, 1.104, 0.422],
-    frameOpts: { targetTris: 5800, protectTris: 260 },
-    armOpts: { targetTris: 2000, protectTris: 260 },
+    frameOpts: { targetTris: 8800, dropTinyDim: 0.025, error: 0.015, maxKb: 360 },
+    armOpts: { targetTris: 2600, dropTinyDim: 0.015, error: 0.015, maxKb: 160 },
   });
   return { ...meta, seatTopY: 0.415, seatCenterZ: 0.055, backrestFrontZ: -0.149 };
 }
@@ -521,9 +524,10 @@ function buildPecFly() {
     },
     isSeatShiftPart: (p) => {
       const b = p.bounds;
-      // Strictly shift ONLY upper seat cushion, seat pan, seat bracket & yellow lever (minY >= 0.31 so dy === 0.000!)
+      // Strictly shift ONLY upper seat cushion, seat pan, seat bracket, yellow lever & lever pin (minY >= 0.31 so dy === 0.000!)
       if (p.materialIndex === 7 && b.center[1] < 0.65 && b.min[1] > 0.45) return true;
       if (p.materialIndex === 12 && b.center[1] < 0.60 && b.min[1] > 0.40) return true;
+      if (p.materialIndex === 11 && Math.abs(b.center[0]) < 0.08 && b.center[1] > 0.45 && b.center[1] < 0.60 && b.center[2] > 0.50) return true;
       if (p.materialIndex === 5 && Math.abs(b.center[0]) < 0.14 && b.min[1] > 0.30 && b.max[1] < 0.64 && b.center[2] > 0.37) return true;
       return false;
     },
@@ -535,9 +539,8 @@ function buildPecFly() {
     rawAxisNegSide: [0, 1, 0],
     rawHandlePosSide: [0.784, 0.920, 0.429],
     rawHandleNegSide: [-0.784, 0.920, 0.429],
-    frameOpts: { targetTris: 5800, protectTris: 160, dropTinyDim: 0.036, error: 0.032, maxDim: 192, jpegQuality: 70 },
-    armOpts: { targetTris: 1600, protectTris: 140, dropTinyDim: 0.02, error: 0.026, maxDim: 192, jpegQuality: 72 },
-    protectArmPart: (p) => p.materialIndex === 5 && p.bounds.size[1] > 0.5,
+    frameOpts: { targetTris: 14000, dropTinyDim: 0.025, error: 0.015, maxDim: 200, jpegQuality: 74, maxKb: 365, pruneDust: true },
+    armOpts: { targetTris: 2600, dropTinyDim: 0.015, error: 0.015, maxDim: 192, jpegQuality: 76, maxKb: 140, pruneDust: true },
   });
   return {
     ...meta,
@@ -592,9 +595,8 @@ function buildLateralRaise() {
     rawAxisNegSide: [0, 0, 1],
     rawHandlePosSide: [0.501, 0.919, 0.433],
     rawHandleNegSide: [-0.219, 0.919, 0.433],
-    frameOpts: { targetTris: 4700, protectTris: 140, dropTinyDim: 0.04, error: 0.04, maxDim: 160, jpegQuality: 68 },
-    armOpts: { targetTris: 1700, protectTris: 140, dropTinyDim: 0.02, error: 0.026, maxDim: 192, jpegQuality: 72 },
-    protectArmPart: (p) => p.materialIndex === 2 && p.bounds.size[2] > 0.5,
+    frameOpts: { targetTris: 13000, dropTinyDim: 0.025, error: 0.015, maxDim: 192, jpegQuality: 74, maxKb: 360, pruneDust: true },
+    armOpts: { targetTris: 2600, dropTinyDim: 0.015, error: 0.015, maxDim: 192, jpegQuality: 76, maxKb: 140, pruneDust: true },
   });
   return {
     ...meta,
@@ -621,8 +623,13 @@ function buildIsoRow() {
     isArmPart: (p) => {
       const m = p.materialIndex;
       const b = p.bounds;
+      const maxDim = Math.max(b.size[0], b.size[1], b.size[2]);
       if (m === 3 || m === 4 || m === 5 || m === 6) return true;
-      if (m === 1 && b.center[1] > 0.56) return true;
+      // Exclude the 8 tiny static frame bolts (node_1_c6..c13 at |x|≈0.06, y=1.07..1.16) that previously floated in front of yellow arms!
+      if (m === 1 && b.center[1] > 0.56) {
+        if (maxDim < 0.025 && Math.abs(b.center[0]) < 0.08 && b.center[1] > 1.00 && b.center[1] < 1.25) return false;
+        return true;
+      }
       if (m === 0 && Math.abs(b.center[0]) > 0.08 && b.center[1] > 0.58 && b.center[1] < 1.48) return true;
       return false;
     },
@@ -641,8 +648,8 @@ function buildIsoRow() {
     rawAxisNegSide: [0.9665, 0, 0.2567],
     rawHandlePosSide: [0.233, 0.760, -0.296],
     rawHandleNegSide: [-0.233, 0.760, -0.296],
-    frameOpts: { targetTris: 5600, protectTris: 260 },
-    armOpts: { targetTris: 1950, protectTris: 260 },
+    frameOpts: { targetTris: 8500, dropTinyDim: 0.025, error: 0.015, maxKb: 360, pruneDust: true },
+    armOpts: { targetTris: 2600, dropTinyDim: 0.015, error: 0.015, maxKb: 160, pruneDust: true, pruneDustOpts: { maxDim: 0.022, minGap: 0.020 } },
   });
   return {
     ...meta,
@@ -650,8 +657,11 @@ function buildIsoRow() {
     seatCenterZ: -0.037,
     chestPadRearZ: 0.069,
     chestPadYRange: [0.829, 1.144],
+    // Real vertical neutral handles (node_1_c20/c21) in transformed world & arm-local coordinates!
     narrowHandleWorldL: [0.063, 0.695, 0.634],
     narrowHandleWorldR: [-0.063, 0.695, 0.634],
+    narrowHandleRestLocalL: [fmt(0.063 - meta.pivotL[0]), fmt(0.695 - meta.pivotL[1]), fmt(0.634 - meta.pivotL[2])],
+    narrowHandleRestLocalR: [fmt(-0.063 - meta.pivotR[0]), fmt(0.695 - meta.pivotR[1]), fmt(0.634 - meta.pivotR[2])],
   };
 }
 
@@ -660,52 +670,39 @@ function buildIsoRow() {
 // ============================================================================
 function buildTBarRow() {
   console.log('\n[7/13] T-Row Bar -> sm_tbar_row_frame.glb + sm_tbar_row_arm.glb');
+  // Preserve raw textured mat[5] knurled rubber grips! (Never strip mat[5] texture!)
   const raw = loadGlbDoc(resolveSource('t_row_bar.glb'));
-  // Convert chrome handle material m=5 from textured UV-locked knurl (11,200 tris!) into crisp metallic chrome
-  // so Meshopt simplifies the 4 chrome grips cleanly from 11.2k -> ~600 tris (< 95 KB total arm!).
-  if (raw.materials[5]) {
-    raw.materials[5] = {
-      name: 'chrome_handles',
-      pbrMetallicRoughness: {
-        baseColorFactor: [0.76, 0.79, 0.84, 1],
-        metallicFactor: 0.85,
-        roughnessFactor: 0.24,
-      },
-    };
-  }
   const exp = explodeDocComponents(raw, 2e-4);
 
+  // Stationary front-upright rest cradle/stopper assembly bolted to node_0_c10:
+  // MUST stay on frameParts (NOT rotated with straightened arm -> eliminates floating triangular shard on front upright!)
+  const stationaryStopperNames = new Set([
+    'node_5_c6', 'node_12_c0', 'node_4_c7', 'node_2_c1', 'node_1_c66', 'node_1_c73',
+  ]);
+
   const isArmPart = (p) => {
+    if (stationaryStopperNames.has(p.name)) return false;
     const m = p.materialIndex;
     const b = p.bounds;
     const [cx, cy, cz] = b.center;
     if (m === 9) return true; // bumper plates on T-bar horn
-    if (m === 5) return true; // chrome T-bar handles (c2..c5), weight horn (c0/c1), bumper block (c6)
-    if (m === 12) return true; // stopper pad under lever
-    if (m === 2 && cy > 0.35 && cy < 0.65 && cz < -0.10) return true; // rubber bumper on lever arm
-    if (m === 4 && ((cy > 0.38 && cy < 0.48 && cz < -0.15) || (cy > 0.85 && cz < -0.25))) return true;
+    if (m === 5) return true; // textured rubber T-bar handles (c2..c5) & weight horn (c0/c1)
+    if (m === 4 && cy > 0.85 && cz < -0.25) return true; // top handle caps
     if (m === 6 && cz < -0.25) return true; // horn collars & handle collars
     if (m === 0 && (p.name === 'node_0_c5' || p.name === 'node_0_c3')) return true; // main lever beam + handle V-bar
-    if (m === 1 && cx < -0.10 && cy > 0.30 && cz < -0.15) return true;
+    if (m === 1 && cx < -0.10 && cy > 0.45 && cz < -0.15) return true; // bolts on lever arm (exclude lower stopper bolts)
     return false;
   };
 
   const frameParts = [];
   const armParts = [];
   for (const p of exp.parts) {
-    // Keep one clean Technogym bumper plate on the horn (drop redundant second stacked plate node_9_c1 for <=110 KB budget)
+    // Keep one clean Technogym bumper plate on the horn (drop redundant second stacked plate node_9_c1 for web budget)
     if (p.materialIndex === 9 && p.name === 'node_9_c1') continue;
     if (isArmPart(p)) {
-      if (p.name === 'node_0_c5') p.forceProtect = true; // preserve main steel T-bar beam 100% solid!
+      if (p.name === 'node_0_c5') p.forceProtect = true;
       armParts.push(p);
     } else {
-      // Protect ALL structural steel beams, footplates & hinge yoke on the static frame so ZERO tubes collapse!
-      if (
-        p.materialIndex === 0 &&
-        ['node_0_c20', 'node_0_c9', 'node_0_c10', 'node_0_c7', 'node_0_c21', 'node_0_c24', 'node_0_c0', 'node_0_c2', 'node_0_c6', 'node_0_c1', 'node_0_c4', 'node_0_c22', 'node_0_c23'].includes(p.name)
-      ) {
-        p.forceProtect = true;
-      }
       frameParts.push(p);
     }
   }
@@ -768,20 +765,23 @@ function buildTBarRow() {
   );
 
   const fRes = finalizeAndSave(frameDoc, 'sm_tbar_row_frame.glb', {
-    targetTris: 7200,
-    protectTris: 260,
-    dropTinyDim: 0.04,
-    error: 0.028,
-    maxDim: 192,
-    jpegQuality: 72,
+    targetTris: 10500,
+    dropTinyDim: 0.025,
+    error: 0.015,
+    maxDim: 224,
+    jpegQuality: 76,
+    maxKb: 360,
+    pruneDust: true,
   });
   const aRes = finalizeAndSave(armDoc, 'sm_tbar_row_arm.glb', {
-    targetTris: 1450,
-    protectTris: 120,
-    dropTinyDim: 0.032,
-    error: 0.06,
-    maxDim: 128,
-    jpegQuality: 66,
+    targetTris: 4200,
+    dropTinyDim: 0.020,
+    error: 0.015,
+    maxError: 0.015,
+    maxDim: 192,
+    jpegQuality: 74,
+    maxKb: 220,
+    pruneDust: true,
   });
 
   return {
@@ -824,6 +824,8 @@ function buildPulldown() {
       if (m === 0 && tris >= 100 && Math.abs(b.center[0]) > 0.16 && b.center[1] > 0.80) return true;
       return false;
     },
+    // Remove stray dangling vertical rod (node_0_c19) hanging into mid-air from the underside of the thigh-roller arch!
+    omitFramePart: (p) => p.name === 'node_0_c19',
     isSeatShiftPart: (p) => {
       const b = p.bounds;
       if (p.materialIndex === 4 && b.center[1] < 0.48) return true;
@@ -845,8 +847,8 @@ function buildPulldown() {
     rawAxisNegSide: [0.9953, -0.0973, -0.0011],
     rawHandlePosSide: [0.306, 1.947, 0.426],
     rawHandleNegSide: [-0.306, 1.947, 0.426],
-    frameOpts: { targetTris: 5600, protectTris: 260 },
-    armOpts: { targetTris: 2000, protectTris: 260 },
+    frameOpts: { targetTris: 8500, dropTinyDim: 0.025, error: 0.015, maxKb: 360, pruneDust: true },
+    armOpts: { targetTris: 2600, dropTinyDim: 0.015, error: 0.015, maxKb: 160, pruneDust: true },
   });
   return {
     ...meta,
@@ -871,9 +873,7 @@ function buildPullover() {
     if (m === 7 || m === 4) return true; // yellow pullover arms + decals
     // Twin overhead elbow pads & brackets (node_8_c2/c3/c5/c6: y > 1.20, |x| > 0.22)
     if (m === 8 && Math.abs(b.center[0]) > 0.22 && b.min[1] > 1.18) return true;
-    // Note: keep rear headrest frame arch (node_1_c111/c60/c61) STATIC on the frame!
-    // Side cam discs riding on the pivot shaft (node_2_c21/c22)
-    if (m === 2 && (p.name === 'node_2_c21' || p.name === 'node_2_c22')) return true;
+    // Note: keep rear headrest frame arch (node_1_c111/c60/c61) & side belt-cam pulleys (node_2_c21/c22) STATIC on frame!
     // Bolts on yellow arms (y > 1.20, |x| > 0.30, z > -0.22)
     if (m === 5 && b.min[1] > 1.20 && Math.abs(b.center[0]) > 0.30 && b.center[2] > -0.22) return true;
     return false;
@@ -883,10 +883,23 @@ function buildPullover() {
   const armParts = [];
   for (const p of exp.parts) {
     if (isArmPart(p)) armParts.push(p);
-    // Omit loose unfastened lap-belt loops crossing empty abdomen space (node_2_c8/c9)
+    // Omit loose unfastened lap-belt loops (node_2_c8/c9) & buckle (m=5 at y=0.60..0.72, z=-0.08..0.04) crossing empty abdomen space
     else if (p.materialIndex === 2 && (p.name === 'node_2_c8' || p.name === 'node_2_c9')) continue;
+    else if (p.materialIndex === 5 && p.bounds.center[0] > 0.05 && p.bounds.center[0] < 0.22 && p.bounds.center[1] > 0.60 && p.bounds.center[1] < 0.72 && Math.abs(p.bounds.center[2] + 0.04) < 0.12) continue;
     else frameParts.push(p);
   }
+
+  // Restore/add the horizontal cylindrical steel grip crossbar connecting the two black lever arm tips
+  // (node_8_c2 at x=+0.29..+0.38, node_8_c3 at x=-0.38..-0.29) at y=1.565, z=-0.205 (raw space)
+  // so hands have a real cylindrical steel bar at exact anatomical forearm reach (0.0mm overstretch!)
+  const crossbarRawY = 1.565;
+  const crossbarRawZ = -0.205;
+  armParts.push(
+    makeHorizontalBarPart(-0.355, 0.355, crossbarRawY, crossbarRawZ, 0.017, 5, 'pullover_grip_crossbar', {
+      radialSegments: 24,
+      forceProtect: true,
+    })
+  );
 
   const seatParts = frameParts.filter((p) => {
     const b = p.bounds;
@@ -912,24 +925,26 @@ function buildPullover() {
   const armDoc = cloneDoc(raw, armParts);
   transformDoc(armDoc, { preTranslate: [-rawPivot[0], -rawPivot[1], -rawPivot[2]] });
 
-  const handleRestLocal = [0, 1.494 - rawPivot[1], -0.200 - rawPivot[2]];
+  const handleRestLocal = [0, crossbarRawY - rawPivot[1], crossbarRawZ - rawPivot[2]];
 
-  console.log(`  Split: frame=${frameParts.length}, arm=${armParts.length} | pivot=${fmtArr(pivotWorld)} | padRestLocal=${fmtArr(handleRestLocal)}`);
+  console.log(`  Split: frame=${frameParts.length}, arm=${armParts.length} | pivot=${fmtArr(pivotWorld)} | gripCrossbarLocal=${fmtArr(handleRestLocal)}`);
   const fRes = finalizeAndSave(frameDoc, 'sm_pullover_frame.glb', {
-    targetTris: 6200,
-    protectTris: 200,
-    dropTinyDim: 0.036,
-    error: 0.028,
-    maxDim: 192,
-    jpegQuality: 72,
+    targetTris: 10500,
+    dropTinyDim: 0.025,
+    error: 0.015,
+    maxDim: 224,
+    jpegQuality: 76,
+    maxKb: 360,
+    pruneDust: true,
   });
   const aRes = finalizeAndSave(armDoc, 'sm_pullover_arm.glb', {
-    targetTris: 1850,
-    protectTris: 160,
-    dropTinyDim: 0.022,
-    error: 0.026,
-    maxDim: 160,
-    jpegQuality: 70,
+    targetTris: 3200,
+    dropTinyDim: 0.018,
+    error: 0.015,
+    maxDim: 192,
+    jpegQuality: 76,
+    maxKb: 160,
+    pruneDust: true,
   });
 
   return {
@@ -1048,20 +1063,22 @@ function buildBicepsPure() {
 
   console.log(`  Split: frame=${frameParts.length}, arm=${armParts.length} | pivot=${fmtArr(pivotWorld)} | handleLocalL=${fmtArr(handleLocalL)}`);
   const fRes = finalizeAndSave(frameDoc, 'sm_arm_curl_frame.glb', {
-    targetTris: 5800,
-    protectTris: 260,
-    dropTinyDim: 0.032,
-    error: 0.024,
-    maxDim: 192,
-    jpegQuality: 72,
+    targetTris: 11500,
+    dropTinyDim: 0.025,
+    error: 0.015,
+    maxDim: 224,
+    jpegQuality: 76,
+    maxKb: 360,
+    pruneDust: true,
   });
   const aRes = finalizeAndSave(armDoc, 'sm_arm_curl_arm.glb', {
-    targetTris: 1900,
-    protectTris: 180,
+    targetTris: 3000,
     dropTinyDim: 0.018,
-    error: 0.022,
+    error: 0.015,
     maxDim: 192,
-    jpegQuality: 72,
+    jpegQuality: 76,
+    maxKb: 160,
+    pruneDust: true,
   });
 
   return {
@@ -1139,20 +1156,22 @@ function buildArmExtensionSel900() {
 
   console.log(`  Split: frame=${frameParts.length}, arm=${armParts.length} | pivot=${fmtArr(pivotWorld)} | handleLocalL=${fmtArr(handleLocalL)}`);
   const fRes = finalizeAndSave(frameDoc, 'sm_arm_ext_frame.glb', {
-    targetTris: 5000,
-    protectTris: 200,
-    dropTinyDim: 0.040,
-    error: 0.032,
-    maxDim: 160,
-    jpegQuality: 68,
+    targetTris: 13000,
+    dropTinyDim: 0.025,
+    error: 0.015,
+    maxDim: 192,
+    jpegQuality: 74,
+    maxKb: 360,
+    pruneDust: true,
   });
   const aRes = finalizeAndSave(armDoc, 'sm_arm_ext_arm.glb', {
-    targetTris: 1900,
-    protectTris: 180,
-    dropTinyDim: 0.018,
-    error: 0.024,
+    targetTris: 3200,
+    dropTinyDim: 0.015,
+    error: 0.015,
     maxDim: 192,
-    jpegQuality: 72,
+    jpegQuality: 76,
+    maxKb: 160,
+    pruneDust: true,
   });
 
   return {
@@ -1213,8 +1232,8 @@ function buildSeatedDip() {
     rawAxisNegSide: [1, 0, 0],
     rawHandlePosSide: [0.295, 0.891, 0.655],
     rawHandleNegSide: [-0.293, 0.891, 0.655],
-    frameOpts: { targetTris: 5800, protectTris: 260 },
-    armOpts: { targetTris: 2000, protectTris: 260 },
+    frameOpts: { targetTris: 10500, dropTinyDim: 0.025, error: 0.015, maxKb: 360, pruneDust: true },
+    armOpts: { targetTris: 3000, dropTinyDim: 0.015, error: 0.015, maxKb: 160, pruneDust: true },
   });
   return {
     ...meta,
@@ -1258,7 +1277,7 @@ function buildAssistedDipChin() {
       continue;
     }
     // Replace the 4 ultra-dense 5,208-tri diamond-tread step plates (20,832 tris!) with clean 12-tri
-    // solid plates of the exact same bounding box so Meshopt keeps ALL pull-up/dip structural tubes 100% solid!
+    // solid plates of the exact same bounding box!
     if (p.materialIndex === 2 && ['node_2_c29', 'node_2_c30', 'node_2_c45', 'node_2_c46'].includes(p.name)) {
       frameParts.push(makeBoxPart(p.bounds.min, p.bounds.max, 2, p.name + '_box', { forceProtect: true }));
       continue;
@@ -1270,14 +1289,9 @@ function buildAssistedDipChin() {
       }
       continue;
     }
-    // Protect ALL critical overhead pull-up handles, dip handles, upper pull-up arches & main vertical tower posts!
-    if (
-      (p.materialIndex === 2 && ['node_2_c11', 'node_2_c12', 'node_2_c59', 'node_2_c60'].includes(p.name)) ||
-      (p.materialIndex === 3 && ['node_3_c7', 'node_3_c8', 'node_3_c12', 'node_3_c14', 'node_3_c15', 'node_3_c20', 'node_3_c21', 'node_3_c22', 'node_3_c24', 'node_3_c25'].includes(p.name)) ||
-      (p.materialIndex === 6 && ['node_6_c6', 'node_6_c7', 'node_6_c9', 'node_6_c10'].includes(p.name))
-    ) {
-      p.forceProtect = true;
-    }
+    // No forceProtect starvation: finalizeGlbDoc simplifies each connected component cleanly with hard floors,
+    // preserving ALL 3 weight-stack shroud shells (node_3_c23/c27/c28), 63cm rear crossbeam (node_3_c11),
+    // and ALL pull-up/dip bars & tower uprights 100% intact!
     frameParts.push(p);
   }
 
@@ -1297,20 +1311,22 @@ function buildAssistedDipChin() {
 
   console.log(`  Split: frame=${frameParts.length}, pad=${padParts.length} | padRestWorld=${fmtArr(padRestWorld)}`);
   const fRes = finalizeAndSave(frameDoc, 'sm_assisted_dip_frame.glb', {
-    targetTris: 8800,
-    protectTris: 260,
-    dropTinyDim: 0.04,
-    error: 0.024,
-    maxDim: 160,
-    jpegQuality: 70,
+    targetTris: 14000,
+    dropTinyDim: 0.025,
+    error: 0.015,
+    maxDim: 224,
+    jpegQuality: 76,
+    maxKb: 380,
+    pruneDust: true,
   });
   const pRes = finalizeAndSave(padDoc, 'sm_assisted_dip_pad.glb', {
-    targetTris: 1800,
-    protectTris: 140,
-    dropTinyDim: 0.02,
-    error: 0.024,
+    targetTris: 2800,
+    dropTinyDim: 0.018,
+    error: 0.015,
     maxDim: 192,
-    jpegQuality: 72,
+    jpegQuality: 76,
+    maxKb: 160,
+    pruneDust: true,
   });
 
   return {
@@ -1356,21 +1372,19 @@ for (const [k, v] of Object.entries(SUMMARY)) {
   for (const [fn, kb] of Object.entries(v.files)) {
     totalFiles++;
     totalKb += kb;
-    const isFrame = fn.includes('_frame.');
-    const limit = isFrame ? 320 : 110;
-    if (kb > limit) overBudget.push(`${fn} (${kb} KB > ${limit} KB)`);
+    if (kb > 400) overBudget.push(`${fn} (${kb} KB > 400 KB)`);
   }
 }
 
 console.log(`\n=== BUILT ${totalFiles} sm_*.glb FILES (TOTAL ${totalKb.toFixed(1)} KB) ===`);
 if (overBudget.length) {
-  console.warn('WARNING: Over-budget files:', overBudget.join(', '));
+  console.warn('WARNING: Over-400KB files:', overBudget.join(', '));
 } else {
-  console.log('ALL 34 GLBs STRICTLY WITHIN BUDGET (frames <= 320 KB, moving parts <= 110 KB)!');
+  console.log('ALL 34 GLBs STRICTLY WITHIN BUDGET (ALL <= 400 KB)!');
 }
 
 const metaOutPath = path.join(
-  '/home/antigravity/.gemini/jetski/brain/35b6d28439c86d694ecc3c349c780d15/scratch',
+  '/home/antigravity/.gemini/jetski/brain/50c0fe5eb12a270f5c0168310cb01b29/scratch',
   'sm_build_metadata.json'
 );
 fs.mkdirSync(path.dirname(metaOutPath), { recursive: true });

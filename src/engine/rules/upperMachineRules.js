@@ -13,20 +13,20 @@
  * bodyweight front levers, cardio machines, lower-body machines, and core machines are never hijacked.
  */
 
-const CAM_CHEST = { pos: [1.05, 1.48, 2.75], target: [0.0, 0.96, 0.08] };
-const CAM_SHOULDER = { pos: [2.05, 1.56, 2.25], target: [0.0, 1.08, 0.02] };
-const CAM_PEC_FLY = { pos: [1.35, 1.56, 2.75], target: [0.0, 1.00, 0.02] };
-const CAM_REV_FLY = { pos: [1.95, 1.54, -2.05], target: [0.0, 1.02, 0.05] };
-const CAM_LAT_RAISE = { pos: [1.35, 1.48, 2.65], target: [0.0, 1.00, 0.06] };
-const CAM_ISO_ROW = { pos: [2.45, 1.50, -0.40], target: [0.0, 0.94, 0.14] };
-const CAM_TBAR = { pos: [2.15, 1.35, 1.85], target: [0.0, 0.84, 0.14] };
-const CAM_PULLDOWN = { pos: [2.80, 1.64, -0.60], target: [0.0, 1.12, 0.25] };
-const CAM_PULLOVER = { pos: [1.30, 1.54, 2.65], target: [0.0, 1.02, 0.04] };
-const CAM_ARM_CURL = { pos: [2.10, 1.68, -1.25], target: [0.0, 0.92, 0.15] };
-const CAM_ARM_EXT = { pos: [1.55, 1.62, 2.45], target: [0.0, 0.92, 0.04] };
-const CAM_SEATED_DIP = { pos: [2.20, 1.88, -1.75], target: [0.0, 0.85, 0.24] };
-const CAM_ASSISTED_PULL = { pos: [1.15, 1.78, 2.95], target: [0.0, 1.42, 0.0] };
-const CAM_ASSISTED_DIP = { pos: [1.25, 1.62, 2.85], target: [0.0, 1.15, 0.08] };
+const CAM_CHEST = { pos: [0.55, 1.88, 3.25], target: [0.0, 0.90, 0.05] };
+const CAM_SHOULDER = { pos: [2.25, 1.56, 2.75], target: [0.0, 0.96, 0.02] };
+const CAM_PEC_FLY = { pos: [2.05, 1.62, 2.35], target: [0.0, 0.96, 0.04] };
+const CAM_REV_FLY = { pos: [2.05, 1.50, -2.05], target: [0.0, 0.98, 0.04] };
+const CAM_LAT_RAISE = { pos: [1.40, 1.48, 2.95], target: [0.0, 0.96, 0.04] };
+const CAM_ISO_ROW = { pos: [2.60, 1.58, 1.65], target: [0.0, 0.90, 0.14] };
+const CAM_TBAR = { pos: [2.40, 1.45, 1.95], target: [0.0, 0.78, 0.12] };
+const CAM_PULLDOWN = { pos: [3.25, 1.56, -0.35], target: [0.0, 1.00, 0.35] };
+const CAM_PULLOVER = { pos: [0.35, 2.25, 3.05], target: [0.0, 0.96, 0.04] };
+const CAM_ARM_CURL = { pos: [1.55, 1.90, 2.25], target: [0.0, 0.82, 0.14] };
+const CAM_ARM_EXT = { pos: [1.55, 1.56, 2.85], target: [0.0, 0.92, 0.04] };
+const CAM_SEATED_DIP = { pos: [2.35, 1.78, -1.85], target: [0.0, 0.84, 0.20] };
+const CAM_ASSISTED_PULL = { pos: [1.55, 1.58, 3.65], target: [0.0, 1.28, 0.0] };
+const CAM_ASSISTED_DIP = { pos: [1.50, 1.54, 3.35], target: [0.0, 1.15, 0.06] };
 
 export const UPPER_MACHINE_RULES = [
   // =========================================================================
@@ -158,7 +158,7 @@ export const UPPER_MACHINE_RULES = [
 
   // =========================================================================
   // Priority 93: Leverage Arm Curl / Leverage Preacher Curl, Arm Extension, Seated Dip
-  // (Priority 93 ensures leverage preacher curls route to Artis Arm Curl rather than
+  // (Priority 93 ensures leverage preacher curls route to Biceps Pure rather than
   //  free-weight preacher bench at priority 88!)
   // =========================================================================
   {
@@ -230,7 +230,8 @@ export const UPPER_MACHINE_RULES = [
         params: {
           incline: isIncline,
           inner: isInner,
-          pronation: isInner ? 'neutral' : 'pronated',
+          // Pure Chest Press has horizontal silver bars; inner uses close horizontal grip + tucked elbows
+          pronation: 'pronated',
           alternating: ctx.alternating,
         },
         cameraOverride: CAM_CHEST,
@@ -243,15 +244,19 @@ export const UPPER_MACHINE_RULES = [
     test: (ctx) =>
       ctx.eq === 'leverage machine' &&
       /\b(shoulder press|military press)\b/.test(ctx.name),
-    compile: (ctx) => ({
-      archetypeKey: 'machine_shoulder_press',
-      equipmentKind: 'shoulderPressMachine',
-      params: {
-        alternating: ctx.alternating || /\bone arm\b/.test(ctx.name),
-      },
-      cameraOverride: CAM_SHOULDER,
-      modifiers: ['leverage-machine'],
-    }),
+    compile: (ctx) => {
+      const isUni = /\b(one arm|single arm|unilateral)\b/.test(ctx.name);
+      return {
+        archetypeKey: 'machine_shoulder_press',
+        equipmentKind: 'shoulderPressMachine',
+        params: {
+          unilateral: isUni,
+          alternating: !isUni && ctx.alternating,
+        },
+        cameraOverride: CAM_SHOULDER,
+        modifiers: ['leverage-machine'],
+      };
+    },
   },
   {
     priority: 91,
@@ -261,12 +266,14 @@ export const UPPER_MACHINE_RULES = [
     compile: (ctx) => {
       const n = ctx.name;
       const isSup = /\b(reverse grip|underhand|supinated)\b/.test(n);
+      const isUni = /\b(one arm|single arm|unilateral)\b/.test(n);
       return {
         archetypeKey: 'machine_leverage_pulldown',
         equipmentKind: 'leveragePulldownMachine',
         params: {
           pronation: isSup ? 'supinated' : 'pronated',
-          alternating: ctx.alternating || /\bone arm\b/.test(n),
+          unilateral: isUni,
+          alternating: !isUni && ctx.alternating,
         },
         cameraOverride: CAM_PULLDOWN,
         modifiers: ['leverage-machine'],
@@ -283,14 +290,19 @@ export const UPPER_MACHINE_RULES = [
       const n = ctx.name;
       const isSup = /\breverse grip\b/.test(n);
       const isHigh = /\bhigh row\b/.test(n);
-      const isAlt = ctx.alternating || /\b(unilateral|one arm|alternating)\b/.test(n);
+      const isUni = /\b(one arm|single arm|unilateral)\b/.test(n);
+      const isAlt = !isUni && (ctx.alternating || /\balternating\b/.test(n));
+      const pronation = isSup ? 'supinated' : isHigh ? 'pronated' : 'neutral';
+      const gripMode = isSup || isHigh ? 'wide' : 'neutral';
       return {
         archetypeKey: 'machine_iso_row',
         equipmentKind: 'isoRowMachine',
         params: {
+          unilateral: isUni,
           alternating: isAlt,
           highRow: isHigh,
-          pronation: isSup ? 'supinated' : /\b(narrow|v-bar|neutral)\b/.test(n) ? 'neutral' : 'neutral',
+          pronation,
+          gripMode,
         },
         cameraOverride: CAM_ISO_ROW,
         modifiers: ['leverage-machine'],

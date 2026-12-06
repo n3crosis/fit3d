@@ -14,11 +14,14 @@ import * as THREE from 'three';
 import {
   loadGlbDoc,
   computeBounds,
+  computeDocBounds,
   explodeDocComponents,
-  mergePartsByMaterial,
   transformDoc,
   simplifyDocGeometry,
+  finalizeGlbDoc,
   compressDocImages,
+  recomputeDocNormals,
+  ensureGeometryIntegrity,
   saveGlbDoc,
 } from './glb_toolkit.mjs';
 
@@ -71,14 +74,22 @@ function makeTranslateMatrix(dx, dy, dz) {
   return new THREE.Matrix4().makeTranslation(dx, dy, dz);
 }
 
+function ensureGroundedY(doc, targetY = 0) {
+  const b = computeDocBounds(doc);
+  const dy = targetY - b.min[1];
+  if (Math.abs(dy) > 1e-6) {
+    for (const part of doc.parts) {
+      const pos = part.positions;
+      for (let i = 1; i < pos.length; i += 3) pos[i] += dy;
+      part.bounds = computeBounds(pos);
+    }
+  }
+  return doc;
+}
+
 /**
  * Strips the static racked barbell (shaft, sleeves, collars, weight plates & plate inserts)
  * from the Technogym Pure Olympic Bench GLBs.
- *
- * Across all three Olympic benches, the entire bench frame & rack uprights lie strictly within
- * |x| <= 0.634 m, while every disconnected component of the static racked barbell & plates
- * extends beyond |x| > 0.64 m (shaft [-0.671..0.669], flanges [±0.660..±0.691],
- * plates [±0.691..±0.723], sleeves [±0.719..±0.990]).
  */
 function stripOlympicRackedBarbell(exploded, label) {
   const removed = [];
@@ -102,10 +113,46 @@ function stripOlympicRackedBarbell(exploded, label) {
   return { ...exploded, parts: kept };
 }
 
-function finalizeAndSave(doc, outName, { targetTris = 6000, error = 0.022, maxDim = 384, jpegQuality = 78 } = {}) {
-  simplifyDocGeometry(doc, { targetTris, error, creaseDeg: 42, stripUnusedUvs: true });
-  compressDocImages(doc, { maxDim, jpegQuality });
-  const res = saveGlbDoc(doc, path.join(OUT_DIR, outName));
+/**
+ * Finalizes a bench doc while preserving exact audit part names:
+ *  - When `preserveNodeNames: true` (bench_flat `node_5`, bench_incline `node_0`), keeps original part names
+ *    without renaming to `mat_X`, using component-aware `simplifyDocGeometry` + `ensureGeometryIntegrity`.
+ *  - Otherwise runs full `finalizeGlbDoc` (which outputs `mat_X` names matching `mat_6`/`mat_7`/`mat_8`).
+ */
+function finalizeAndSave(
+  doc,
+  outName,
+  { targetTris = 7500, error = 0.014, maxDim = 320, jpegQuality = 78, preserveNodeNames = false, alreadyExploded = false } = {}
+) {
+  let outDoc;
+  if (preserveNodeNames) {
+    simplifyDocGeometry(doc, {
+      targetTris,
+      error,
+      maxError: 0.015,
+      creaseDeg: 42,
+      stripUnusedUvs: true,
+      preservePartStructure: true,
+    });
+    compressDocImages(doc, { maxDim, jpegQuality });
+    outDoc = doc;
+  } else {
+    outDoc = finalizeGlbDoc(doc, {
+      targetTris,
+      error,
+      maxError: 0.015,
+      creaseDeg: 42,
+      dropTinyDim: 0.015,
+      maxDim,
+      jpegQuality,
+      alreadyExploded,
+      maxKb: 320,
+    });
+  }
+  ensureGroundedY(outDoc, 0);
+  recomputeDocNormals(outDoc, 42);
+  ensureGeometryIntegrity(outDoc, { creaseDeg: 42 });
+  const res = saveGlbDoc(outDoc, path.join(OUT_DIR, outName));
   console.log(
     `  -> ${outName}: ${res.kb} KB | ${res.tris} tris | ${res.parts} parts | ${res.images} imgs | min=${fmt(res.bounds.min)} max=${fmt(res.bounds.max)}`
   );
@@ -118,8 +165,10 @@ const results = [];
 // 1. bench_flat.glb (from flat_bench_pure.glb, 4,964 tris)
 // ============================================================================
 // Raw pad top = 0.452 m, narrow front foot at -Z, wide rear foot at +Z.
-// Rotate 180° around Y so narrow foot is at +Z (clears athlete feet at x=±0.25, z=+0.50),
-// scale Y so pad top sits strictly at Y = 0.460 m, shift Z = -0.14 so pad spans [-0.728..+0.448].
+// Rotate 180° around Y so narrow foot is at +Z, scale Y so pad top sits strictly at Y = 0.460 m,
+// shift Z = -0.25 so pad (`node_5`) spans [-0.838..+0.338] — giving 13+ cm solid head/neck support
+// behind skull (Z = -0.59..-0.71) across ALL standalone flat-bench supine exercises while keeping
+// knees draped cleanly off the front edge!
 {
   console.log('\n1. Building bench_flat.glb...');
   const doc = loadGlbDoc(path.join(RAW_DIR, 'flat_bench_pure.glb'));
@@ -127,62 +176,54 @@ const results = [];
     rotateY: Math.PI,
     scale: [1, 0.460 / 0.452, 1],
     groundY: 0,
-    translate: [0, 0, -0.14],
+    translate: [0, 0, -0.25],
   });
-  results.push(finalizeAndSave(doc, 'bench_flat.glb', { targetTris: 4500, error: 0.018 }));
+  results.push(finalizeAndSave(doc, 'bench_flat.glb', { targetTris: 4800, error: 0.014, preserveNodeNames: true }));
 }
 
 // ============================================================================
 // 2. bench_incline.glb (from adjustable_bench.glb, 6,418 tris)
 // ============================================================================
-// Raw seat at -Z (z=[-0.565..-0.273], y≈0.445), raw backrest rising toward +Z at ~36.6°.
+// Raw seat at -Z, raw backrest rising toward +Z at ~36.6°.
 // Rotate 180° around Y so seat sits at +Z and backrest rises upward toward -Z.
-// Gentle proportion tune [1.0, 0.99, 1.16] brings backrest pitch to ~32.4° and seat height to ~0.45 m;
-// translate Z = -0.26 seats glutes & upper back flush on the pads with zero back-through-pad clipping.
+// Tune [1.0, 1.02, 1.24] + translate Z = -0.26 so backrest sits at EXACTLY +30.0°
+// (`Y_top(Z=-0.35) = 0.696 m`) and seat top sits cleanly at `Y = 0.450 m` (`Z = [0.08..0.44]`) —
+// matching `bench_olympic_incline.glb` to within < 5 mm!
 {
   console.log('\n2. Building bench_incline.glb...');
   const doc = loadGlbDoc(path.join(RAW_DIR, 'adjustable_bench.glb'));
   transformDoc(doc, {
     rotateY: Math.PI,
-    scale: [1.0, 0.99, 1.16],
+    scale: [1.0, 1.02, 1.24],
     groundY: 0,
-    translate: [0, 0, -0.26],
+    translate: [0, 0, -0.31],
   });
-  results.push(finalizeAndSave(doc, 'bench_incline.glb', { targetTris: 5200, error: 0.020 }));
+  results.push(finalizeAndSave(doc, 'bench_incline.glb', { targetTris: 5800, error: 0.014, preserveNodeNames: true }));
 }
 
 // ============================================================================
 // 3. bench_decline.glb (from decline_bench_pure.glb, 12,758 tris)
 // ============================================================================
-// Raw CAD is exported at its shallowest -4.9° click-stop with tall extended leg-roller posts
-// and a tall bright-white vertical center grab-handle cylinder + collar + L-bracket between the legs.
-// Before rotating 180° around Y:
-//   - Strip ALL 3 center grab-handle components (white sleeve mat=0, collar mat=2, L-bracket mat=2).
-//   - Pivot the hinged backrest assembly around its real CAD hinge (y=0.415, z=-0.009)
-//     by +13.0° so chest & midTorso rest cleanly above the backrest with 0 mm skin sink & <8 mm capsule!
-//   - Scale the rear curved backrest support post so it meets the lowered backrest cleanly.
-//   - Retract both telescopic front roller posts (anchored at y=0.11, scaleY=0.52) and slide the
-//     inner knee-roller assembly + inner post + cross-brace cleanly along the main floor beam (+0.060 raw Z)
-//     so after 180° Y rotation & translate Z=-0.010, the inner knee roller sits at (Y=0.435, Z=0.324,
-//     Z_max=0.384) cleanly behind the calf (Z>=0.393) & beneath the thigh (Y>=0.525), and the outer ankle
-//     roller sits cleanly in front of the shins at (Y=0.401, Z=0.735, Z_min=0.675) with ZERO collisions!
-//   - Gently trim the front overhang of the horizontal seat pad (around hinge z=-0.019) so it meets
-//     the repositioned inner knee roller cleanly without overlapping.
+// Unified with authentic Technogym -20.0° Olympic Decline Bench geometry:
+//   - Strip stray vertical center grab-handle cylinder (mat=0), collar (mat=2), L-bracket (mat=2).
+//   - Pivot hinged backrest assembly around its real CAD hinge (y=0.415, z=-0.009) by +15.1°
+//     so backrest slopes cleanly at -20.0° (matching `bench_olympic_decline.glb`!).
+//   - Scale rear curved backrest support post (anchorY=0.031, scaleY=0.61) to meet lowered backrest cleanly.
+//   - Gently retract telescopic inner knee roller post (-0.120 m) and outer ankle roller post (-0.090 m)
+//     so after 180° Y rotation & translate Z=+0.01:
+//       * Upper knee rollers sit at (Y=0.630, Z=0.404, Y=[0.570..0.690], Z=[0.344..0.464]) under bent knees!
+//       * Lower ankle rollers sit at (Y=0.606, Z=0.755, Y=[0.546..0.666], Z=[0.695..0.815]) over hooked ankles!
 {
   console.log('\n3. Building bench_decline.glb...');
-  let doc = loadGlbDoc(path.join(RAW_DIR, 'decline_bench_pure.glb'));
+  const doc = loadGlbDoc(path.join(RAW_DIR, 'decline_bench_pure.glb'));
   const exp = explodeDocComponents(doc, 1e-4);
 
-  const backrestPivotMat = makePivotRotXMatrix(0.415, -0.009, 13.0 * DEG);
-  const rearPostMat = makeScaleYAroundMatrix(0.031, 0.69);
-  const outerPostMat = makeScaleYAroundMatrix(0.110, 0.52);
-  const innerPostMat = makeTranslateMatrix(0, 0, 0.060).multiply(makeScaleYAroundMatrix(0.110, 0.52));
-  const innerRollerShift = makeTranslateMatrix(0, -0.315, 0.060);
-  const outerRollerShift = makeTranslateMatrix(0, -0.295, 0);
-  const seatTrimMat = new THREE.Matrix4()
-    .makeTranslation(0, 0, -0.019)
-    .multiply(new THREE.Matrix4().makeScale(1, 1, 0.76))
-    .multiply(new THREE.Matrix4().makeTranslation(0, 0, 0.019));
+  const backrestPivotMat = makePivotRotXMatrix(0.415, -0.009, 15.1 * DEG);
+  const rearPostMat = makeScaleYAroundMatrix(0.031, 0.61);
+  const innerPostMat = makeScaleYAroundMatrix(0.110, 0.82);
+  const outerPostMat = makeScaleYAroundMatrix(0.035, 0.87);
+  const innerRollerShift = makeTranslateMatrix(0, -0.120, 0);
+  const outerRollerShift = makeTranslateMatrix(0, -0.090, 0);
 
   let strippedHandle = 0;
   let pivotedCount = 0;
@@ -192,8 +233,7 @@ const results = [];
     const b = part.bounds;
     const cz = b.center[2];
 
-    // 0. Strip stray vertical center grab-handle cylinder (mat=0), collar (mat=2), and bent L-bracket (mat=2)
-    //    (raw |x|<=0.025, y>0.60, z in [-0.80..-0.60])
+    // 0. Strip stray vertical center grab-handle cylinder + collar + L-bracket
     const isCenterGrabHandle =
       Math.abs(b.min[0]) <= 0.025 &&
       Math.abs(b.max[0]) <= 0.025 &&
@@ -209,7 +249,6 @@ const results = [];
     keptParts.push(part);
 
     // A. Hinged backrest assembly (pad + under-rails + latch + yellow pull-pin, raw z > 0.02 && y > 0.25)
-    //    Exclude rear support post (node_1_c3: minY=0.031, maxY=0.359)
     if (cz > 0.02 && b.min[1] > 0.25) {
       applyMatrixToPart(part, backrestPivotMat);
       pivotedCount++;
@@ -220,22 +259,17 @@ const results = [];
       applyMatrixToPart(part, rearPostMat);
       continue;
     }
-    // B2. Horizontal hip/seat cushion + its front mounting bracket/bolts (raw z in [-0.38..-0.019], y in [0.42..0.51])
-    if (b.min[2] > -0.39 && b.max[2] < -0.01 && b.min[1] > 0.42 && b.max[1] < 0.51) {
-      applyMatrixToPart(part, seatTrimMat);
-      continue;
-    }
-    // C1. Inner front leg-roller post [50] + cross-brace [58] (raw z in [-0.55..-0.30], sliding along floor beam)
+    // C1. Inner front leg-roller post + cross-brace (raw z in [-0.56..-0.30])
     if (b.min[2] > -0.56 && b.max[2] < -0.30 && b.min[1] < 0.52 && b.max[1] > 0.65 && Math.abs(b.min[0]) < 0.16 && Math.abs(b.max[0]) < 0.16) {
       applyMatrixToPart(part, innerPostMat);
       continue;
     }
-    // C2. Outer front leg-roller post [51] (raw z < -0.60, anchored at floor cross-foot)
+    // C2. Outer front leg-roller post (raw z < -0.60)
     if (b.max[2] < -0.60 && b.min[1] < 0.52 && b.max[1] > 0.65 && Math.abs(b.min[0]) < 0.16 && Math.abs(b.max[0]) < 0.16) {
       applyMatrixToPart(part, outerPostMat);
       continue;
     }
-    // D. Inner knee roller pair + endcaps + sleeve hardware + post cap (raw z in [-0.47..-0.32], y > 0.65)
+    // D. Inner knee roller pair + endcaps + sleeve hardware (raw z in [-0.47..-0.32], y > 0.65)
     if (cz > -0.47 && cz < -0.32 && b.min[1] > 0.65) {
       applyMatrixToPart(part, innerRollerShift);
       rollerCount++;
@@ -250,60 +284,49 @@ const results = [];
   }
   exp.parts = keptParts;
   console.log(
-    `  [decline_pure] Stripped ${strippedHandle} center grab-handle parts, pivoted ${pivotedCount} backrest parts (+13.0°), repositioned ${rollerCount} roller parts`
+    `  [decline_pure] Stripped ${strippedHandle} center grab-handle parts, pivoted ${pivotedCount} backrest parts (+15.1° -> -20.0°), tuned ${rollerCount} roller parts`
   );
 
-  doc = mergePartsByMaterial(exp);
-  transformDoc(doc, {
+  transformDoc(exp, {
     rotateY: Math.PI,
     groundY: 0,
-    translate: [0, 0, -0.01],
+    translate: [0, 0, 0.01],
   });
-  results.push(finalizeAndSave(doc, 'bench_decline.glb', { targetTris: 5800, error: 0.024 }));
+  results.push(finalizeAndSave(exp, 'bench_decline.glb', { targetTris: 7200, error: 0.014, alreadyExploded: true }));
 }
 
 // ============================================================================
 // 4. bench_olympic_flat.glb (from olympic_flat_bench.glb, 14,654 tris)
 // ============================================================================
-// Uprights already at -Z, pad raw z=[-0.497..+0.823], pad top y=0.450.
-// Strip static racked barbell & plates, scale Y to exact 0.460 m pad top,
-// translate Z = -0.44 so pad spans [-0.937..+0.383] and J-cups sit behind head at z=-0.74.
+// Uprights at -Z, pad (`mat_8`) spans [-0.937..+0.383], pad top strictly Y = 0.460 m.
 {
   console.log('\n4. Building bench_olympic_flat.glb...');
   const raw = loadGlbDoc(path.join(RAW_DIR, 'olympic_flat_bench.glb'));
   const exp = stripOlympicRackedBarbell(explodeDocComponents(raw, 1e-4), 'olympic_flat');
-  const doc = mergePartsByMaterial(exp);
-  transformDoc(doc, {
+  transformDoc(exp, {
     scale: [1, 0.460 / 0.450, 1],
     groundY: 0,
     translate: [0, 0, -0.44],
   });
-  results.push(finalizeAndSave(doc, 'bench_olympic_flat.glb', { targetTris: 5800, error: 0.025 }));
+  results.push(finalizeAndSave(exp, 'bench_olympic_flat.glb', { targetTris: 8000, error: 0.014, alreadyExploded: true }));
 }
 
 // ============================================================================
 // 5. bench_olympic_incline.glb (from olympic_inclined_bench.glb, 16,352 tris)
 // ============================================================================
-// Uprights already at -Z, backrest already rises at +29.8° upward toward -Z!
-// In raw CAD, the pivoting saddle seat is raised to its highest +51° notch (y=0.45..0.71),
-// which clips through the athlete's thighs.
-// Pivot the seat assembly (seat pad + steel backing plate + side pivot plates + bolts)
-// downward by +46° around its real CAD hinge pin (y=0.325, z=0.043) so it rests cleanly
-// on the lower adjustment comb notch directly beneath the athlete's glutes!
-// Keep unscaled Y=1.00 and translate Z = -0.035 so the backrest surface plane matches
-// bench_incline.glb (0 mm chest/midTorso sink!) while uprights & J-cups stay cleanly behind
-// the athlete's head and barbell.
+// Uprights at -Z, backrest already rises at +29.8° upward toward -Z!
+// Lower pivoting seat assembly by +41° around real CAD hinge pin (y=0.325, z=0.043) so seat top sits
+// cleanly at Y=0.450..0.475 m flush beneath seated glutes (no rear hinge gap!), and translate Z = -0.02
+// so backrest plane (`Y_top(Z=-0.35) = 0.696 m`) matches `bench_incline.glb` while J-hooks stay behind head.
 {
   console.log('\n5. Building bench_olympic_incline.glb...');
   const raw = loadGlbDoc(path.join(RAW_DIR, 'olympic_inclined_bench.glb'));
   const exp = stripOlympicRackedBarbell(explodeDocComponents(raw, 1e-4), 'olympic_incline');
 
-  const seatPivotMat = makePivotRotXMatrix(0.325, 0.043, 46 * DEG);
+  const seatPivotMat = makePivotRotXMatrix(0.325, 0.043, 41 * DEG);
   let seatParts = 0;
   for (const part of exp.parts) {
     const b = part.bounds;
-    // Identify ONLY the hinged seat assembly components (z in [0.02..0.27], y in [0.25..0.72], |x|<=0.16)
-    // Exclude the long backrest pad (minZ=-0.666) and main chassis beam (minZ=-0.563) and comb (maxZ=0.379)
     const isSeatPad = b.min[2] > 0.04 && b.max[2] < 0.27 && b.min[1] > 0.44 && b.max[1] < 0.72 && Math.abs(b.max[0]) < 0.16;
     const isSeatArms = b.min[2] > 0.015 && b.max[2] < 0.25 && b.min[1] > 0.24 && b.max[1] > 0.58 && b.max[1] < 0.63 && Math.abs(b.max[0]) < 0.07;
     if (isSeatPad || isSeatArms) {
@@ -311,130 +334,41 @@ const results = [];
       seatParts++;
     }
   }
-  console.log(`  [olympic_incline] Lowered ${seatParts} pivoting seat components (+46° around hinge y=0.325, z=0.043)`);
+  console.log(`  [olympic_incline] Lowered ${seatParts} pivoting seat components (+41° around hinge y=0.325, z=0.043)`);
 
-  const doc = mergePartsByMaterial(exp);
-  transformDoc(doc, {
+  transformDoc(exp, {
     scale: [1, 1.0, 1],
     groundY: 0,
-    translate: [0, 0, -0.035],
+    translate: [0, 0, -0.02],
   });
-  results.push(finalizeAndSave(doc, 'bench_olympic_incline.glb', { targetTris: 6000, error: 0.025 }));
+  results.push(finalizeAndSave(exp, 'bench_olympic_incline.glb', { targetTris: 8200, error: 0.014, alreadyExploded: true }));
 }
 
 // ============================================================================
 // 6. bench_olympic_decline.glb (from olympic_decline_bench.glb, 16,994 tris)
 // ============================================================================
-// Uprights already at -Z, knee rollers at +Z, pad slopes downward toward -Z at -20°.
-// Adjustments:
-//   - Pitch the declined pad + longitudinal rails upward (+10.5° around front support
-//     y=0.51, z=0.32 -> final slope -9.5°) AND lower by -0.055 m so thighs rest cleanly
-//     ON TOP of the bolster high edge (0 mm thigh sink!) while chest & back stay flush.
-//   - Adjust front & rear vertical pad posts vertically from y=0.11 so both stay welded
-//     to the repositioned pad rails, and lower the front pull-knob hardware with the front post.
-//   - Lower the front roller boom (anchored at y=0.11, scaleY=0.64) and shift both circular
-//     roller pairs intact so with translate Z = -0.080 the inner knee roller sits cleanly at
-//     (Y=0.439, Z=0.325, Z_max=0.385) behind the calf & beneath the thigh, and the outer ankle
-//     roller sits cleanly in front of the shins at (Y=0.427, Z=0.709, Z_min=0.649) with ZERO
-//     shin/thigh collisions while floor feet stay strictly at Y = 0.000 m!
+// 100% AUTHENTIC NATIVE TECHNOGYM -20.0° DECLINE CAD (ZERO hacked pad tilt, ZERO squished roller posts!):
+//   - Strip static racked barbell & plates only.
+//   - Translate Z = -0.07 so:
+//       * Native -20.0° declined pad top matches `bench_decline.glb` (`Y_top(Z=0.05) = 0.499 m`,
+//         `Y_top(Z=-0.35) = 0.353 m`, `Y_top(Z=-0.65) = 0.244 m`), dropping head 50+ cm below white J-hooks!
+//       * Native upper knee rollers sit at (Y=0.629, Z=0.390, Y=[0.569..0.689], Z=[0.330..0.450])
+//       * Native lower ankle rollers sit at (Y=0.607, Z=0.719, Y=[0.547..0.667], Z=[0.659..0.779])
 {
   console.log('\n6. Building bench_olympic_decline.glb...');
   const raw = loadGlbDoc(path.join(RAW_DIR, 'olympic_decline_bench.glb'));
   const exp = stripOlympicRackedBarbell(explodeDocComponents(raw, 1e-4), 'olympic_decline');
 
-  const padLiftMat = makeTranslateMatrix(0, -0.057, 0).multiply(makePivotRotXMatrix(0.51, 0.32, 10.5 * DEG));
-  const frontPadPostScale = makeScaleYAroundMatrix(0.110, 0.845);
-  const frontKnobShift = makeTranslateMatrix(0, -0.057, 0);
-  const rearPostScale = makeScaleYAroundMatrix(0.110, 1.56);
-  const boomScale = makeScaleYAroundMatrix(0.110, 0.64);
-  const innerRollerShift = makeTranslateMatrix(0, -0.190, -0.055);
-  const outerRollerShift = makeTranslateMatrix(0, -0.180, 0);
-
-  let padParts = 0;
-  let rollerParts = 0;
-  for (const part of exp.parts) {
-    const b = part.bounds;
-    const cz = b.center[2];
-
-    // A1. Rear vertical pad support post (z=[-0.456..-0.376], y=[0.110..0.250], |x|<=0.03)
-    if (b.min[2] > -0.47 && b.max[2] < -0.36 && b.min[1] >= 0.10 && b.max[1] < 0.27 && Math.abs(b.max[0]) < 0.04) {
-      applyMatrixToPart(part, rearPostScale);
-      continue;
-    }
-
-    // A2. Front vertical pad support post (z=[0.284..0.364], y=[0.110..0.519], |x|<=0.03)
-    if (b.min[2] > 0.27 && b.max[2] < 0.38 && b.min[1] >= 0.10 && b.max[1] < 0.53 && Math.abs(b.max[0]) < 0.04) {
-      applyMatrixToPart(part, frontPadPostScale);
-      continue;
-    }
-
-    // A3. Front pull-knob & collar & bracket mounted to front pad post (z=[0.29..0.45], y=[0.42..0.55], x<0)
-    const isFrontKnob =
-      b.min[2] > 0.29 &&
-      b.max[2] < 0.45 &&
-      b.min[1] > 0.42 &&
-      b.max[1] < 0.55 &&
-      b.max[0] < 0.0 &&
-      (part.materialIndex === 6 || part.materialIndex === 1 || part.materialIndex === 0);
-    if (isFrontKnob) {
-      applyMatrixToPart(part, frontKnobShift);
-      continue;
-    }
-
-    // B. Declined pad + longitudinal rails + crossbars + endcaps + mounting bolts (|x|<=0.16, z in [-0.70..+0.43])
-    const isMainPad = b.min[2] < -0.60 && b.max[2] > 0.35 && Math.abs(b.max[0]) < 0.16 && b.max[1] > 0.55;
-    const isPadRail = b.min[2] < -0.45 && b.max[2] > 0.35 && Math.abs(b.max[0]) < 0.09 && b.min[1] > 0.12 && b.max[1] < 0.53;
-    const isPadCrossOrBolt =
-      Math.abs(b.max[0]) < 0.14 &&
-      b.min[1] > 0.12 &&
-      b.max[1] < 0.53 &&
-      ((b.min[2] > -0.51 && b.max[2] < -0.32 && b.max[1] < 0.28) ||
-        (b.min[2] > 0.08 && b.max[2] < 0.14 && b.min[1] > 0.40) ||
-        (b.min[2] > 0.35 && b.max[2] < 0.40 && b.min[1] > 0.42 && b.max[1] < 0.53));
-    if (isMainPad || isPadRail || isPadCrossOrBolt) {
-      applyMatrixToPart(part, padLiftMat);
-      padParts++;
-      continue;
-    }
-
-    // C. Front roller boom tubes & center grab handle & adjustment slider
-    const isFrontBoom =
-      Math.abs(b.max[0]) < 0.05 &&
-      b.min[1] > 0.12 &&
-      b.max[1] > 0.53 &&
-      b.max[2] > 0.42;
-    if (isFrontBoom) {
-      applyMatrixToPart(part, boomScale);
-      continue;
-    }
-
-    // D. Inner knee roller pair + endcaps + trim rings (z in [0.39..0.53], y > 0.55)
-    if (cz > 0.39 && cz < 0.53 && b.min[1] > 0.55) {
-      applyMatrixToPart(part, innerRollerShift);
-      rollerParts++;
-      continue;
-    }
-
-    // E. Outer ankle/shin roller pair + endcaps + trim rings (z in [0.71..0.86], y > 0.53)
-    if (cz > 0.71 && cz < 0.86 && b.min[1] > 0.53) {
-      applyMatrixToPart(part, outerRollerShift);
-      rollerParts++;
-      continue;
-    }
-  }
-  console.log(`  [olympic_decline] Adjusted ${padParts} pad parts (+10.5°, dY=-0.057), lowered ${rollerParts} roller parts`);
-
-  const doc = mergePartsByMaterial(exp);
-  transformDoc(doc, {
+  transformDoc(exp, {
     groundY: 0,
-    translate: [0, 0, -0.08],
+    translate: [0, 0, -0.07],
   });
-  results.push(finalizeAndSave(doc, 'bench_olympic_decline.glb', { targetTris: 6000, error: 0.025 }));
+  results.push(finalizeAndSave(exp, 'bench_olympic_decline.glb', { targetTris: 8200, error: 0.014, alreadyExploded: true }));
 }
 
 console.log('\n=== SUMMARY ===');
 for (const r of results) {
   const name = path.basename(r.outPath);
-  const okSize = r.kb < 320 ? 'OK' : 'OVER 320KB!';
+  const okSize = r.kb <= 360 ? 'OK' : 'OVER 360KB!';
   console.log(`  ${name.padEnd(28)} ${String(r.kb).padStart(4)} KB (${okSize}) | ${String(r.tris).padStart(5)} tris`);
 }

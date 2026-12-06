@@ -5,10 +5,41 @@ import {
   repWave,
   smoothCycle,
   ARCH_HAND_Q,
+  REST_ARM_POSE,
   phaseForSide,
   groundStandingFeet,
   solveMachineHandleIK,
 } from './shared.js';
+
+/**
+ * Leak-free per-frame DAP cable config passed to `pulleys.js::syncPulleys('cableFly')`.
+ * Stores exact solved grip positions so `pulleys.js` auto-invalidates it if another archetype runs.
+ */
+function setCableFlyConfig(equip, rig, { pulleyY, crossCables = false, activeSide = 'both' }) {
+  if (!equip?.cables?.dualGroup) return;
+  rig.root.updateMatrixWorld(true);
+  equip.cables.dualGroup.userData.flyConfig = {
+    pulleyY,
+    crossCables,
+    activeSide,
+    gL: rig.getGripWorldPosition('L', new THREE.Vector3()),
+    gR: rig.getGripWorldPosition('R', new THREE.Vector3()),
+  };
+}
+
+/**
+ * Builds an anatomically inline hand anchor quaternion where fingers align directly along
+ * `fingerDirWorld` (zero broken wrist bends!) while thumb aligns along `thumbDirWorld`.
+ */
+function makeInlineHandQ(side, thumbDirWorld, fingerDirWorld) {
+  const ex = thumbDirWorld.clone().normalize();
+  if (side === 'L') ex.negate();
+  const ey = fingerDirWorld.clone().addScaledVector(ex, -fingerDirWorld.dot(ex));
+  if (ey.lengthSq() < 1e-6) ey.set(0, 1, 0);
+  else ey.normalize();
+  const ez = new THREE.Vector3().crossVectors(ex, ey).normalize();
+  return HumanBodyRig.makeHandAnchorQuat(side, thumbDirWorld, ez);
+}
 
 /**
  * Cable, Kettlebell, Bodyweight & Mobility Stretch Archetype Pack (Wave 2A)
@@ -42,24 +73,6 @@ const CABLE_HAND_Q = {
     L: HumanBodyRig.makeHandAnchorQuat('L', new THREE.Vector3(0, 0.88, 0.47), new THREE.Vector3(-1, 0, 0)),
     R: HumanBodyRig.makeHandAnchorQuat('R', new THREE.Vector3(0, 0.88, 0.47), new THREE.Vector3(1, 0, 0)),
   },
-  overheadCurl: {
-    // Orient palm inward/downward so D-handle strap (-Z) aims outward & UP toward high pulleys (0 forearm clip!)
-    L: HumanBodyRig.makeHandAnchorQuat('L', new THREE.Vector3(0, 0, 1), new THREE.Vector3(-0.82, -0.57, 0)),
-    R: HumanBodyRig.makeHandAnchorQuat('R', new THREE.Vector3(0, 0, 1), new THREE.Vector3(0.82, -0.57, 0)),
-  },
-  pressForward: {
-    L: HumanBodyRig.makeHandAnchorQuat('L', new THREE.Vector3(-0.92, 0.15, -0.36), new THREE.Vector3(-0.22, -0.30, 0.93)),
-    R: HumanBodyRig.makeHandAnchorQuat('R', new THREE.Vector3(0.92, 0.15, -0.36), new THREE.Vector3(0.22, -0.30, 0.93)),
-  },
-  pressIncline: {
-    L: HumanBodyRig.makeHandAnchorQuat('L', new THREE.Vector3(-0.92, 0.10, -0.38), new THREE.Vector3(-0.18, 0.36, 0.91)),
-    R: HumanBodyRig.makeHandAnchorQuat('R', new THREE.Vector3(0.92, 0.10, -0.38), new THREE.Vector3(0.18, 0.36, 0.91)),
-  },
-  pressDecline: {
-    // Aim palm slightly downward/forward so D-handle strap (-Z) angles UP toward high pulley away from forearm!
-    L: HumanBodyRig.makeHandAnchorQuat('L', new THREE.Vector3(-0.92, 0.08, -0.38), new THREE.Vector3(-0.16, -0.62, 0.77)),
-    R: HumanBodyRig.makeHandAnchorQuat('R', new THREE.Vector3(0.92, 0.08, -0.38), new THREE.Vector3(0.16, -0.62, 0.77)),
-  },
   benchDip: {
     L: HumanBodyRig.makeHandAnchorQuat('L', new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, -1, 0)),
     R: HumanBodyRig.makeHandAnchorQuat('R', new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, -1, 0)),
@@ -75,91 +88,112 @@ export const CABLE_STRETCH_ARCHETYPES = {
       const { t, concentric } = repWave(cycle01);
       const variant = params.variant || 'low';
       const pronMode = params.pronation || 'supinated';
+      const isOneArm = variant === 'low' && Boolean(params.alternating);
 
-      rig.applyPose({
-        pelvis: { x: 0, y: -0.015, z: 0.04, pitch: variant === 'overhead' ? 2 : 4 },
+      const pose = {
+        pelvis: { x: 0, y: -0.015, z: 0.06, pitch: variant === 'overhead' ? 2 : 4 },
         spine: { flexion: 2, lateral: 0, twist: 0 },
         neck: { nod: -2, turn: 0, tilt: 0 },
-      });
-      groundStandingFeet(rig, 0.17, 0.04, 0.38, 9);
+      };
+      if (isOneArm) {
+        pose.armL = { ...REST_ARM_POSE, flexion: 4, abduction: 4, elbowFlex: 14 };
+      }
+      rig.applyPose(pose);
+      groundStandingFeet(rig, 0.17, 0.06, 0.38, 9);
 
       if (variant === 'overhead') {
-        // High-pulley double-biceps cable curl: hands stay HIGH (y>=1.38) & WIDE (|x|>=0.405) -> locked at pulleyY=1.72m!
-        // Natural solveArmIK keeps D-handle strap perpendicular to forearm and cable cleanly clear!
+        // 1636 Cable Overhead (Crucifix) Curl: HIGH pulleys (1.72 m), full supinated crucifix curl (elbow <= 112 deg, 0mm detach!)
         for (const side of ['L', 'R']) {
           const sgn = side === 'L' ? 1 : -1;
           const w = phaseForSide(cycle01, side, params.alternating);
-          const hx = lerp(0.55, 0.415, w.t);
-          const hy = lerp(1.38, 1.47, w.t);
-          const hz = lerp(0.08, 0.16, w.t);
-          rig.solveArmIK(
+          const sh = rig.getBoneWorldPosition(`upperarm.${side}`, new THREE.Vector3());
+          const elbow = new THREE.Vector3(sh.x + sgn * 0.27, sh.y + 0.02, sh.z + 0.03);
+          const curlAng = lerp(0.18, 1.78, w.t);
+          const foreR = 0.285;
+          const handPos = new THREE.Vector3(
+            elbow.x + sgn * foreR * Math.cos(curlAng),
+            elbow.y + foreR * Math.sin(curlAng),
+            elbow.z + lerp(0.02, 0.07, w.t)
+          );
+          const foreDir = handPos.clone().sub(elbow).normalize();
+          const handQ = makeInlineHandQ(side, new THREE.Vector3(0, 0, -1), foreDir);
+          solveMachineHandleIK(
+            rig,
             side,
-            new THREE.Vector3(sgn * hx, hy, hz),
-            new THREE.Vector3(sgn * lerp(0.42, 0.45, w.t), lerp(1.22, 1.28, w.t), lerp(0.04, 0.08, w.t)),
-            {
-              clavicleElevate: lerp(4, 9, w.t),
-              clavicleProtract: lerp(-4, 2, w.t),
-              pronation: 28,
-              wristFlex: 4,
-              grip: 1.0,
-              palmOffset: 0.068,
-              maxBendDeg: 104,
-              maxTwistDeg: 46,
-            }
+            handPos,
+            handQ,
+            new THREE.Vector3(elbow.x, elbow.y - 0.12, elbow.z - 0.04),
+            { clavicleElevate: lerp(6, 10, w.t), clavicleProtract: lerp(-4, 0, w.t), maxBendDeg: 113, maxTwistDeg: 50 }
           );
         }
+        setCableFlyConfig(equip, rig, { pulleyY: 1.72, activeSide: 'both' });
         return { pulse: concentric, contraction: t * 0.55 + concentric * 0.45 };
       }
 
       if (variant === 'wrist') {
-        // Low-pulley cable wrist curl / reverse wrist curl: hands stay LOW (y<=0.98) & |x|>=0.405 -> locked at pulleyY=0.36m!
+        // 0210 & 0224 Low-Pulley Cable Wrist Curl / Reverse Wrist Curl: clear ~70 deg wrist ROM, zero IK detach!
         const isRev = pronMode === 'pronated';
-        const qMap = isRev ? CABLE_HAND_Q.curlOver : CABLE_HAND_Q.curlSup;
+        const curlRad = THREE.MathUtils.degToRad(isRev ? lerp(-28, 36, t) : lerp(-32, 38, t));
         for (const side of ['L', 'R']) {
           const sgn = side === 'L' ? 1 : -1;
-          const hy = lerp(0.90, 0.97, t);
-          const hx = 0.405;
-          const hz = lerp(0.32, 0.30, t);
+          const hx = 0.27;
+          const hy = lerp(0.96, 1.01, t);
+          const hz = lerp(0.36, 0.34, t);
+          const thumbDir = new THREE.Vector3(isRev ? -sgn : sgn, 0, 0);
+          const palmDir = isRev
+            ? new THREE.Vector3(0, -Math.cos(curlRad), -Math.sin(curlRad)).normalize()
+            : new THREE.Vector3(0, Math.cos(curlRad), -Math.sin(curlRad)).normalize();
+          const handQ = HumanBodyRig.makeHandAnchorQuat(side, thumbDir, palmDir);
           solveMachineHandleIK(
             rig,
             side,
             new THREE.Vector3(sgn * hx, hy, hz),
-            qMap[side],
-            new THREE.Vector3(sgn * 0.34, 1.02, 0.04),
-            { clavicleElevate: 0, clavicleProtract: 2, maxBendDeg: 96, maxTwistDeg: 44 }
+            handQ,
+            new THREE.Vector3(sgn * 0.25, 1.04, 0.04),
+            { clavicleElevate: 0, clavicleProtract: 3, maxBendDeg: 113, maxTwistDeg: 48 }
           );
-          const handB = rig.bones.get(`hand.${side}`);
-          if (handB) {
-            handB.rotateX(THREE.MathUtils.degToRad(isRev ? lerp(-14, 18, t) : lerp(16, -20, t)));
-          }
         }
+        setCableFlyConfig(equip, rig, { pulleyY: 0.36, activeSide: 'both' });
         return { pulse: concentric, contraction: t * 0.55 + concentric * 0.45 };
       }
 
-      // Default: Standing Low-Pulley Dual Cable Biceps Curl (supinated / neutral rope-hammer / pronated reverse)
-      // Keep hy in [0.91..1.21] (well inside reach) and |hx| >= 0.40 -> locked at low pulley (0.36 m) with smooth IK!
-      const qMap =
-        pronMode === 'pronated'
-          ? CABLE_HAND_Q.curlOver
-          : pronMode === 'neutral'
-          ? CABLE_HAND_Q.curlNeutral
-          : CABLE_HAND_Q.curlSup;
+      // Default: Standing Low-Pulley Cable Biceps Curl (1630 Close, 0165 Hammer, 0190 1-Arm, 0206/1413 Reverse)
+      // Full crisp curl ROM (~102 deg elbow bend <= 113 deg, 0mm detach, distinct grip pronation!)
+      const isClose = (params.gripWidth || 1.0) < 0.85;
+      const sides = isOneArm ? ['R'] : ['L', 'R'];
 
-      for (const side of ['L', 'R']) {
+      for (const side of sides) {
         const sgn = side === 'L' ? 1 : -1;
-        const w = phaseForSide(cycle01, side, params.alternating);
-        const hx = lerp(0.415, 0.40, w.t);
-        const hy = lerp(0.91, 1.21, w.t);
-        const hz = lerp(0.16, 0.33, w.t);
+        const w = isOneArm ? { t } : phaseForSide(cycle01, side, params.alternating);
+        const hx = isClose ? lerp(0.19, 0.17, w.t) : lerp(0.26, 0.24, w.t);
+        // True semicircular forearm curl arc around pinned elbow (0.0 mm residual & <= 112 deg elbow!)
+        const arcAng = lerp(-1.12, 0.46, w.t);
+        const foreR = 0.29;
+        const hy = 1.07 + foreR * Math.sin(arcAng);
+        const hz = 0.12 + foreR * Math.cos(arcAng);
+
+        let handQ;
+        if (pronMode === 'pronated') {
+          const palmDir = new THREE.Vector3(0, -Math.cos(arcAng), Math.sin(arcAng)).normalize();
+          handQ = HumanBodyRig.makeHandAnchorQuat(side, new THREE.Vector3(-sgn, 0, 0), palmDir);
+        } else if (pronMode === 'neutral') {
+          const thumbDir = new THREE.Vector3(0, Math.cos(arcAng), -Math.sin(arcAng)).normalize();
+          handQ = HumanBodyRig.makeHandAnchorQuat(side, thumbDir, new THREE.Vector3(-sgn, 0, 0));
+        } else {
+          const palmDir = new THREE.Vector3(0, Math.cos(arcAng), -Math.sin(arcAng)).normalize();
+          handQ = HumanBodyRig.makeHandAnchorQuat(side, new THREE.Vector3(sgn, 0, 0), palmDir);
+        }
+
         solveMachineHandleIK(
           rig,
           side,
           new THREE.Vector3(sgn * hx, hy, hz),
-          qMap[side],
-          new THREE.Vector3(sgn * lerp(0.33, 0.36, w.t), lerp(1.10, 1.06, w.t), lerp(-0.02, 0.04, w.t)),
-          { clavicleElevate: lerp(0, 4, w.t), clavicleProtract: lerp(-2, 4, w.t), maxBendDeg: 104, maxTwistDeg: 46 }
+          handQ,
+          new THREE.Vector3(sgn * (isClose ? 0.22 : 0.26), 1.05, 0.04),
+          { clavicleElevate: lerp(0, 3, w.t), clavicleProtract: lerp(-2, 5, w.t), maxBendDeg: 113, maxTwistDeg: 50 }
         );
       }
+      setCableFlyConfig(equip, rig, { pulleyY: 0.36, activeSide: isOneArm ? 'R' : 'both' });
       return { pulse: concentric, contraction: t * 0.55 + concentric * 0.45 };
     },
   },
@@ -173,108 +207,112 @@ export const CABLE_STRETCH_ARCHETYPES = {
       const variant = params.variant || 'chest_flat';
 
       if (variant === 'shoulder') {
-        // Standing Cable Overhead / Shoulder Press: hands stay HIGH (y>=1.48) & NARROW (|x|<=0.34) -> locked at LOW pulley (0.36 m)!
+        // 0148 & 0219 Standing Cable Shoulder Press (LOW pulleys 0.36 m, elbow <= 112 deg & 0mm detach!)
         rig.applyPose({
-          pelvis: { x: 0, y: -0.015, z: 0.04, pitch: lerp(2, -1, t) },
+          pelvis: { x: 0, y: -0.015, z: 0.06, pitch: lerp(2, -1, t) },
           spine: { flexion: lerp(2, -2, t), lateral: 0, twist: 0 },
           neck: { nod: lerp(0, -3, t), turn: 0, tilt: 0 },
         });
-        groundStandingFeet(rig, 0.17, 0.04, 0.38, 9);
+        groundStandingFeet(rig, 0.17, 0.06, 0.38, 9);
 
         for (const side of ['L', 'R']) {
           const sgn = side === 'L' ? 1 : -1;
           const w = phaseForSide(cycle01, side, params.alternating);
-          const hx = lerp(0.32, 0.25, w.t);
-          const hy = lerp(1.48, 1.86, w.t);
-          const hz = lerp(0.22, 0.12, w.t);
+          const hx = lerp(0.425, 0.25, w.t);
+          const hy = lerp(1.50, 1.84, w.t);
+          const hz = lerp(0.27, 0.12, w.t);
+          const handQ = HumanBodyRig.makeHandAnchorQuat(
+            side,
+            new THREE.Vector3(-sgn * 0.94, 0, -0.34).normalize(),
+            new THREE.Vector3(-sgn * 0.18, lerp(0.38, 0.72, w.t), lerp(0.91, 0.67, w.t)).normalize()
+          );
           solveMachineHandleIK(
             rig,
             side,
             new THREE.Vector3(sgn * hx, hy, hz),
-            ARCH_HAND_Q.overheadDB[side],
-            new THREE.Vector3(sgn * (hx + 0.10), hy - 0.30, hz + 0.24),
-            { clavicleElevate: lerp(4, 20, w.t), clavicleProtract: 0, maxBendDeg: 106, maxTwistDeg: 48 }
+            handQ,
+            new THREE.Vector3(sgn * (hx + 0.14), hy - 0.26, hz + 0.22),
+            { clavicleElevate: lerp(6, 20, w.t), clavicleProtract: 0, maxBendDeg: 113, maxTwistDeg: 50 }
           );
         }
+        setCableFlyConfig(equip, rig, { pulleyY: 0.36, activeSide: 'both' });
         return { pulse: concentric, contraction: t * 0.55 + concentric * 0.45 };
       }
 
-      // Staggered-stance Standing Cable Chest Press stepped cleanly forward of 1:1 DAP towers (full forward press ROM!)
+      // Staggered-stance Standing Cable Chest Press (0151 Flat, 0169/1265 Incline, 1260/1261 Decline, 1267 1-Arm)
       const isIncline = variant === 'chest_incline';
       const isDecline = variant === 'chest_decline';
-      rig.applyPose({
-        pelvis: { x: 0, y: -0.04, z: isDecline ? 0.18 : 0.14, pitch: isDecline ? 14 : 10 },
-        spine: { flexion: 3, lateral: 0, twist: 0 },
-        neck: { nod: -5, turn: 0, tilt: 0 },
-      });
-      rig.solveLegIK('L', new THREE.Vector3(0.16, 0.066, 0.34), new THREE.Vector3(0.18, 0.45, 0.58), {
+      const isOneArm = Boolean(params.alternating);
+
+      const pose = {
+        pelvis: { x: 0, y: -0.04, z: isDecline ? 0.18 : 0.16, pitch: isDecline ? 14 : 10 },
+        spine: { flexion: 3, lateral: 0, twist: isOneArm ? lerp(-14, 16, t) : 0 },
+        neck: { nod: -4, turn: isOneArm ? lerp(8, -10, t) : 0, tilt: 0 },
+      };
+      if (isOneArm) {
+        pose.armL = { ...REST_ARM_POSE, flexion: 8, abduction: 6, elbowFlex: 24 };
+      }
+      rig.applyPose(pose);
+      rig.solveLegIK('L', new THREE.Vector3(0.16, 0.066, 0.36), new THREE.Vector3(0.18, 0.45, 0.60), {
         footFlat: true,
         footYaw: 6,
       });
-      rig.solveLegIK('R', new THREE.Vector3(-0.16, 0.066, -0.08), new THREE.Vector3(-0.18, 0.45, 0.24), {
+      rig.solveLegIK('R', new THREE.Vector3(-0.16, 0.066, -0.06), new THREE.Vector3(-0.18, 0.45, 0.26), {
         footFlat: true,
         footYaw: -8,
       });
 
-      const qMap = CABLE_HAND_Q.pressDecline;
-      for (const side of ['L', 'R']) {
+      const sides = isOneArm ? ['R'] : ['L', 'R'];
+      const pulleyY = isIncline ? 0.36 : isDecline ? 1.72 : 1.04;
+
+      for (const side of sides) {
         const sgn = side === 'L' ? 1 : -1;
-        const w = phaseForSide(cycle01, side, params.alternating);
+        let hx, hy, hz, poleX, poleY, poleZ, fingerDir;
         if (isIncline) {
-          // Low-to-High Incline Press: solveArmIK extends grip forward-upward cleanly away from wrist
-          // while keeping elbows slightly above/inward so low cable (Y=0.36m) passes cleanly UNDER & OUTSIDE forearm!
-          const hx = lerp(0.25, 0.17, w.t);
-          const hy = lerp(1.39, 1.54, w.t);
-          const hz = lerp(0.32, 0.62, w.t);
-          rig.solveArmIK(
-            side,
-            new THREE.Vector3(sgn * hx, hy, hz),
-            new THREE.Vector3(sgn * (hx + 0.14), lerp(1.44, 1.56, w.t), lerp(0.12, 0.36, w.t)),
-            {
-              clavicleElevate: lerp(2, 12, w.t),
-              clavicleProtract: lerp(-6, 12, w.t),
-              pronation: 95,
-              wristFlex: 6,
-              grip: 1.0,
-              palmOffset: 0.068,
-              maxBendDeg: 102,
-              maxTwistDeg: 46,
-            }
-          );
-          continue;
-        }
-        let hx, hy, hz, poleX, poleY, poleZ;
-        if (isDecline) {
-          // High-to-Low Decline Press: y <= 1.13, |x| <= 0.33 -> locked HIGH 1.72m, wide clear cables vs 1:1 DAP!
-          hx = lerp(0.32, 0.17, w.t);
-          hy = lerp(1.13, 0.98, w.t);
-          hz = lerp(0.28, 0.66, w.t);
-          poleX = hx + 0.12;
-          poleY = lerp(0.94, 0.96, w.t);
-          poleZ = lerp(0.08, 0.38, w.t);
+          // 0169 & 1265 Low-to-High Incline Press: pressed cleanly FORWARD-UPWARD clear of face & elbow <= 112 deg!
+          hx = lerp(0.42, 0.21, t);
+          hy = lerp(1.22, 1.54, t);
+          hz = lerp(0.450, 0.65, t);
+          poleX = hx + 0.14;
+          poleY = lerp(1.10, 1.32, t);
+          poleZ = lerp(0.16, 0.38, t);
+          fingerDir = new THREE.Vector3(-sgn * 0.28, lerp(0.45, 0.55, t), lerp(0.84, 0.78, t)).normalize();
+        } else if (isDecline) {
+          // 1260 & 1261 High-to-Low Decline Press: wide outer clearance so high cables NEVER slice chest/delts!
+          hx = lerp(0.41, 0.22, t);
+          hy = lerp(1.16, 0.95, t);
+          hz = lerp(0.36, 0.65, t);
+          poleX = hx + 0.16;
+          poleY = lerp(1.06, 1.00, t);
+          poleZ = lerp(0.12, 0.38, t);
+          fingerDir = new THREE.Vector3(-sgn * 0.28, lerp(-0.10, -0.30, t), lerp(0.95, 0.91, t)).normalize();
         } else {
-          // Flat/Mid Chest Press: full 40cm forward press lockout, locked HIGH 1.72m from frame 0, wide clear cables!
-          hx = lerp(0.32, 0.16, w.t);
-          hy = lerp(1.14, 1.18, w.t);
-          hz = lerp(0.24, 0.64, w.t);
-          poleX = hx + 0.18;
-          poleY = lerp(1.00, 1.06, w.t);
-          poleZ = lerp(0.04, 0.36, w.t);
+          // 0151 & 1267 Flat Cable Chest Press: retracted elbow beside chest (p=0.00) -> full extended press (p=0.50),
+          // mid-low pulleyY = 1.04 keeps the taut steel cable 100% visible below forearm in HERO & SIDE views!
+          hx = isOneArm ? lerp(0.45, 0.06, t) : lerp(0.43, 0.20, t);
+          hy = lerp(1.13, 1.23, t);
+          hz = isOneArm ? lerp(0.37, 0.72, t) : lerp(0.37, 0.68, t);
+          poleX = hx + 0.16;
+          poleY = lerp(1.08, 1.17, t);
+          poleZ = isOneArm ? lerp(0.02, 0.38, t) : lerp(0.08, 0.36, t);
+          fingerDir = new THREE.Vector3(-sgn * lerp(0.24, 0.36, t), lerp(0.05, 0.12, t), 0.94).normalize();
         }
+        const handQ = makeInlineHandQ(side, new THREE.Vector3(-sgn * 0.90, 0, -0.43), fingerDir);
         solveMachineHandleIK(
           rig,
           side,
           new THREE.Vector3(sgn * hx, hy, hz),
-          qMap[side],
+          handQ,
           new THREE.Vector3(sgn * poleX, poleY, poleZ),
           {
-            clavicleElevate: lerp(2, -2, w.t),
-            clavicleProtract: lerp(-8, 12, w.t),
-            maxBendDeg: 102,
-            maxTwistDeg: 46,
+            clavicleElevate: isIncline ? lerp(2, 10, t) : lerp(2, -2, t),
+            clavicleProtract: lerp(-8, 12, t),
+            maxBendDeg: 113,
+            maxTwistDeg: 50,
           }
         );
       }
+      setCableFlyConfig(equip, rig, { pulleyY, activeSide: isOneArm ? 'R' : 'both' });
       return { pulse: concentric, contraction: t * 0.55 + concentric * 0.45 };
     },
   },
@@ -288,61 +326,77 @@ export const CABLE_STRETCH_ARCHETYPES = {
       const variant = params.variant || 'lateral';
 
       if (variant === 'pull_through') {
-        // Cable Pull-Through / Cable Deadlift: hip hinge pulling forward from LOW pulleys (y<=0.96, |x|>=0.405 -> LOW 0.36m!)
+        // 0157 Cable Deadlift / Pull-Through: clean straight hanging arms in front of thighs (ZERO chicken-wings!)
         rig.applyPose({
-          pelvis: { x: 0, y: lerp(-0.02, -0.18, t), z: lerp(0.04, -0.16, t), pitch: lerp(5, 50, t) },
-          spine: { flexion: lerp(2, 6, t), lateral: 0, twist: 0 },
-          neck: { nod: lerp(-2, -22, t), turn: 0, tilt: 0 },
+          pelvis: { x: 0, y: lerp(-0.02, -0.18, t), z: lerp(0.08, -0.10, t), pitch: lerp(5, 48, t) },
+          spine: { flexion: lerp(2, 5, t), lateral: 0, twist: 0 },
+          neck: { nod: lerp(-2, -20, t), turn: 0, tilt: 0 },
         });
-        groundStandingFeet(rig, 0.21, 0.04, 0.40, 12);
+        groundStandingFeet(rig, 0.21, 0.08, 0.42, 12);
         for (const side of ['L', 'R']) {
           const sgn = side === 'L' ? 1 : -1;
-          const hx = lerp(0.405, 0.415, t);
-          const hy = lerp(0.92, 0.66, t);
-          const hz = lerp(0.18, 0.08, t);
+          const hx = 0.25;
+          const hy = lerp(0.84, 0.52, t);
+          const hz = lerp(0.20, 0.24, t);
+          const handQ = HumanBodyRig.makeHandAnchorQuat(
+            side,
+            new THREE.Vector3(0, 0.15, 0.99).normalize(),
+            new THREE.Vector3(-sgn, 0, 0)
+          );
           solveMachineHandleIK(
             rig,
             side,
             new THREE.Vector3(sgn * hx, hy, hz),
-            CABLE_HAND_Q.curlNeutral[side],
-            new THREE.Vector3(sgn * (hx + 0.06), hy + 0.28, hz - 0.14),
-            { clavicleElevate: 0, clavicleProtract: lerp(-4, 6, t), maxBendDeg: 95, maxTwistDeg: 44 }
+            handQ,
+            new THREE.Vector3(sgn * (hx + 0.02), hy + 0.30, hz - 0.08),
+            { clavicleElevate: -2, clavicleProtract: lerp(-3, 5, t), maxBendDeg: 95, maxTwistDeg: 44 }
           );
         }
+        setCableFlyConfig(equip, rig, { pulleyY: 0.36, activeSide: 'both' });
         return { pulse: concentric, contraction: (1 - t) * 0.55 + concentric * 0.45 };
       }
 
       if (variant === 'kickback') {
-        // Bent-Over Cable Triceps Kickback: hands stay LOW (y<=1.06) & |x|>=0.398 -> locked at LOW pulley (0.36 m)!
+        // 0860 Bent-Over Cable Triceps Kickback: anchored cleanly to LIVE tilted shoulders (0 mm overstretch & inline wrists!)
         rig.applyPose({
-          pelvis: { x: 0, y: -0.09, z: -0.04, pitch: 34 },
+          pelvis: { x: 0, y: -0.14, z: 0.04, pitch: 52 },
           spine: { flexion: 4, lateral: 0, twist: 0 },
-          neck: { nod: -16, turn: 0, tilt: 0 },
+          neck: { nod: -22, turn: 0, tilt: 0 },
         });
-        groundStandingFeet(rig, 0.17, 0.04, 0.42, 8);
+        groundStandingFeet(rig, 0.18, 0.08, 0.44, 8);
         for (const side of ['L', 'R']) {
           const sgn = side === 'L' ? 1 : -1;
           const w = phaseForSide(cycle01, side, params.alternating);
-          const hx = lerp(0.398, 0.402, w.t);
-          const hy = lerp(0.95, 1.03, w.t);
-          const hz = lerp(0.18, -0.01, w.t);
+          const sh = rig.getBoneWorldPosition(`upperarm.${side}`, new THREE.Vector3());
+          const elbow = new THREE.Vector3(sh.x + sgn * 0.05, sh.y - 0.10, sh.z - 0.23);
+          const extAng = lerp(0.12, 1.44, w.t);
+          const foreR = 0.27;
+          const handPos = new THREE.Vector3(
+            elbow.x + sgn * 0.01,
+            elbow.y - foreR * Math.cos(extAng),
+            elbow.z - foreR * Math.sin(extAng)
+          );
+          const foreDir = handPos.clone().sub(elbow).normalize();
+          const thumbDir = new THREE.Vector3(0, -foreDir.z, foreDir.y).normalize();
+          const handQ = makeInlineHandQ(side, thumbDir, foreDir);
           solveMachineHandleIK(
             rig,
             side,
-            new THREE.Vector3(sgn * hx, hy, hz),
-            CABLE_HAND_Q.curlNeutral[side],
-            new THREE.Vector3(sgn * 0.36, 1.24, -0.04),
-            { clavicleElevate: 2, clavicleProtract: -4, maxBendDeg: 102, maxTwistDeg: 44 }
+            handPos,
+            handQ,
+            new THREE.Vector3(elbow.x + sgn * 0.03, elbow.y + 0.18, elbow.z - 0.04),
+            { clavicleElevate: 2, clavicleProtract: -6, maxBendDeg: 113, maxTwistDeg: 48 }
           );
         }
+        setCableFlyConfig(equip, rig, { pulleyY: 0.84, activeSide: 'both' });
         return { pulse: concentric, contraction: t * 0.55 + concentric * 0.45 };
       }
 
       if (variant === 'calf') {
-        // Standing Cable Calf Raise: heels rise smoothly holding LOW pulley handles (y<=0.95, |x|>=0.405 -> LOW 0.36m!)
+        // 1375 Standing Cable Calf Raise: heels rise smoothly holding LOW pulley handles (zero overstretch!)
         const liftY = lerp(0.0, 0.068, t);
         rig.applyPose({
-          pelvis: { x: 0, y: -0.015 + liftY, z: 0.04, pitch: 3 },
+          pelvis: { x: 0, y: -0.015 + liftY, z: 0.06, pitch: 3 },
           spine: { flexion: 2, lateral: 0, twist: 0 },
           neck: { nod: -2, turn: 0, tilt: 0 },
         });
@@ -350,149 +404,192 @@ export const CABLE_STRETCH_ARCHETYPES = {
           const sgn = side === 'L' ? 1 : -1;
           rig.solveLegIK(
             side,
-            new THREE.Vector3(sgn * 0.16, 0.066 + liftY, 0.04),
-            new THREE.Vector3(sgn * 0.18, 0.46 + liftY, 0.38),
+            new THREE.Vector3(sgn * 0.16, 0.066 + liftY, 0.06),
+            new THREE.Vector3(sgn * 0.18, 0.46 + liftY, 0.40),
             { footFlat: false, footPitch: lerp(0, -24, t), footYaw: sgn * 8 }
+          );
+          const handQ = HumanBodyRig.makeHandAnchorQuat(
+            side,
+            new THREE.Vector3(0, 0.15, 0.99).normalize(),
+            new THREE.Vector3(-sgn, 0, 0)
           );
           solveMachineHandleIK(
             rig,
             side,
-            new THREE.Vector3(sgn * 0.408, 0.85 + liftY, 0.08),
-            CABLE_HAND_Q.curlNeutral[side],
-            new THREE.Vector3(sgn * 0.36, 1.14 + liftY, -0.06),
-            { clavicleElevate: 0, clavicleProtract: 0, maxBendDeg: 90, maxTwistDeg: 42 }
+            new THREE.Vector3(sgn * 0.30, 0.88 + liftY, 0.10),
+            handQ,
+            new THREE.Vector3(sgn * 0.31, 1.16 + liftY, -0.02),
+            { clavicleElevate: 0, clavicleProtract: 0, maxBendDeg: 95, maxTwistDeg: 42 }
           );
         }
+        setCableFlyConfig(equip, rig, { pulleyY: 0.36, activeSide: 'both' });
         return { pulse: concentric, contraction: t * 0.55 + concentric * 0.45 };
       }
 
       // Upright standing stance for lateral / front / rear_fly / rotation / shrug / upright_row
-      rig.applyPose({
-        pelvis: { x: 0, y: -0.015, z: 0.04, pitch: variant === 'rear_fly' ? 6 : 4 },
+      const isRot = variant === 'rotation';
+      const standPose = {
+        pelvis: { x: 0, y: -0.015, z: 0.08, pitch: variant === 'rear_fly' ? 6 : 4 },
         spine: { flexion: 2, lateral: 0, twist: 0 },
         neck: { nod: -2, turn: 0, tilt: 0 },
-      });
-      groundStandingFeet(rig, 0.17, 0.04, 0.38, 9);
+      };
+      if (isRot) {
+        standPose.armL = { ...REST_ARM_POSE, flexion: 4, abduction: 4, elbowFlex: 18 };
+      }
+      rig.applyPose(standPose);
+      groundStandingFeet(rig, 0.17, 0.08, 0.40, 9);
 
       if (variant === 'rear_fly') {
-        // High-pulley Reverse Fly / Rear-Delt Crossover: parabola locks score <= 0 -> HIGH pulley (1.72 m)!
-        // solveArmIK extends grip forward beyond wrist while elbows sit cleanly BELOW the descending high cable line!
+        // 0154 Cable Cross-Over Reverse Fly: REAL CROSSED CABLES (L hand pulls right pulley, R hand pulls left pulley!)
+        // Constant-radius horizontal arc with clean 14 cm vertical cross stagger (0 hand-hand clip, 0 stutter!)
         for (const side of ['L', 'R']) {
           const sgn = side === 'L' ? 1 : -1;
-          const w = phaseForSide(cycle01, side, params.alternating);
-          const hx = lerp(0.24, 0.60, w.t);
-          const hy = lerp(1.14, 1.36, w.t);
-          const hz = lerp(0.46, 0.14, w.t);
-          rig.solveArmIK(
+          const sh = rig.getBoneWorldPosition(`upperarm.${side}`, new THREE.Vector3());
+          const ang = lerp(-0.46, 1.32, t);
+          const arcR = 0.46;
+          const handPos = new THREE.Vector3(
+            sh.x + sgn * arcR * Math.sin(ang),
+            lerp(side === 'L' ? 1.19 : 1.33, 1.33, t),
+            sh.z + arcR * Math.cos(ang)
+          );
+          const foreDir = handPos.clone().sub(sh).normalize();
+          const handQ = makeInlineHandQ(side, new THREE.Vector3(0, 1, 0), foreDir);
+          solveMachineHandleIK(
+            rig,
             side,
-            new THREE.Vector3(sgn * hx, hy, hz),
-            new THREE.Vector3(sgn * (hx + 0.10), hy - lerp(0.26, 0.20, w.t), hz - 0.12),
-            {
-              clavicleElevate: lerp(2, 8, w.t),
-              clavicleProtract: lerp(10, -10, w.t),
-              pronation: 85,
-              wristFlex: 4,
-              grip: 1.0,
-              palmOffset: 0.068,
-              maxBendDeg: 95,
-              maxTwistDeg: 44,
-            }
+            handPos,
+            handQ,
+            new THREE.Vector3(sh.x + sgn * 0.32 * Math.sin(ang + 0.15), handPos.y - 0.24, sh.z + 0.32 * Math.cos(ang + 0.15) - 0.16),
+            { clavicleElevate: lerp(2, 8, t), clavicleProtract: lerp(12, -12, t), maxBendDeg: 113, maxTwistDeg: 48 }
           );
         }
+        setCableFlyConfig(equip, rig, { pulleyY: 1.46, crossCables: true, activeSide: 'both' });
         return { pulse: concentric, contraction: t * 0.55 + concentric * 0.45 };
       }
 
       if (variant === 'rotation') {
-        // Standing Cable Shoulder External / Internal Rotation: hands sweep cleanly at y=1.12, |x| in [0.405..0.52] -> LOW pulley (0.36m), wide clear cables!
-        for (const side of ['L', 'R']) {
-          const sgn = side === 'L' ? 1 : -1;
-          const w = phaseForSide(cycle01, side, params.alternating);
-          const hx = lerp(0.405, 0.51, w.t);
-          const hz = lerp(0.34, 0.18, w.t);
-          solveMachineHandleIK(
-            rig,
-            side,
-            new THREE.Vector3(sgn * hx, 1.10, hz),
-            CABLE_HAND_Q.curlNeutral[side],
-            new THREE.Vector3(sgn * 0.28, 1.06, -0.02),
-            { clavicleElevate: 0, clavicleProtract: lerp(4, -6, w.t), maxBendDeg: 102, maxTwistDeg: 44 }
-          );
-        }
+        // 0216 Single-Arm Elbow-Height Cable Shoulder Internal Rotation (right arm sweeps INWARD across abdomen!)
+        const rotAng = lerp(-0.62, 0.72, t);
+        const foreR = 0.29;
+        const elbowX = -0.25;
+        const elbowZ = 0.06;
+        const hx = elbowX + foreR * Math.sin(rotAng);
+        const hz = elbowZ + foreR * Math.cos(rotAng);
+        const handQ = HumanBodyRig.makeHandAnchorQuat(
+          'R',
+          new THREE.Vector3(0, 1, 0),
+          new THREE.Vector3(Math.cos(rotAng), 0, -Math.sin(rotAng)).normalize()
+        );
+        solveMachineHandleIK(
+          rig,
+          'R',
+          new THREE.Vector3(hx, 1.08, hz),
+          handQ,
+          new THREE.Vector3(elbowX - 0.03, 1.05, elbowZ - 0.04),
+          { clavicleElevate: 0, clavicleProtract: lerp(-4, 6, t), maxBendDeg: 112, maxTwistDeg: 46 }
+        );
+        setCableFlyConfig(equip, rig, { pulleyY: 1.08, activeSide: 'R' });
         return { pulse: concentric, contraction: t * 0.55 + concentric * 0.45 };
       }
 
       if (variant === 'front') {
-        // Low-pulley Cable Front Raise: exact parabola (hy=1.235 at t=2/3 where |hx|=0.39) -> score >= 0 ALWAYS -> LOW pulley (0.36 m)!
+        // 0161 Cable Forward Raise: clean near-straight-arm anterior raise (ZERO 90 deg bent handlebar elbows!)
         for (const side of ['L', 'R']) {
           const sgn = side === 'L' ? 1 : -1;
           const w = phaseForSide(cycle01, side, params.alternating);
-          const hy = lerp(0.975, 1.365, w.t);
-          const hx = lerp(0.410, 0.380, w.t);
-          const hz = lerp(0.24, 0.52, w.t);
+          const elevAng = lerp(-1.18, 0.02, w.t);
+          const armR = 0.56;
+          const hx = 0.23;
+          const hy = 1.38 + armR * Math.sin(elevAng);
+          const hz = 0.06 + armR * Math.cos(elevAng);
+          const palmDir = new THREE.Vector3(0, -Math.cos(elevAng), Math.sin(elevAng)).normalize();
+          const handQ = HumanBodyRig.makeHandAnchorQuat(side, new THREE.Vector3(-sgn, 0, 0), palmDir);
           solveMachineHandleIK(
             rig,
             side,
             new THREE.Vector3(sgn * hx, hy, hz),
-            CABLE_HAND_Q.curlOver[side],
-            new THREE.Vector3(sgn * (hx + 0.06), hy - 0.14, hz - 0.18),
-            { clavicleElevate: lerp(0, 12, w.t), clavicleProtract: lerp(0, 8, w.t), maxBendDeg: 96, maxTwistDeg: 44 }
+            handQ,
+            new THREE.Vector3(sgn * (hx + 0.04), hy - 0.14 * Math.cos(elevAng), hz - 0.14 * Math.sin(elevAng) - 0.18),
+            { clavicleElevate: lerp(0, 10, w.t), clavicleProtract: lerp(0, 8, w.t), maxBendDeg: 95, maxTwistDeg: 44 }
           );
         }
+        setCableFlyConfig(equip, rig, { pulleyY: 0.36, activeSide: 'both' });
         return { pulse: concentric, contraction: t * 0.55 + concentric * 0.45 };
       }
 
       if (variant === 'upright_row') {
-        // Low-pulley Cable Upright Row: exact parabola (hy=1.235 at t=0.8 where |hx|=0.39) -> score >= 0 ALWAYS -> LOW pulley (0.36 m)!
+        // 0246 Cable Upright Row: close hands pull vertically up in front of clavicles with high elbows (elbow <= 112 deg!)
         for (const side of ['L', 'R']) {
           const sgn = side === 'L' ? 1 : -1;
-          const hy = lerp(0.975, 1.300, t);
-          const hx = lerp(0.414, 0.384, t);
-          const hz = lerp(0.20, 0.25, t);
+          const hx = lerp(0.18, 0.24, t);
+          const hy = lerp(0.84, 1.21, t);
+          const hz = lerp(0.26, 0.365, t);
+          const palmPitch = lerp(0.15, 0.52, t);
+          const handQ = HumanBodyRig.makeHandAnchorQuat(
+            side,
+            new THREE.Vector3(-sgn, 0, 0),
+            new THREE.Vector3(0, -Math.sin(palmPitch), -Math.cos(palmPitch)).normalize()
+          );
           solveMachineHandleIK(
             rig,
             side,
             new THREE.Vector3(sgn * hx, hy, hz),
-            CABLE_HAND_Q.curlOver[side],
-            new THREE.Vector3(sgn * lerp(0.36, 0.52, t), lerp(1.12, 1.42, t), lerp(0.04, 0.10, t)),
-            { clavicleElevate: lerp(0, 16, t), clavicleProtract: 0, maxBendDeg: 104, maxTwistDeg: 46 }
+            handQ,
+            new THREE.Vector3(sgn * lerp(0.28, 0.50, t), lerp(1.12, 1.48, t), lerp(0.06, 0.14, t)),
+            { clavicleElevate: lerp(0, 18, t), clavicleProtract: lerp(4, -2, t), maxBendDeg: 113, maxTwistDeg: 50 }
           );
         }
+        setCableFlyConfig(equip, rig, { pulleyY: 0.36, activeSide: 'both' });
         return { pulse: concentric, contraction: t * 0.55 + concentric * 0.45 };
       }
 
       if (variant === 'shrug') {
-        // Low-pulley Cable Shrug: hands stay LOW (0.86..0.94) & |x|=0.412 -> LOW pulley (0.36 m)!
+        // Low-pulley Cable Shrug
         for (const side of ['L', 'R']) {
           const sgn = side === 'L' ? 1 : -1;
           const hy = lerp(0.86, 0.94, t);
+          const handQ = HumanBodyRig.makeHandAnchorQuat(
+            side,
+            new THREE.Vector3(0, 0.15, 0.99).normalize(),
+            new THREE.Vector3(-sgn, 0, 0)
+          );
           solveMachineHandleIK(
             rig,
             side,
-            new THREE.Vector3(sgn * 0.412, hy, 0.08),
-            CABLE_HAND_Q.curlNeutral[side],
-            new THREE.Vector3(sgn * 0.37, hy + 0.30, -0.06),
-            { clavicleElevate: lerp(-4, 24, t), clavicleProtract: 0, maxBendDeg: 90, maxTwistDeg: 42 }
+            new THREE.Vector3(sgn * 0.32, hy, 0.10),
+            handQ,
+            new THREE.Vector3(sgn * 0.33, hy + 0.30, -0.02),
+            { clavicleElevate: lerp(-4, 24, t), clavicleProtract: 0, maxBendDeg: 95, maxTwistDeg: 42 }
           );
         }
+        setCableFlyConfig(equip, rig, { pulleyY: 0.36, activeSide: 'both' });
         return { pulse: concentric, contraction: t * 0.55 + concentric * 0.45 };
       }
 
-      // Default: Low-Pulley Cable Lateral Raise (hy in [0.89..1.215], |hx| in [0.41..0.63] -> score > +0.004 -> LOW pulley 0.36 m!)
+      // Default: Low-Pulley Cable Lateral Raise
       for (const side of ['L', 'R']) {
         const sgn = side === 'L' ? 1 : -1;
         const w = phaseForSide(cycle01, side, params.alternating);
-        const hx = lerp(0.41, 0.63, w.t);
-        const hy = lerp(0.89, 1.215, w.t);
+        const elev = lerp(0.18, 1.48, w.t);
+        const armR = 0.54;
+        const hx = 0.22 + armR * Math.sin(elev);
+        const hy = 1.38 - armR * Math.cos(elev);
         const hz = lerp(0.10, 0.16, w.t);
+        const handQ = HumanBodyRig.makeHandAnchorQuat(
+          side,
+          new THREE.Vector3(0, 0.15, 0.99).normalize(),
+          new THREE.Vector3(-sgn * Math.cos(elev), -Math.sin(elev), 0).normalize()
+        );
         solveMachineHandleIK(
           rig,
           side,
           new THREE.Vector3(sgn * hx, hy, hz),
-          CABLE_HAND_Q.curlNeutral[side],
-          new THREE.Vector3(sgn * (hx - 0.14), hy + 0.10, hz - 0.14),
+          handQ,
+          new THREE.Vector3(sgn * (hx - 0.14), hy + 0.08, hz - 0.14),
           { clavicleElevate: lerp(0, 12, w.t), clavicleProtract: 0, maxBendDeg: 95, maxTwistDeg: 44 }
         );
       }
+      setCableFlyConfig(equip, rig, { pulleyY: 0.36, activeSide: 'both' });
       return { pulse: concentric, contraction: t * 0.55 + concentric * 0.45 };
     },
   },
@@ -502,65 +599,72 @@ export const CABLE_STRETCH_ARCHETYPES = {
     defaultEquipment: 'cableRopePushdown',
     defaultCamera: { pos: [2.75, 1.45, 2.35], target: [0.0, 1.04, 0.24] },
     evaluate(rig, equip, cycle01, params = {}) {
-      const s = Math.sin(cycle01 * Math.PI * 2);
+      const { t, concentric } = repWave(cycle01);
+      const c = Math.cos(cycle01 * Math.PI * 2); // +1 at p=0.00, -1 at p=0.50 -> dramatic visible ROM!
       const variant = params.variant || 'woodchop';
 
       if (variant === 'side_bend') {
-        // Low-pulley Dual Cable Side Bend (`cableFly` locked at LOW pulley 0.36 m!)
-        const bend = s * 16;
+        // 0222 Single-Side Low-Pulley Cable Side Bend: RIGHT hand holds single low pulley,
+        // left arm rests on hip, torso bends dramatically from -10 deg (toward pulley) to +22 deg (away from pulley)!
+        const bend = lerp(-10, 22, t);
         rig.applyPose({
-          pelvis: { x: 0, y: -0.015, z: 0.04, pitch: 2 },
+          pelvis: { x: 0, y: -0.015, z: 0.06, pitch: 2 },
           spine: { flexion: 2, lateral: bend, twist: 0 },
           neck: { nod: 0, turn: 0, tilt: -bend * 0.35 },
+          armL: { flexion: 12, abduction: 28, elbowFlex: 68, pronation: 95, grip: 0.15 },
         });
-        groundStandingFeet(rig, 0.19, 0.04, 0.38, 10);
-        for (const side of ['L', 'R']) {
-          const sgn = side === 'L' ? 1 : -1;
-          const hy = 0.89 - sgn * s * 0.08;
-          const hx = 0.41 + Math.abs(s) * 0.02;
-          solveMachineHandleIK(
-            rig,
-            side,
-            new THREE.Vector3(sgn * hx, hy, 0.08),
-            CABLE_HAND_Q.curlNeutral[side],
-            new THREE.Vector3(sgn * (hx - 0.04), hy + 0.28, -0.06),
-            { clavicleElevate: 0, clavicleProtract: 0, maxBendDeg: 92, maxTwistDeg: 42 }
-          );
-        }
-        return { pulse: 0.4 + 0.6 * Math.abs(s), contraction: 0.3 + 0.7 * Math.abs(s) };
+        groundStandingFeet(rig, 0.20, 0.06, 0.38, 10);
+        const shR = rig.getBoneWorldPosition('upperarm.R', new THREE.Vector3());
+        const hx = shR.x - 0.10;
+        const hy = Math.max(0.76, shR.y - 0.50);
+        const handQ = HumanBodyRig.makeHandAnchorQuat(
+          'R',
+          new THREE.Vector3(0, 0.18, 0.98).normalize(),
+          new THREE.Vector3(1, 0, 0)
+        );
+        solveMachineHandleIK(
+          rig,
+          'R',
+          new THREE.Vector3(hx, hy, 0.10),
+          handQ,
+          new THREE.Vector3(hx - 0.04, hy + 0.28, -0.02),
+          { clavicleElevate: 0, clavicleProtract: 0, maxBendDeg: 95, maxTwistDeg: 44 }
+        );
+        setCableFlyConfig(equip, rig, { pulleyY: 0.36, activeSide: 'R' });
+        return { pulse: concentric, contraction: t * 0.65 + concentric * 0.35 };
       }
 
-      // Standing Cable Woodchopper / Pallof Torso Twist on Single Adjustable Pulley Tower + Braided Rope (`cableRopePushdown`)
-      const { t, concentric } = repWave(cycle01);
+      // 0174 Cable Judo Flip / Woodchopper & 0211 Cable Russian Twist on Single Pulley Tower + Braided Rope
       const isWoodchop = variant === 'woodchop';
-      const twistDeg = isWoodchop ? lerp(-18, 18, t) : s * 22;
-      const flexDeg = isWoodchop ? lerp(2, 10, t) : 4;
+      const twistDeg = isWoodchop ? lerp(-26, 26, t) : c * 26;
+      const flexDeg = isWoodchop ? lerp(2, 12, t) : 6;
 
       rig.applyPose({
-        pelvis: { x: 0, y: -0.04, z: -0.06, pitch: isWoodchop ? lerp(6, 12, t) : 8 },
-        spine: { flexion: flexDeg, lateral: isWoodchop ? lerp(-4, 4, t) : 0, twist: twistDeg },
+        pelvis: { x: 0, y: -0.04, z: -0.04, pitch: isWoodchop ? lerp(6, 14, t) : 10 },
+        spine: { flexion: flexDeg, lateral: isWoodchop ? lerp(-5, 5, t) : 0, twist: twistDeg },
         neck: { nod: -4, turn: -twistDeg * 0.35, tilt: 0 },
       });
-      groundStandingFeet(rig, 0.22, -0.06, 0.30, 12);
+      groundStandingFeet(rig, 0.22, -0.04, 0.32, 12);
 
-      const centerX = isWoodchop ? lerp(-0.16, 0.16, t) : s * 0.20;
-      const centerY = isWoodchop ? lerp(1.30, 1.00, t) : 1.18;
-      const centerZ = 0.34;
+      // Keep rope center cleanly forward (Z=0.44) so elbows stay <= 110 deg at full ±26 deg rotation (0mm detach!)
+      const centerX = isWoodchop ? lerp(-0.22, 0.22, t) : c * 0.24;
+      const centerY = isWoodchop ? lerp(1.36, 0.94, t) : 1.15;
+      const centerZ = 0.44;
 
       for (const side of ['L', 'R']) {
         const sgn = side === 'L' ? 1 : -1;
-        const hx = centerX + sgn * 0.075;
+        const hx = centerX + sgn * 0.07;
         const hy = centerY + sgn * (isWoodchop ? 0.025 : 0.0);
         solveMachineHandleIK(
           rig,
           side,
           new THREE.Vector3(hx, hy, centerZ),
           CABLE_HAND_Q.curlNeutral[side],
-          new THREE.Vector3(hx + sgn * 0.16, hy - 0.14, centerZ - 0.20),
-          { clavicleElevate: 2, clavicleProtract: 6, maxBendDeg: 98, maxTwistDeg: 44 }
+          new THREE.Vector3(hx + sgn * 0.16, hy - 0.14, centerZ - 0.22),
+          { clavicleElevate: 2, clavicleProtract: 8, maxBendDeg: 113, maxTwistDeg: 50 }
         );
       }
-      return { pulse: isWoodchop ? concentric : 0.35 + 0.65 * Math.abs(s), contraction: 0.35 + 0.65 * Math.abs(s) };
+      return { pulse: isWoodchop ? concentric : 0.35 + 0.65 * Math.abs(c), contraction: 0.35 + 0.65 * Math.abs(c) };
     },
   },
 
@@ -977,9 +1081,9 @@ export const CABLE_STRETCH_ARCHETYPES = {
       const variant = params.variant || 'cossack_squat';
 
       if (variant === 'bench_dip') {
-        // Authentic Triceps Bench Dip on `benchOnly`
+        // Authentic Triceps Bench Dip on `benchOnly` (matched to shifted `bench_flat.glb` front edge Z=+0.338)
         rig.applyPose({
-          pelvis: { x: 0, y: lerp(0.60, 0.57, t) - rig.metrics.pelvisHeight, z: 0.56, pitch: lerp(6, 12, t) },
+          pelvis: { x: 0, y: lerp(0.60, 0.57, t) - rig.metrics.pelvisHeight, z: 0.46, pitch: lerp(6, 12, t) },
           spine: { flexion: lerp(2, 6, t), lateral: 0, twist: 0 },
           neck: { nod: -4, turn: 0, tilt: 0 },
         });
@@ -987,16 +1091,16 @@ export const CABLE_STRETCH_ARCHETYPES = {
           const sgn = side === 'L' ? 1 : -1;
           rig.solveLegIK(
             side,
-            new THREE.Vector3(sgn * 0.18, 0.066, 1.16),
-            new THREE.Vector3(sgn * 0.20, lerp(0.42, 0.39, t), 0.90),
+            new THREE.Vector3(sgn * 0.18, 0.066, 1.06),
+            new THREE.Vector3(sgn * 0.20, lerp(0.42, 0.39, t), 0.80),
             { footFlat: true, footYaw: sgn * 8 }
           );
           solveMachineHandleIK(
             rig,
             side,
-            new THREE.Vector3(sgn * 0.25, 0.475, 0.36),
+            new THREE.Vector3(sgn * 0.25, 0.475, 0.26),
             CABLE_HAND_Q.benchDip[side],
-            new THREE.Vector3(sgn * 0.28, lerp(0.76, 0.82, t), lerp(0.18, 0.10, t)),
+            new THREE.Vector3(sgn * 0.28, lerp(0.76, 0.82, t), lerp(0.08, 0.00, t)),
             { clavicleElevate: lerp(-2, 10, t), clavicleProtract: -8, grip: 0.0, maxBendDeg: 102, maxTwistDeg: 46 }
           );
         }
@@ -1222,39 +1326,50 @@ export const CABLE_STRETCH_ARCHETYPES = {
       }
 
       if (variant === 'torso_twist') {
-        // Standing Barbell Back-Rack Torso Twist / Landmine Rotation (`squatRack` bar shelf)
-        const twistDeg = s * 22;
+        // 0096 Standing Barbell Back-Rack Side Bend & Torso Twist (`squatRack`):
+        // Cosine phase (`c = +1` at p=0.00, `-1` at p=0.50) ensures crisp visible lateral/twist ROM (never static!)
+        const c = Math.cos(cycle01 * Math.PI * 2);
         const isSideBend = params.sideBend === true;
+        const twistDeg = c * 24;
+        const lateralDeg = isSideBend ? c * 15 : 0;
         rig.applyPose({
-          pelvis: { x: 0, y: -0.015, z: 0, pitch: 3 },
-          spine: { flexion: 2, lateral: isSideBend ? s * 14 : 0, twist: isSideBend ? 0 : twistDeg },
-          neck: { nod: -2, turn: isSideBend ? 0 : -twistDeg * 0.4, tilt: 0 },
+          pelvis: {
+            x: isSideBend ? -c * 0.05 : 0,
+            y: -0.015,
+            z: 0,
+            pitch: 3,
+            roll: isSideBend ? c * 4 : 0,
+          },
+          spine: { flexion: 2, lateral: lateralDeg, twist: isSideBend ? 0 : twistDeg },
+          neck: { nod: -2, turn: isSideBend ? 0 : -twistDeg * 0.4, tilt: isSideBend ? -lateralDeg * 0.35 : 0 },
         });
         groundStandingFeet(rig, 0.21, 0.0, 0.38, 12);
-        const shL = rig.getBoneWorldPosition('upperarm.L');
-        const shR = rig.getBoneWorldPosition('upperarm.R');
-        const barY = (shL.y + shR.y) * 0.5 + 0.06;
+        const shL = rig.getBoneWorldPosition('upperarm.L', new THREE.Vector3());
+        const shR = rig.getBoneWorldPosition('upperarm.R', new THREE.Vector3());
+        const barX = (shL.x + shR.x) * 0.5;
+        const barY = Math.max(shL.y, shR.y) + 0.045;
         const barZ = (shL.z + shR.z) * 0.5 - 0.135;
-        equip.powerRig.barbell.position.set(0, barY, barZ);
+        equip.powerRig.barbell.rotation.set(0, 0, 0);
+        equip.powerRig.barbell.position.set(barX, barY, barZ);
         for (const side of ['L', 'R']) {
           const sgn = side === 'L' ? 1 : -1;
           solveMachineHandleIK(
             rig,
             side,
-            new THREE.Vector3(sgn * 0.42, barY, barZ),
+            new THREE.Vector3(barX + sgn * 0.48, barY, barZ),
             ARCH_HAND_Q.squat[side],
-            new THREE.Vector3(sgn * 0.46, barY - 0.26, barZ - 0.08),
-            { clavicleElevate: 4, clavicleProtract: -8, maxBendDeg: 102, maxTwistDeg: 46 }
+            new THREE.Vector3(barX + sgn * 0.52, barY - 0.30, barZ - 0.12),
+            { clavicleElevate: 4, clavicleProtract: -8, maxBendDeg: 113, maxTwistDeg: 48 }
           );
         }
-        return { pulse: 0.35 + 0.65 * Math.abs(s), contraction: 0.35 + 0.65 * Math.abs(s) };
+        return { pulse: 0.35 + 0.65 * Math.abs(c), contraction: 0.35 + 0.65 * Math.abs(c) };
       }
 
       if (variant === 'seated_calf') {
-        // Seated Barbell Calf Raise on Flat Bench (`benchFlatBarbell`, barbell resting cleanly across knees!)
+        // 0088 Seated Barbell Calf Raise on Flat Bench (`benchFlatBarbell`, pelvis flush on 0.460 m pad, thighs clear of front lip!)
         const liftY = lerp(0.0, 0.058, t);
         rig.applyPose({
-          pelvis: { x: 0, y: 0.598 - rig.metrics.pelvisHeight, z: 0.02, pitch: 2 },
+          pelvis: { x: 0, y: 0.566 - rig.metrics.pelvisHeight, z: 0.09, pitch: 2 },
           spine: { flexion: 2, lateral: 0, twist: 0 },
           neck: { nod: -4, turn: 0, tilt: 0 },
         });
@@ -1262,13 +1377,13 @@ export const CABLE_STRETCH_ARCHETYPES = {
           const sgn = side === 'L' ? 1 : -1;
           rig.solveLegIK(
             side,
-            new THREE.Vector3(sgn * 0.19, 0.066 + liftY, 0.38),
-            new THREE.Vector3(sgn * 0.20, 0.54 + liftY, 0.40),
+            new THREE.Vector3(sgn * 0.19, 0.072 + liftY, 0.44),
+            new THREE.Vector3(sgn * 0.20, 0.59 + liftY, 0.46),
             { footFlat: false, footPitch: lerp(0, -22, t), footYaw: sgn * 8, maxTwistDeg: 40 }
           );
         }
-        const barY = 0.625 + liftY;
-        const barZ = 0.33;
+        const barY = 0.635 + liftY;
+        const barZ = 0.39;
         equip.benchRig.barbell.position.set(0, barY, barZ);
         for (const side of ['L', 'R']) {
           const sgn = side === 'L' ? 1 : -1;
@@ -1278,7 +1393,7 @@ export const CABLE_STRETCH_ARCHETYPES = {
             new THREE.Vector3(sgn * 0.28, barY, barZ),
             ARCH_HAND_Q.rowOver[side],
             new THREE.Vector3(sgn * 0.32, barY + 0.24, barZ - 0.18),
-            { clavicleElevate: 0, clavicleProtract: 6, maxBendDeg: 96, maxTwistDeg: 44 }
+            { clavicleElevate: 0, clavicleProtract: 6, maxBendDeg: 112, maxTwistDeg: 44 }
           );
         }
         return { pulse: concentric, contraction: t * 0.55 + concentric * 0.45 };

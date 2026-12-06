@@ -23,6 +23,102 @@ const CAM_STAND = { pos: [1.95, 1.38, 2.75], target: [0.0, 0.96, 0.0] };
 
 export const EXISTING_EQUIPMENT_RULES = [
   // =========================================================================
+  // Priority 87 / 76 / 75 / 69: High-Priority Targeted Misrouting Fixes
+  //   - 0365 Over Bench Neutral Wrist Curl -> bench wrist curl (above coreStationsRules 86)
+  //   - 0445 EZ Barbell Anti-Gravity Press -> prone incline EZ press (above functionalPropsRules 75)
+  //   - 2796 DB Step-Up Lunge & 2805 DB Single Leg Deadlift w/ Stepbox (above functionalPropsRules 74)
+  //   - 0002 45° Side Bend -> 45° Roman Chair side bend
+  // =========================================================================
+  {
+    priority: 87,
+    test: (ctx) =>
+      ctx.eq === 'dumbbell' &&
+      /\b(over( a)? bench.*wrist curl|wrist curl.*over( a)? bench)\b/.test(ctx.name),
+    compile: (ctx) => ({
+      archetypeKey: 'wrist_curl',
+      equipmentKind: 'benchDumbbells',
+      params: {
+        variant: 'bench_wrist_curl',
+        oneArm: ctx.oneArm,
+        pronation: /\b(palms down|revers)\b/.test(ctx.name)
+          ? 'pronated'
+          : /\bneutral\b/.test(ctx.name)
+          ? 'neutral'
+          : 'supinated',
+      },
+      cameraOverride: { pos: [2.15, 1.24, 2.20], target: [0.0, 0.56, 0.08] },
+      modifiers: ['bench-wrist-curl'],
+    }),
+  },
+  {
+    priority: 76,
+    test: (ctx) => ctx.isEzBar && /\banti[- ]?gravity\b/.test(ctx.name),
+    compile: () => ({
+      archetypeKey: 'bench_press',
+      equipmentKind: 'ezBarIncline',
+      params: { variant: 'anti_gravity_press', incline: 'incline' },
+      cameraOverride: { pos: [2.25, 1.56, 2.38], target: [0.0, 0.86, 0.04] },
+      modifiers: ['ez-anti-gravity-press'],
+    }),
+  },
+  {
+    priority: 76,
+    test: (ctx) => /\ball fours\b/.test(ctx.name) && /\bstretch\b/.test(ctx.name),
+    compile: () => ({
+      archetypeKey: 'mobility_stretch',
+      equipmentKind: 'floorMat',
+      params: { variant: 'all_fours_quad' },
+      cameraOverride: CAM_FLOOR,
+      modifiers: ['mobility-stretch', 'all-fours'],
+    }),
+  },
+  {
+    priority: 76,
+    test: (ctx) => /\bbehind head\b/.test(ctx.name) && /\bstretch\b/.test(ctx.name),
+    compile: (ctx) => ({
+      archetypeKey: 'mobility_stretch',
+      equipmentKind: ctx.eq === 'body weight' ? 'none' : 'floorMat',
+      params: { variant: 'behind_head_chest' },
+      cameraOverride: CAM_STAND,
+      modifiers: ['mobility-stretch', 'behind-head'],
+    }),
+  },
+  {
+    priority: 75,
+    test: (ctx) =>
+      /\bsingle[- ]?leg deadlift\b/.test(ctx.name) && /\b(stepbox|box)\b/.test(ctx.name) && !ctx.isBar,
+    compile: (ctx) => ({
+      archetypeKey: 'plyo_box_exercise',
+      equipmentKind: ctx.isDB ? 'plyoBoxDumbbells' : 'plyoBox',
+      params: { variant: 'stepbox_sldl' },
+      cameraOverride: { pos: [2.65, 1.52, 2.88], target: [0.0, 0.88, 0.08] },
+      modifiers: ['stepbox-sldl'],
+    }),
+  },
+  {
+    priority: 75,
+    test: (ctx) => /\bstep[- ]?up\b/.test(ctx.name) && /\blunge\b/.test(ctx.name) && !ctx.isBar,
+    compile: (ctx) => ({
+      archetypeKey: 'plyo_box_exercise',
+      equipmentKind: ctx.isDB ? 'plyoBoxDumbbells' : 'plyoBox',
+      params: { variant: 'step_up_lunge' },
+      cameraOverride: { pos: [2.72, 1.66, 3.02], target: [0.0, 1.04, 0.14] },
+      modifiers: ['step-up-lunge'],
+    }),
+  },
+  {
+    priority: 69,
+    test: (ctx) => ctx.eq === 'body weight' && /\b45°?\s*side bend\b/.test(ctx.name),
+    compile: () => ({
+      archetypeKey: 'roman_chair_extension',
+      equipmentKind: 'romanChair',
+      params: { variant: 'side_bend' },
+      cameraOverride: { pos: [2.78, 1.50, 1.78], target: [0.0, 0.86, 0.16] },
+      modifiers: ['roman-chair-side-bend'],
+    }),
+  },
+
+  // =========================================================================
   // Priority 68: Neck & Mobility Stretches (2 neck + 55 stretches)
   // =========================================================================
   {
@@ -32,7 +128,7 @@ export const EXISTING_EQUIPMENT_RULES = [
       archetypeKey: 'mobility_stretch',
       equipmentKind: 'none',
       params: { variant: 'neck_mobility' },
-      cameraOverride: { pos: [1.45, 1.56, 2.05], target: [0.0, 1.36, 0.0] },
+      cameraOverride: { pos: [1.75, 1.50, 2.45], target: [0.0, 1.15, 0.0] },
       modifiers: ['neck-mobility'],
     }),
   },
@@ -41,7 +137,34 @@ export const EXISTING_EQUIPMENT_RULES = [
     test: (ctx) => /\bstretch\b/.test(ctx.name) && !/\blunge\b/.test(ctx.name),
     compile: (ctx) => {
       const n = ctx.name;
-      if (/\b(kneeling|all fours|frog)\b/.test(n)) {
+      if (/\ball fours\b/.test(n)) {
+        return {
+          archetypeKey: 'mobility_stretch',
+          equipmentKind: 'floorMat',
+          params: { variant: 'all_fours_quad' },
+          cameraOverride: CAM_FLOOR,
+          modifiers: ['mobility-stretch', 'all-fours'],
+        };
+      }
+      if (/\bbehind head\b/.test(n)) {
+        return {
+          archetypeKey: 'mobility_stretch',
+          equipmentKind: 'none',
+          params: { variant: 'behind_head_chest' },
+          cameraOverride: CAM_STAND,
+          modifiers: ['mobility-stretch', 'behind-head'],
+        };
+      }
+      if (/\b(back pec|behind back)\b/.test(n)) {
+        return {
+          archetypeKey: 'mobility_stretch',
+          equipmentKind: 'none',
+          params: { variant: 'behind_back_pec' },
+          cameraOverride: CAM_STAND,
+          modifiers: ['mobility-stretch', 'behind-back'],
+        };
+      }
+      if (/\b(kneeling|frog)\b/.test(n)) {
         return {
           archetypeKey: 'mobility_stretch',
           equipmentKind: 'floorMat',
@@ -187,7 +310,7 @@ export const EXISTING_EQUIPMENT_RULES = [
     compile: (ctx) => ({
       archetypeKey: 'chest_fly',
       equipmentKind: 'cableFly',
-      params: { cableHeight: /\b(low|upper chest)\b/.test(ctx.name) ? 'low' : 'high' },
+      params: { cableHeight: /\b(low|incline|upper chest)\b/.test(ctx.name) ? 'low' : 'high' },
       cameraOverride: { pos: [0.46, 1.44, 3.88], target: [0.0, 1.10, -0.06] },
       modifiers: ['cable-crossover'],
     }),
@@ -574,6 +697,73 @@ export const EXISTING_EQUIPMENT_RULES = [
       modifiers: ['dumbbell-single-leg'],
     }),
   },
+  {
+    priority: 62,
+    test: (ctx) => ctx.eq === 'dumbbell' && /\bbench squat\b/.test(ctx.name),
+    compile: () => ({
+      archetypeKey: 'squat',
+      equipmentKind: 'benchDumbbells',
+      params: { variant: 'bench_squat' },
+      cameraOverride: { pos: [2.25, 1.44, 2.55], target: [0.0, 0.78, 0.14] },
+      modifiers: ['dumbbell-bench-squat'],
+    }),
+  },
+  {
+    priority: 62,
+    test: (ctx) =>
+      ctx.eq === 'dumbbell' &&
+      ctx.incline &&
+      /\brear\b/.test(ctx.name) &&
+      /\b(raise|fly|flye|deltoid)\b/.test(ctx.name),
+    compile: (ctx) => ({
+      archetypeKey: 'raise_delts',
+      equipmentKind: 'benchInclineDumbbells',
+      params: { plane: 'rear', inclineProneRear: true, oneArm: ctx.oneArm },
+      cameraOverride: { pos: [2.18, 1.52, 2.32], target: [0.0, 0.82, 0.04] },
+      modifiers: ['incline-prone-rear-delt'],
+    }),
+  },
+  {
+    priority: 62,
+    test: (ctx) =>
+      ctx.eq === 'dumbbell' && ctx.incline && /\blateral raise\b/.test(ctx.name) && !/\brear\b/.test(ctx.name),
+    compile: (ctx) => ({
+      archetypeKey: 'raise_delts',
+      equipmentKind: 'benchInclineDumbbells',
+      params: { plane: 'lateral', inclineBench: true, oneArm: ctx.oneArm },
+      cameraOverride: { pos: [2.15, 1.56, 2.30], target: [0.0, 0.80, 0.04] },
+      modifiers: ['incline-lateral-raise'],
+    }),
+  },
+  {
+    priority: 62,
+    test: (ctx) =>
+      ctx.eq === 'dumbbell' &&
+      ctx.lying &&
+      /\b(deltoid rear|rear.*raise|rear.*fly|rear lateral)\b/.test(ctx.name),
+    compile: (ctx) => ({
+      archetypeKey: 'raise_delts',
+      equipmentKind: 'benchDumbbells',
+      params: { plane: 'rear', lyingBench: true, oneArm: ctx.oneArm },
+      cameraOverride: { pos: [2.15, 1.48, 2.25], target: [0.0, 0.62, -0.04] },
+      modifiers: ['lying-rear-delt'],
+    }),
+  },
+  {
+    priority: 62,
+    test: (ctx) => ctx.eq === 'dumbbell' && ctx.incline && /\brow\b/.test(ctx.name),
+    compile: (ctx) => ({
+      archetypeKey: 'bent_row',
+      equipmentKind: 'benchInclineDumbbells',
+      params: {
+        inclineBench: true,
+        pronation: ctx.pronation || 'neutral',
+        oneArm: ctx.oneArm,
+      },
+      cameraOverride: { pos: [2.18, 1.52, 2.32], target: [0.0, 0.82, 0.04] },
+      modifiers: ['incline-bench-row'],
+    }),
+  },
 
   // =========================================================================
   // Priority 60: Barbell Exercises Previously Losing Barbell / Auto-Fallback
@@ -595,6 +785,7 @@ export const EXISTING_EQUIPMENT_RULES = [
     compile: () => ({
       archetypeKey: 'overhead_press',
       equipmentKind: 'freeBarbell',
+      params: { variant: 'bradford' },
       modifiers: ['bradford-press'],
     }),
   },
@@ -665,9 +856,11 @@ export const EXISTING_EQUIPMENT_RULES = [
     priority: 60,
     test: (ctx) => ctx.eq === 'barbell' && /\bfloor fly\b/.test(ctx.name),
     compile: () => ({
-      archetypeKey: 'bench_press',
-      equipmentKind: 'benchFlatBarbell',
-      modifiers: ['barbell-floor-fly'],
+      archetypeKey: 'chest_fly',
+      equipmentKind: 'floorMat',
+      params: { floorFly: true },
+      cameraOverride: CAM_FLOOR,
+      modifiers: ['floor-fly'],
     }),
   },
   {
@@ -697,7 +890,7 @@ export const EXISTING_EQUIPMENT_RULES = [
     compile: () => ({
       archetypeKey: 'wrist_curl',
       equipmentKind: 'freeBarbell',
-      params: { pronation: 'supinated' },
+      params: { variant: 'finger_curl', pronation: 'supinated' },
       modifiers: ['finger-curl'],
     }),
   },
@@ -720,13 +913,24 @@ export const EXISTING_EQUIPMENT_RULES = [
   },
   {
     priority: 58,
-    test: (ctx) =>
-      ctx.eq === 'body weight' &&
-      /\b(inverted row|towel row|suspended row|bodyweight.*row|standing archer|elevator)\b/.test(ctx.name),
+    test: (ctx) => ctx.eq === 'body weight' && /\bsquatting row\b/.test(ctx.name),
     compile: () => ({
       archetypeKey: 'bodyweight_station',
       equipmentKind: 'none',
-      params: { variant: 'bodyweight_row' },
+      params: { variant: 'squatting_row' },
+      cameraOverride: CAM_STAND,
+      modifiers: ['bodyweight-squatting-row'],
+    }),
+  },
+  {
+    priority: 58,
+    test: (ctx) =>
+      ctx.eq === 'body weight' &&
+      /\b(inverted row|towel row|suspended row|bodyweight.*row|standing archer|elevator)\b/.test(ctx.name),
+    compile: (ctx) => ({
+      archetypeKey: 'bodyweight_station',
+      equipmentKind: 'none',
+      params: { variant: 'bodyweight_row', oneArm: ctx.oneArm },
       cameraOverride: CAM_STAND,
       modifiers: ['bodyweight-row'],
     }),
@@ -741,6 +945,34 @@ export const EXISTING_EQUIPMENT_RULES = [
       params: { variant: 'nordic_curl' },
       cameraOverride: CAM_FLOOR,
       modifiers: ['nordic-curl'],
+    }),
+  },
+  {
+    priority: 58,
+    test: (ctx) =>
+      ctx.eq === 'body weight' &&
+      /\b(side bridge|side plank)\b/.test(ctx.name) &&
+      /\b(hip abduction|hip adduction|abductor|adductor)\b/.test(ctx.name),
+    compile: () => ({
+      archetypeKey: 'side_plank',
+      equipmentKind: 'floorMatWide',
+      params: { variant: 'hip_abduction' },
+      cameraOverride: CAM_FLOOR,
+      modifiers: ['side-bridge-abduction'],
+    }),
+  },
+  {
+    priority: 58,
+    test: (ctx) =>
+      ctx.eq === 'body weight' &&
+      /\bside lying\b/.test(ctx.name) &&
+      /\b(hip abduction|hip adduction|abductor|adductor)\b/.test(ctx.name),
+    compile: (ctx) => ({
+      archetypeKey: 'side_plank',
+      equipmentKind: 'floorMatWide',
+      params: { variant: 'side_lying_adduction', adduction: /adduct/.test(ctx.name) },
+      cameraOverride: CAM_FLOOR,
+      modifiers: ['side-lying-hip'],
     }),
   },
   {
@@ -793,8 +1025,32 @@ export const EXISTING_EQUIPMENT_RULES = [
   {
     priority: 58,
     test: (ctx) =>
+      ctx.eq === 'body weight' && /\bbiceps leg concentration curl\b/.test(ctx.name),
+    compile: () => ({
+      archetypeKey: 'bodyweight_station',
+      equipmentKind: 'benchOnly',
+      params: { variant: 'leg_concentration_curl' },
+      cameraOverride: { pos: [2.10, 1.32, 2.25], target: [0.0, 0.72, 0.16] },
+      modifiers: ['leg-concentration-curl'],
+    }),
+  },
+  {
+    priority: 58,
+    test: (ctx) =>
+      ctx.eq === 'body weight' && /\bbodyweight side lying biceps\b/.test(ctx.name),
+    compile: () => ({
+      archetypeKey: 'side_plank',
+      equipmentKind: 'floorMatWide',
+      params: { variant: 'side_lying_biceps_curl' },
+      cameraOverride: CAM_FLOOR,
+      modifiers: ['side-lying-biceps'],
+    }),
+  },
+  {
+    priority: 58,
+    test: (ctx) =>
       ctx.eq === 'body weight' &&
-      /\b(biceps leg concentration curl|bodyweight side lying biceps|left hook|wrist circles|standing pelvic tilt|two toe touch|standing single leg curl|one arm against wall|seated wide angle)\b/.test(
+      /\b(left hook|wrist circles|standing pelvic tilt|standing single leg curl|one arm against wall|seated wide angle)\b/.test(
         ctx.name
       ),
     compile: (ctx) => ({
@@ -853,9 +1109,10 @@ export const EXISTING_EQUIPMENT_RULES = [
     test: (ctx) =>
       ctx.eq === 'dumbbell' &&
       /\b(alternate side press|cuban press|palms? in press|w-press|overhead carry)\b/.test(ctx.name),
-    compile: () => ({
+    compile: (ctx) => ({
       archetypeKey: 'overhead_press',
       equipmentKind: 'dumbbells',
+      params: /\bside press\b/.test(ctx.name) ? { variant: 'side_press', alternating: true } : {},
       modifiers: ['dumbbell-overhead'],
     }),
   },
@@ -877,7 +1134,10 @@ export const EXISTING_EQUIPMENT_RULES = [
     compile: (ctx) => ({
       archetypeKey: 'wrist_curl',
       equipmentKind: 'dumbbells',
-      params: { pronation: /\bpronation\b/.test(ctx.name) ? 'pronated' : 'supinated' },
+      params: {
+        ...(/\bfinger curls?\b/.test(ctx.name) ? { variant: 'finger_curl' } : {}),
+        pronation: /\bpronation\b/.test(ctx.name) ? 'pronated' : 'supinated',
+      },
       modifiers: ['dumbbell-forearm'],
     }),
   },
@@ -919,7 +1179,7 @@ export const EXISTING_EQUIPMENT_RULES = [
     compile: () => ({
       archetypeKey: 'side_bend',
       equipmentKind: 'dumbbells',
-      params: { variant: 'woodchop' },
+      params: { variant: 'spell_caster' },
       modifiers: ['dumbbell-rotation'],
     }),
   },
@@ -1073,6 +1333,24 @@ export const EXISTING_EQUIPMENT_RULES = [
       ),
     compile: (ctx) => {
       const n = ctx.name;
+      if (/\b(circular toe touch|two toe touch|toe touch)\b/.test(n)) {
+        return {
+          archetypeKey: 'mobility_stretch',
+          equipmentKind: 'none',
+          params: { variant: 'circular_toe_touch' },
+          cameraOverride: CAM_STAND,
+          modifiers: ['circular-toe-touch'],
+        };
+      }
+      if (/\bankle circles\b/.test(n)) {
+        return {
+          archetypeKey: 'mobility_stretch',
+          equipmentKind: 'none',
+          params: { variant: 'ankle_circles' },
+          cameraOverride: CAM_STAND,
+          modifiers: ['ankle-circles'],
+        };
+      }
       if (/\bhug keens\b/.test(n)) {
         return {
           archetypeKey: 'mobility_stretch',

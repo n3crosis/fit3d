@@ -29,6 +29,8 @@ import {
   simplifyDocGeometry,
   compressDocImages,
   saveGlbDoc,
+  finalizeGlbDoc,
+  pruneFloatingDust,
   computeBounds,
   computeDocBounds,
 } from './glb_toolkit.mjs';
@@ -132,95 +134,113 @@ function makeCylinderPart(p0, p1, radius, materialIndex, name, radialSegments = 
 }
 
 /**
- * Component-aware simplification BEFORE merging by material:
- *   1. Drops microscopic hidden CAD fasteners/bolts (maxDim < `dropTinyDim`) that waste thousands of tris.
- *   2. Preserves ALL low-poly structural beams, tubes & rails (`tris <= protectTris`) 100% intact so
- *      Meshopt NEVER deletes thin structural columns!
- *   3. Simplifies ONLY dense individual components (`tris > protectTris`) proportionally to hit `targetTris`,
- *      then merges by material for minimal draw calls and compresses embedded textures.
+ * Component-aware simplification & integrity repair via `glb_toolkit.mjs#finalizeGlbDoc`:
+ *   - 2-manifold back-to-back CAD deduplication
+ *   - Per-component simplification with hard triangle floors, <= 0.015 error cap & area/extent guards
+ *   - Automatic inverted-shell / flipped-normal repair + `doubleSided: true` on open thin shells
+ *   - Lossless vertex dedup + `KHR_mesh_quantization` strictly <= `maxKb` (<= 400 KB)
  */
 function finalizeAndSave(
   doc,
   filename,
   {
-    targetTris = 7000,
-    protectTris = 260,
-    protectMinDim = 0.16,
-    dropTinyDim = 0.032,
-    error = 0.022,
+    targetTris = 11000,
+    dropTinyDim = 0.024,
+    pruneDust = false,
+    pruneDustOpts = {},
+    error = 0.015,
+    maxError = 0.015,
     maxDim = 256,
-    jpegQuality = 75,
-    creaseDeg = 50,
+    jpegQuality = 78,
+    creaseDeg = 44,
     alreadyExploded = false,
+    maxKb = 365,
+    postFinalize = null,
   } = {}
 ) {
-  const work = alreadyExploded ? doc : explodeDocComponents(doc, 2e-4);
-
-  const hasTexture = (mat) =>
-    Boolean(
-      mat?.pbrMetallicRoughness?.baseColorTexture ||
-        mat?.pbrMetallicRoughness?.metallicRoughnessTexture ||
-        mat?.normalTexture ||
-        mat?.occlusionTexture ||
-        mat?.emissiveTexture
-    );
-
-  // 1. Strip microscopic invisible CAD nuts/bolts/washers (never touch textured decals/logos or forceProtect parts)
-  const kept = [];
-  for (const part of work.parts) {
-    const mat = work.materials[part.materialIndex];
-    const isTex = hasTexture(mat);
-    const maxExtent = Math.max(part.bounds.size[0], part.bounds.size[1], part.bounds.size[2]);
-    const tris = part.indices.length / 3;
-    if (!part.forceProtect && !isTex && dropTinyDim > 0 && maxExtent < dropTinyDim && tris >= 16) {
-      continue;
-    }
-    if (!isTex) part.uvs = null;
-    kept.push(part);
+  const finalDoc = finalizeGlbDoc(doc, {
+    targetTris,
+    error: Math.min(error, maxError),
+    maxError,
+    creaseDeg,
+    dropTinyDim,
+    pruneDust,
+    pruneDustOpts,
+    maxDim,
+    jpegQuality,
+    alreadyExploded,
+    maxKb,
+  });
+  if (typeof postFinalize === 'function') {
+    postFinalize(finalDoc);
   }
-
-  // 2. Protect real structural columns/tubes/rails (`maxExtent >= protectMinDim && tris <= protectTris`)
-  //    so Meshopt NEVER deletes thin structural steel beams! Everything else is eligible for simplification.
-  const protectedParts = [];
-  const simplifiableParts = [];
-  let protectedTriCount = 0;
-  let simplifiableTriCount = 0;
-  for (const p of kept) {
-    const t = p.indices.length / 3;
-    const maxExtent = Math.max(p.bounds.size[0], p.bounds.size[1], p.bounds.size[2]);
-    if (p.forceProtect || (t <= protectTris && maxExtent >= protectMinDim)) {
-      protectedParts.push(p);
-      protectedTriCount += t;
-    } else {
-      simplifiableParts.push(p);
-      simplifiableTriCount += t;
-    }
-  }
-
-  // 3. Merge simplifiable parts by material before simplifying so small 50-150 tri collars/brackets
-  //    don't each get clamped to the 80-tri per-part minimum floor!
-  const denseBudget = Math.max(350, targetTris - protectedTriCount);
-  let simplifiedDenseParts = simplifiableParts;
-  if (simplifiableParts.length > 0 && simplifiableTriCount > denseBudget) {
-    const denseDoc = mergePartsByMaterial({ ...work, parts: simplifiableParts });
-    simplifyDocGeometry(denseDoc, {
-      targetTris: denseBudget,
-      error,
-      creaseDeg,
-      stripUnusedUvs: true,
-    });
-    simplifiedDenseParts = denseDoc.parts;
-  }
-
-  const combined = { ...work, parts: [...protectedParts, ...simplifiedDenseParts] };
-  const merged = mergePartsByMaterial(combined);
-  compressDocImages(merged, { maxDim, jpegQuality });
   const outPath = path.join(OUT_DIR, filename);
-  const res = saveGlbDoc(merged, outPath);
+  const res = saveGlbDoc(finalDoc, outPath, { ensureIntegrity: false, quantize: true, deduplicate: true });
+  const inv = finalDoc._lastIntegrityStats?.invertedShellsFixed || 0;
   console.log(
-    `  SAVED ${filename.padEnd(26)} | ${String(res.kb).padStart(4)} KB | ${String(res.tris).padStart(5)} tris | ${res.parts} mats | ${res.images} imgs | min=${fmtArr(res.bounds.min)} max=${fmtArr(res.bounds.max)}`
+    `  SAVED ${filename.padEnd(26)} | ${String(res.kb).padStart(4)} KB | ${String(res.tris).padStart(5)} tris | ${res.parts} mats | ${res.images} imgs | invFixed=${inv} | min=${fmtArr(res.bounds.min)} max=${fmtArr(res.bounds.max)}`
   );
   return res;
+}
+
+/**
+ * Ensures every flat X-facing logo triangle on a textured weight-plate part has negative UV winding
+ * determinant (`du1*dv2 - dv1*du2 < 0`, matching Technogym's standard non-mirrored `TECHNOGYM 20` texture)
+ * by splitting shared seam vertices and flipping `u = 1 - u` on any mirrored face triangles!
+ */
+function enforceForwardPlateUvs(part) {
+  if (!part || !part.uvs || !part.indices || part.indices.length === 0) return 0;
+  const pos = part.positions;
+  const norm = part.normals;
+  const uv = part.uvs;
+  const idx = part.indices;
+
+  const flipTriIndices = [];
+  for (let i = 0; i < idx.length; i += 3) {
+    const a = idx[i], b = idx[i + 1], c = idx[i + 2];
+    const ux = pos[b * 3] - pos[a * 3], uy = pos[b * 3 + 1] - pos[a * 3 + 1], uz = pos[b * 3 + 2] - pos[a * 3 + 2];
+    const vx = pos[c * 3] - pos[a * 3], vy = pos[c * 3 + 1] - pos[a * 3 + 1], vz = pos[c * 3 + 2] - pos[a * 3 + 2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const len = Math.hypot(nx, ny, nz);
+    if (len < 1e-10) continue;
+    if (Math.abs(nx / len) < 0.72) continue; // only flat logo faces perpendicular to X
+    const du1 = uv[b * 2] - uv[a * 2], dv1 = uv[b * 2 + 1] - uv[a * 2 + 1];
+    const du2 = uv[c * 2] - uv[a * 2], dv2 = uv[c * 2 + 1] - uv[a * 2 + 1];
+    const uvDet = du1 * dv2 - dv1 * du2;
+    if (uvDet > 1e-10) {
+      flipTriIndices.push(i);
+    }
+  }
+  if (flipTriIndices.length === 0) return 0;
+
+  // Duplicate vertices referenced by mirrored triangles so we never corrupt adjacent non-mirrored triangles
+  const posArr = Array.from(pos);
+  const normArr = norm ? Array.from(norm) : null;
+  const uvArr = Array.from(uv);
+  const newIdx = new Uint32Array(idx);
+  const clonedMap = new Map();
+
+  for (const ti of flipTriIndices) {
+    for (let k = 0; k < 3; k++) {
+      const ov = newIdx[ti + k];
+      let nv = clonedMap.get(ov);
+      if (nv === undefined) {
+        nv = posArr.length / 3;
+        posArr.push(pos[ov * 3], pos[ov * 3 + 1], pos[ov * 3 + 2]);
+        if (normArr) normArr.push(norm[ov * 3], norm[ov * 3 + 1], norm[ov * 3 + 2]);
+        uvArr.push(1.0 - uv[ov * 2], uv[ov * 2 + 1]);
+        clonedMap.set(ov, nv);
+      }
+      newIdx[ti + k] = nv;
+    }
+  }
+
+  part.positions = new Float32Array(posArr);
+  if (normArr) part.normals = new Float32Array(normArr);
+  part.uvs = new Float32Array(uvArr);
+  part.indices = newIdx;
+  part.bounds = computeBounds(part.positions);
+  return flipTriIndices.length;
 }
 
 // ============================================================================
@@ -230,14 +250,15 @@ function buildDipStationAsset() {
   console.log('\n[1/6] Building dip_station.glb from leg_raise_dip.glb ...');
   const raw = loadGlbDoc(path.join(RAW_DIR, 'leg_raise_dip.glb'));
 
-  // Outer parallel dip handles (`node_0_c12/c13`) at Z_raw = 0.50 (5 cm behind front end-cap 0.55):
+  // Outer parallel dip handles (`node_0_c12/c13`) span Z_raw = [0.160, 0.550], wide grip rail = [0.37, 0.55]:
   //   X_raw = ±0.348, Y_raw = 1.295
-  // Target Chest Dip (0009) locked hand anchors: X = ±0.300, Y = 1.080, Z = +0.080
-  // Gives >= 7 cm daylight clearance between athlete's rear toes (Z = -0.596) and backrest/rear crossbar!
+  // Align Z_raw = 0.45 (dead-center of wide parallel grip rail, 10 cm behind front end-cap 0.55!)
+  // strictly to Chest Dip locked hand anchors X = ±0.300, Y = 1.080, Z = +0.080!
+  // Keeps hands centered mid-rail (never perched on front end-caps) with >= 10 cm rear clearance!
   const sx = 0.300 / 0.348; // 0.8621
   const sy = 1.080 / 1.295; // 0.8340
   const sz = 1.02;
-  const dz = 0.080 - 0.50 * sz; // -0.4300
+  const dz = 0.080 - 0.45 * sz; // -0.3790
 
   transformDoc(raw, {
     scale: [sx, sy, sz],
@@ -245,17 +266,15 @@ function buildDipStationAsset() {
     translate: [0, 0, dz],
   });
 
-  const handleCheck = transformPoint([0.348, 1.295, 0.50], { scale: [sx, sy, sz], translate: [0, 0, dz] });
-  console.log(`  Verified dip handle anchor (+X): ${fmtArr(handleCheck)} (target [0.300, 1.080, 0.080])`);
-  // protectTris=1600 keeps BOTH the 336-tri dip handle bars AND 1472-tri longitudinal U-base floor rails
-  // 100% intact while still simplifying the 2604-tri step plates & small endcaps nicely (< 300 KB).
+  const handleCheck = transformPoint([0.348, 1.295, 0.45], { scale: [sx, sy, sz], translate: [0, 0, dz] });
+  console.log(`  Verified dip handle mid-rail anchor (+X): ${fmtArr(handleCheck)} (target [0.300, 1.080, 0.080])`);
   return finalizeAndSave(raw, 'dip_station.glb', {
-    targetTris: 8800,
-    protectTris: 1600,
-    dropTinyDim: 0.015,
-    error: 0.02,
+    targetTris: 11500,
+    dropTinyDim: 0.014,
+    error: 0.015,
     maxDim: 256,
-    jpegQuality: 76,
+    jpegQuality: 78,
+    maxKb: 350,
   });
 }
 
@@ -297,10 +316,8 @@ function buildPullUpRigAsset() {
   });
 
   // 1. Real bolt-hole vertical mount adjustment on the 1:1 front uprights:
-  //    At 1:1 scale the curved pull-up bar (`node_2_c88`) at grip X = ±0.36 sits at avgY = 2.3176, avgZ = +0.160.
   //    Mount the bolted pull-up bar + neutral handles down -0.1376 m along the vertical uprights so the grip bar
-  //    sits strictly at Y = 2.180, Z = +0.160 (matching Pull-Up 0652, Chin-Up 1326, Hanging Leg Raise 0472)
-  //    with ZERO scaling distortion!
+  //    sits strictly at Y = 2.180, Z = +0.160 with ZERO scaling distortion!
   const barDropY = 2.180 - 2.3176; // -0.1376
   let loweredBarCount = 0;
   for (const p of cleanDoc.parts) {
@@ -319,10 +336,7 @@ function buildPullUpRigAsset() {
     }
   }
 
-  // 2. Preserve our elevated overhead head-clearance bridge at strict 1:1 scale:
-  //    Elevate the upper rear horizontal crossbeam (`mat_1`, originally Y=[2.275,2.355], Z=[-0.173,-0.045])
-  //    plus its side gusset plates & bolts upward by +0.165 m to Y=[2.440,2.520] so peak Pull-Up / Chin-Up
-  //    head clearance is >= +180 mm while keeping the front pull-up bar strictly at Y=2.180, Z=+0.160!
+  // 2. Preserve elevated overhead head-clearance bridge at strict 1:1 scale
   const crossbeamRaiseY = 0.165;
   let raisedCount = 0;
   for (const p of cleanDoc.parts) {
@@ -342,10 +356,6 @@ function buildPullUpRigAsset() {
     }
   }
 
-  // Connect the elevated crossbeam cleanly back to the 1:1 side rails (X = ±[0.560, 0.610]),
-  // anchor the rear of the lowered neutral-grip handles (X = ±0.250, Y = 2.181, Z = -0.092) up to
-  // the elevated crossbeam, and anchor the outer ends of the lowered front pull-up bar (Y = 2.140, Z = 0.160)
-  // solidly into the 1:1 main front vertical uprights (X = ±[0.555, 0.615]).
   cleanDoc.parts.push(
     makeBoxPart([-0.610, 2.330, -0.173], [-0.558, 2.520, -0.045], 1, 'pullup_riser_R'),
     makeBoxPart([0.558, 2.330, -0.173], [0.610, 2.520, -0.045], 1, 'pullup_riser_L'),
@@ -361,13 +371,14 @@ function buildPullUpRigAsset() {
   const barCheck = [0.36, 2.3176 + barDropY, -0.072 + dz];
   console.log(`  Verified 1:1 pull-up bar grip (+X): ${fmtArr(barCheck)} (target [0.360, 2.180, 0.160])`);
   return finalizeAndSave(cleanDoc, 'pullup_rig.glb', {
-    targetTris: 6300,
-    protectTris: 180,
-    dropTinyDim: 0.036,
-    error: 0.025,
+    targetTris: 12000,
+    dropTinyDim: 0.028,
+    pruneDust: true,
+    error: 0.015,
     maxDim: 256,
-    jpegQuality: 76,
+    jpegQuality: 78,
     alreadyExploded: true,
+    maxKb: 365,
   });
 }
 
@@ -402,13 +413,13 @@ function buildSquatRackAsset() {
   });
 
   return finalizeAndSave(cleanDoc, 'squat_rack.glb', {
-    targetTris: 6600,
-    protectTris: 220,
-    dropTinyDim: 0.025,
-    error: 0.022,
+    targetTris: 10500,
+    dropTinyDim: 0.022,
+    error: 0.015,
     maxDim: 256,
-    jpegQuality: 76,
+    jpegQuality: 78,
     alreadyExploded: true,
+    maxKb: 340,
   });
 }
 
@@ -449,9 +460,6 @@ function buildLegExtensionAssets() {
   const frameDoc = cloneDoc(raw, frameParts);
   const armDoc = cloneDoc(raw, armParts);
 
-  // Strict 1:1 uniform scale (1.0) on BOTH frame & arm!
-  // Preserves authentic Technogym Pure Strength elevated seat (Y = 0.56..0.707 m so hanging feet clear floor),
-  // circular yellow cam & 20 kg plate, and exact 0.351 m ankle-roller lever radius matching our 1.70 m athlete's shin!
   const preTranslate = [-0.180, 0, 0];
   const dz = 0.200;
 
@@ -460,11 +468,7 @@ function buildLegExtensionAssets() {
   const dy = -fb0.min[1];
   transformDoc(frameDoc, { translate: [0, dy, 0] });
 
-  // Real mechanical 4-bar parallelogram backrest forward adjustment (notch for 1.70 m athlete femur length):
-  // Lower fixed frame pivots on rear spine (`node_2_c27`): front (y=0.406, z=-0.328), rear (y=0.370, z=-0.464).
-  // Parallel links (L = 0.1885 m, rest angle θ0 = -21.8° from vertical) swing forward to θ1 = +18° (+39.8°)
-  // translating the entire backrest pad, backing plate, post, yellow release lever, and upper bearings along
-  // the exact 4-bar arc while rotating the 4 link bars around their true lower frame pivots!
+  // Real mechanical 4-bar parallelogram backrest forward adjustment (notch for 1.70 m athlete femur length)
   const linkLen = 0.1885;
   const theta0 = Math.atan2(-0.070, 0.175); // -21.80 deg
   const theta1 = THREE.MathUtils.degToRad(18.0);
@@ -555,22 +559,23 @@ function buildLegExtensionAssets() {
   console.log(`  pivotPos=${fmtArr(pivotPos)} | rollerRestLocal=${fmtArr(rollerRestLocal)} | armLen=${Math.hypot(rollerRestLocal[1], rollerRestLocal[2]).toFixed(3)}m`);
 
   const fRes = finalizeAndSave(frameDoc, 'leg_extension_frame.glb', {
-    targetTris: 6200,
-    protectTris: 260,
-    dropTinyDim: 0.035,
-    error: 0.022,
+    targetTris: 12500,
+    dropTinyDim: 0.024,
+    pruneDust: true,
+    error: 0.015,
     maxDim: 256,
-    jpegQuality: 74,
+    jpegQuality: 78,
     alreadyExploded: true,
+    maxKb: 360,
   });
   const aRes = finalizeAndSave(armDoc, 'leg_extension_arm.glb', {
-    targetTris: 1850,
-    protectTris: 140,
+    targetTris: 4800,
     dropTinyDim: 0.015,
-    error: 0.02,
-    maxDim: 192,
-    jpegQuality: 72,
+    error: 0.014,
+    maxDim: 224,
+    jpegQuality: 78,
     alreadyExploded: true,
+    maxKb: 185,
   });
   return { fRes, aRes, pivotPos: pivotPos.map(fmt), rollerRestLocal: rollerRestLocal.map(fmt) };
 }
@@ -604,10 +609,6 @@ function buildLegCurlAssets() {
   const frameDoc = cloneDoc(raw, frameParts);
   const armDoc = cloneDoc(raw, armParts);
 
-  // Rotate -90 deg + mirrorX -> head at +Z, knees/roller at -Z, weight-stack tower on FAR -X side!
-  // Strict 1:1 uniform scale (1.0) on BOTH frame & arm:
-  //   - Authentic 1.49 m Selection 900 weight stack tower & waist-high ergonomic V-bench (apex Y = 0.748 m)
-  //   - True 1:1 cam pivot at (0, 0.647, -0.629) and exact 0.379 m ankle-roller lever arm matching 1.70 m shins!
   const preTranslate = [0, 0, -0.231];
   const rotateY = -Math.PI / 2;
   const dz = -0.150;
@@ -631,22 +632,24 @@ function buildLegCurlAssets() {
   console.log(`  pivotPos=${fmtArr(pivotPos)} | rollerRestLocal=${fmtArr(rollerRestLocal)} | armLen=${Math.hypot(rollerRestLocal[1], rollerRestLocal[2]).toFixed(3)}m`);
 
   const fRes = finalizeAndSave(frameDoc, 'leg_curl_frame.glb', {
-    targetTris: 5700,
-    protectTris: 180,
-    dropTinyDim: 0.042,
-    error: 0.034,
-    maxDim: 192,
-    jpegQuality: 68,
+    targetTris: 14500,
+    dropTinyDim: 0.026,
+    pruneDust: true,
+    error: 0.015,
+    maxDim: 224,
+    jpegQuality: 76,
     alreadyExploded: true,
+    maxKb: 370,
   });
   const aRes = finalizeAndSave(armDoc, 'leg_curl_arm.glb', {
-    targetTris: 2000,
-    protectTris: 140,
-    dropTinyDim: 0.015,
-    error: 0.022,
+    targetTris: 3600,
+    dropTinyDim: 0.016,
+    pruneDust: true,
+    error: 0.015,
     maxDim: 192,
-    jpegQuality: 74,
+    jpegQuality: 76,
     alreadyExploded: true,
+    maxKb: 160,
   });
   return { fRes, aRes, pivotPos: pivotPos.map(fmt), rollerRestLocal: rollerRestLocal.map(fmt) };
 }
@@ -684,16 +687,26 @@ function buildLegPressAssets() {
   const sledParts = [];
   const frameParts = [];
   for (const p of exp.parts) {
-    if (isSledPart(p)) sledParts.push(p);
-    else frameParts.push(p);
+    if (isSledPart(p)) {
+      // Shift the sled's weight plates (mat=8) + grip inserts (mat=3) outward by 0.068m along the 0.782m chrome horns
+      // so plates sit cleanly on the open chrome weight horns with zero yellow sled-rail overlap across the "TE" logo!
+      if (p.materialIndex === 8 || p.materialIndex === 3) {
+        const dx = p.bounds.center[0] >= 0 ? 0.068 : -0.068;
+        const pos = p.positions;
+        for (let i = 0; i < pos.length; i += 3) pos[i] += dx;
+        p.bounds = computeBounds(pos);
+        if (p.materialIndex === 8) p.forceProtect = true;
+      }
+      sledParts.push(p);
+    } else {
+      frameParts.push(p);
+    }
   }
   console.log(`  Split: frame=${frameParts.length} components, sled=${sledParts.length} components`);
 
   const frameDoc = cloneDoc(raw, frameParts);
   const sledDoc = cloneDoc(raw, sledParts);
 
-  // Rotate 180 deg around Y; strict 1:1 uniform scale (1.0), dz = +0.68 keeps backrest supporting spine/head
-  // cleanly while sled slides smoothly along twin 45° chrome guide rails with authentic 44 cm bumper plates!
   const rotateY = Math.PI;
   const dz = 0.68;
 
@@ -714,22 +727,32 @@ function buildLegPressAssets() {
   console.log(`  restFootplateWorld=${fmtArr(restFootplateWorld)} | railDir=${fmtArr(railDir)} | plateNormal=${fmtArr(plateNormal)}`);
 
   const fRes = finalizeAndSave(frameDoc, 'leg_press_frame.glb', {
-    targetTris: 7000,
-    protectTris: 160,
-    dropTinyDim: 0.036,
-    error: 0.025,
+    targetTris: 14000,
+    dropTinyDim: 0.024,
+    pruneDust: true,
+    error: 0.015,
     maxDim: 256,
-    jpegQuality: 74,
+    jpegQuality: 78,
     alreadyExploded: true,
+    maxKb: 370,
   });
   const sRes = finalizeAndSave(sledDoc, 'leg_press_sled.glb', {
-    targetTris: 2300,
-    protectTris: 150,
-    dropTinyDim: 0.028,
-    error: 0.022,
-    maxDim: 192,
-    jpegQuality: 74,
+    targetTris: 6000,
+    dropTinyDim: 0.018,
+    pruneDust: true,
+    error: 0.012,
+    maxDim: 256,
+    jpegQuality: 80,
     alreadyExploded: true,
+    maxKb: 240,
+    postFinalize: (doc) => {
+      // Guarantee BOTH outer and inner plate faces on mat=8 read forwards (never mirrored backwards!)
+      let flipped = 0;
+      for (const p of doc.parts) {
+        if (p.materialIndex === 8) flipped += enforceForwardPlateUvs(p);
+      }
+      if (flipped > 0) console.log(`  Fixed ${flipped} mirrored leg_press_sled plate UV triangles (u = 1 - u)`);
+    },
   });
   return { fRes, sRes, restFootplateWorld: restFootplateWorld.map(fmt), railDir, plateNormal };
 }

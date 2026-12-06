@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { HumanBodyRig } from '../../body/HumanBodyRig.js';
 import {
   ARCH_HAND_Q,
+  REST_ARM_POSE,
   lerp,
   repWave,
   syncDumbbellToHand,
@@ -28,6 +29,25 @@ function groundSupineBenchFeet(rig) {
 }
 
 /**
+ * Helper for authentic -20 deg Technogym Decline Bench leg hook:
+ * knees draped cleanly OVER upper knee roller (Y=0.63, Z=0.40) and
+ * ankles hooked cleanly BEHIND/UNDER lower ankle roller (Y=0.61, Z=0.73).
+ */
+function hookDeclineBenchLegs(rig) {
+  for (const side of ['L', 'R']) {
+    const sgn = side === 'L' ? 1 : -1;
+    // Verified zero-penetration hook: posterior thigh/knee tangent atop upper roller (Y_top=0.69)
+    // and anterior shin/ankle tucked cleanly 6 mm beneath outer ankle roller (Y_bot=0.55)!
+    rig.solveLegIK(
+      side,
+      new THREE.Vector3(sgn * 0.18, 0.50, 0.68),
+      new THREE.Vector3(sgn * 0.18, 1.15, 0.30),
+      { footFlat: false, footPitch: 30, footYaw: sgn * 4, maxTwistDeg: 44 }
+    );
+  }
+}
+
+/**
  * Upper Body Isolation & Pull Motion Pack (7 Generalized Biomechanical Archetypes):
  *   1. lat_pulldown      (Seated overhand / underhand bar pulldown)
  *   2. seated_row        (Seated upright horizontal cable / dumbbell row)
@@ -45,23 +65,24 @@ export const UPPER_BODY_ARCHETYPES = {
     evaluate(rig, equip, cycle01, params = {}) {
       const { t, concentric } = repWave(cycle01);
       const isUnder = params.pronation === 'supinated';
-      const baseGrip = isUnder ? 0.29 : 0.45;
-      const gripX = THREE.MathUtils.clamp(baseGrip * (params.gripWidth || 1.0), 0.24, 0.54);
+      const baseGrip = isUnder ? 0.24 : 0.45;
+      const gripX = THREE.MathUtils.clamp(baseGrip * (params.gripWidth || 1.0), 0.21, 0.54);
 
+      // Seat pelvis flush onto Selection 700 seat pad (seatTopY = 0.452 m -> 0..12 mm gap, 0 mm hover!)
       rig.applyPose({
-        pelvis: { x: 0, y: 0.59 - rig.metrics.pelvisHeight, z: -0.10, pitch: lerp(-4, -14, t) },
+        pelvis: { x: 0, y: 0.562 - rig.metrics.pelvisHeight, z: -0.10, pitch: lerp(-4, -14, t) },
         spine: { flexion: lerp(3, -8, t), lateral: 0, twist: 0 },
         neck: { nod: lerp(-4, -10, t), turn: 0, tilt: 0 },
         head: { nod: lerp(-2, -6, t), turn: 0, tilt: 0 },
       });
 
-      // Grounded seated stance with knees bent cleanly and flat feet at Y = 0.066 m
+      // Grounded seated stance cleanly beneath raised thigh rollers (rollerBotY = 0.558 m, zero quad/patella overlap!)
       for (const side of ['L', 'R']) {
         const sgn = side === 'L' ? 1 : -1;
         rig.solveLegIK(
           side,
-          new THREE.Vector3(sgn * 0.19, 0.066, 0.26),
-          new THREE.Vector3(sgn * 0.21, 0.58, 0.34),
+          new THREE.Vector3(sgn * 0.185, 0.066, 0.25),
+          new THREE.Vector3(sgn * 0.195, 0.54, 0.34),
           { footFlat: true, footYaw: sgn * 8 }
         );
       }
@@ -69,30 +90,38 @@ export const UPPER_BODY_ARCHETYPES = {
       // Near-vertical cable pulldown path adapting top height smoothly to grip width
       const dxReach = Math.max(0, gripX - 0.17);
       const reachVert = Math.sqrt(Math.max(0.08, 0.495 * 0.495 - dxReach * dxReach - 0.16 * 0.16));
-      const topBarY = 1.17 + reachVert + 0.06;
-      const botBarY = 1.03;
+      const topBarY = 1.14 + reachVert + 0.06;
+      const botBarY = isUnder ? 0.99 : 1.00;
       const barY = lerp(topBarY, botBarY, t);
-      const barZ = isUnder ? lerp(0.04, 0.05, t) : lerp(0.05, 0.06, t);
+      const barZ = isUnder ? lerp(0.05, 0.09, t) : lerp(0.05, 0.06, t);
       equip.powerRig.barbell.position.set(0, barY, barZ);
 
-      const qMap = isUnder ? ARCH_HAND_Q.pullupUnder : ARCH_HAND_Q.pullupOver;
       for (const side of ['L', 'R']) {
         const sgn = side === 'L' ? 1 : -1;
+        // True supinated underhand grip (palms facing athlete, elbows driving forward-down) vs wide overhand grip
+        const handQ = isUnder
+          ? HumanBodyRig.makeHandAnchorQuat(
+              side,
+              new THREE.Vector3(sgn, 0, 0),
+              new THREE.Vector3(0, lerp(0.10, 0.34, t), lerp(-0.99, -0.94, t)).normalize()
+            )
+          : ARCH_HAND_Q.pullupOver[side];
+
         const elbowPole = isUnder
-          ? new THREE.Vector3(sgn * (gripX + 0.06), lerp(1.26, 0.68, t), lerp(0.08, -0.02, t))
-          : new THREE.Vector3(sgn * (gripX + 0.16), lerp(1.26, 0.70, t), lerp(-0.04, -0.22, t));
+          ? new THREE.Vector3(sgn * Math.max(0.18, gripX - 0.02), lerp(1.22, 0.72, t), lerp(0.28, 0.24, t))
+          : new THREE.Vector3(sgn * (gripX + 0.16), lerp(1.24, 0.68, t), lerp(-0.04, -0.22, t));
 
         rig.solveAnchoredHandIK(
           side,
           new THREE.Vector3(sgn * gripX, barY, barZ),
-          qMap[side],
+          handQ,
           elbowPole,
           {
             clavicleElevate: lerp(20, -4, t),
-            clavicleProtract: lerp(4, -10, t),
+            clavicleProtract: isUnder ? lerp(6, -6, t) : lerp(4, -10, t),
             grip: 1.0,
-            maxBendDeg: 108,
-            maxTwistDeg: 48,
+            maxBendDeg: 113,
+            maxTwistDeg: 50,
             fixedInWorld: false,
           }
         );
@@ -112,8 +141,10 @@ export const UPPER_BODY_ARCHETYPES = {
       const isCableRow = params.equipmentKind === 'cableRow';
       const pron = gripPronationDeg(params.pronation, 85);
 
+      // Lower pelvis squarely onto Selection 900 seat pad (seatTopY = 0.4625 m -> 0..10 mm contact, zero hover!)
+      const pelvisY = isCableRow ? 0.530 : 0.562;
       const pose = {
-        pelvis: { x: 0, y: 0.59 - rig.metrics.pelvisHeight, z: 0.22, pitch: lerp(10, -4, t) },
+        pelvis: { x: 0, y: pelvisY - rig.metrics.pelvisHeight, z: 0.22, pitch: lerp(10, -4, t) },
         spine: { flexion: lerp(8, -5, t), lateral: 0, twist: 0 },
         neck: { nod: lerp(-6, 2, t), turn: 0, tilt: 0 },
         head: { nod: lerp(-3, 1, t), turn: 0, tilt: 0 },
@@ -141,49 +172,55 @@ export const UPPER_BODY_ARCHETYPES = {
       for (const side of ['L', 'R']) {
         const sgn = side === 'L' ? 1 : -1;
         if (isCableRow) {
-          // Plant soles flush onto Technogym Selection 900 built-in angled footplates with zero penetration!
+          // Plant BOTH full feet squarely FLUSH onto Technogym Selection 900 angled metal footplates
+          // (footplates span X = ±[0.120..0.320], Y = [0.129..0.406], Z = [0.70..0.85], slope 60 deg!)
           rig.solveLegIK(
             side,
-            new THREE.Vector3(sgn * 0.145, 0.335, 0.715),
-            new THREE.Vector3(sgn * 0.17, 0.56, 0.48),
-            { footFlat: true, footPitch: -52, footYaw: sgn * 6, maxTwistDeg: 44 }
+            new THREE.Vector3(sgn * 0.210, 0.258, 0.672),
+            new THREE.Vector3(sgn * 0.220, 0.54, 0.45),
+            { footFlat: true, footPitch: -56, footYaw: sgn * 4, maxTwistDeg: 44 }
           );
         } else {
           rig.solveLegIK(
             side,
             new THREE.Vector3(sgn * 0.21, 0.066, 0.58),
-            new THREE.Vector3(sgn * 0.23, 0.58, 0.62),
+            new THREE.Vector3(sgn * 0.23, 0.56, 0.62),
             { footFlat: true, footYaw: sgn * 8 }
           );
         }
       }
 
       if (isCableRow) {
-        // Rigid fixed-width handle IK (zero 2.6x bar rubber-stretching! Neutral close V-bar vs classic row bar!)
+        // Real dual-vertical V-Bar attachment (0213 neutral) vs horizontal straight bar (0180 pronated)
         const isVBar = params.pronation === 'neutral';
         const gripX = isVBar ? 0.095 : 0.19;
-        const handleY = lerp(0.76, 0.80, t);
-        const handleZ = lerp(0.76, 0.41, t);
+        const handleY = lerp(0.71, 0.75, t);
+        const handleZ = lerp(0.77, 0.45, t);
         for (const side of ['L', 'R']) {
           const sgn = side === 'L' ? 1 : -1;
+          // Natural inline wrists (<= 45 deg bend, zero 98 deg hooked claw!)
           const handQ = isVBar
             ? HumanBodyRig.makeHandAnchorQuat(
                 side,
-                new THREE.Vector3(0, 0.82, 0.57).normalize(),
+                new THREE.Vector3(0, 0.94, 0.34).normalize(),
                 new THREE.Vector3(-sgn, 0, 0)
               )
-            : ARCH_HAND_Q.rowOver[side];
+            : HumanBodyRig.makeHandAnchorQuat(
+                side,
+                new THREE.Vector3(-sgn, 0, 0),
+                new THREE.Vector3(0, lerp(-0.78, -0.70, t), lerp(-0.62, -0.71, t)).normalize()
+              );
           rig.solveAnchoredHandIK(
             side,
             new THREE.Vector3(sgn * gripX, handleY, handleZ),
             handQ,
-            new THREE.Vector3(sgn * lerp(gripX + 0.09, gripX + 0.14, t), lerp(0.80, 0.72, t), lerp(0.52, 0.12, t)),
+            new THREE.Vector3(sgn * lerp(gripX + 0.09, gripX + 0.14, t), lerp(0.75, 0.68, t), lerp(0.50, 0.10, t)),
             {
               clavicleElevate: lerp(2, -5, t),
               clavicleProtract: lerp(12, -13, t),
               grip: 1.0,
-              maxBendDeg: 104,
-              maxTwistDeg: 46,
+              maxBendDeg: 113,
+              maxTwistDeg: 48,
               fixedInWorld: false,
             }
           );
@@ -206,6 +243,8 @@ export const UPPER_BODY_ARCHETYPES = {
     evaluate(rig, equip, cycle01, params = {}) {
       const { t, concentric } = repWave(cycle01);
       const isDB = params.equipmentKind === 'dumbbells';
+      const isStraightCable = params.equipmentKind === 'cablePushdown';
+      const isOneArmCable = isStraightCable && Boolean(params.alternating);
 
       const pose = {
         pelvis: { x: 0, y: -0.024, z: -0.02, pitch: 10 },
@@ -213,6 +252,59 @@ export const UPPER_BODY_ARCHETYPES = {
         neck: { nod: -6, turn: 0, tilt: 0 },
         head: { nod: -3, turn: 0, tilt: 0 },
       };
+
+      if (isStraightCable) {
+        if (isOneArmCable) {
+          // 1723 One-Arm Tricep Pushdown: relaxed non-working left arm, right arm pulls single D-handle cleanly!
+          pose.armL = { ...REST_ARM_POSE, flexion: 4, abduction: 4, elbowFlex: 18 };
+        }
+        rig.applyPose(pose);
+        groundStandingFeet(rig, 0.16, 0.0, 0.36, 9);
+
+        const sides = isOneArmCable ? ['R'] : ['L', 'R'];
+        const gripX = isOneArmCable ? 0.18 : 0.165;
+        // Start cleanly at ~100 deg elbow flexion (wrist >= 0.33 m from shoulder -> elbow <= 108 deg & 0.0 mm detach!)
+        const barY = lerp(1.12, 0.79, t);
+        const barZ = lerp(0.38, 0.27, t);
+
+        for (const side of sides) {
+          const sgn = side === 'L' ? 1 : -1;
+          // Strict horizontal grip axis along X (axisDot = 1.000!) with smooth inline wrist rotation across full extension!
+          const handQ = HumanBodyRig.makeHandAnchorQuat(
+            side,
+            new THREE.Vector3(-sgn, 0, 0),
+            new THREE.Vector3(0, lerp(-0.88, -0.34, t), lerp(-0.47, -0.94, t)).normalize()
+          );
+          rig.solveAnchoredHandIK(
+            side,
+            new THREE.Vector3(sgn * gripX, barY, barZ),
+            handQ,
+            new THREE.Vector3(sgn * (gripX + 0.04), lerp(1.11, 1.13, t), lerp(0.03, -0.02, t)),
+            {
+              clavicleElevate: -3,
+              clavicleProtract: lerp(4, -4, t),
+              grip: 1.0,
+              maxBendDeg: 113,
+              maxTwistDeg: 48,
+              fixedInWorld: false,
+            }
+          );
+        }
+
+        // Notify pulleys.js cleanly for 1-arm D-handle vs bilateral straight bar (leak-free grip hash!)
+        if (equip?.cables?.singleBarGroup) {
+          rig.root.updateMatrixWorld(true);
+          equip.cables.singleBarGroup.userData.barConfig = isOneArmCable
+            ? {
+                oneArmSide: 'R',
+                gL: rig.getGripWorldPosition('L', new THREE.Vector3()),
+                gR: rig.getGripWorldPosition('R', new THREE.Vector3()),
+              }
+            : null;
+        }
+
+        return { pulse: concentric, contraction: t * 0.6 + concentric * 0.4 };
+      }
 
       for (const [side, key] of [['L', 'armL'], ['R', 'armR']]) {
         const w = phaseForSide(cycle01, side, params.alternating);
@@ -222,11 +314,10 @@ export const UPPER_BODY_ARCHETYPES = {
             ? lerp(92, 85, w.t)
             : lerp(126, 95, w.t);
 
-        const isCableBar =
-          params.equipmentKind === 'cablePushdown' || params.equipmentKind === 'cableRopePushdown';
+        const isCableRope = params.equipmentKind === 'cableRopePushdown';
         pose[key] = {
-          flexion: isDB ? lerp(18, 12, w.t) : isCableBar ? lerp(28, 22, w.t) : lerp(14, 10, w.t),
-          abduction: isDB ? lerp(20, 24, w.t) : isCableBar ? lerp(10, 12, w.t) : lerp(14, 18, w.t),
+          flexion: isDB ? lerp(18, 12, w.t) : isCableRope ? lerp(28, 22, w.t) : lerp(14, 10, w.t),
+          abduction: isDB ? lerp(20, 24, w.t) : isCableRope ? lerp(10, 12, w.t) : lerp(14, 18, w.t),
           internalRot: isDB ? lerp(0, -6, w.t) : lerp(4, -6, w.t),
           elbowFlex: lerp(92, 6, w.t),
           pronation: pron,
@@ -249,28 +340,46 @@ export const UPPER_BODY_ARCHETYPES = {
     },
   },
 
-  // 4. Lying Supine Skull Crusher (Barbell or Dumbbell)
+  // 4. Lying Supine Skull Crusher (Barbell or Dumbbell; Flat or -20 deg Decline Bench)
   skull_crusher: {
     defaultEquipment: 'benchFlatBarbell',
     defaultCamera: { pos: [2.05, 1.54, 2.02], target: [0.0, 0.70, -0.28] },
     evaluate(rig, equip, cycle01, params = {}) {
       const { t, concentric } = repWave(cycle01);
-      const isDB = params.equipmentKind === 'benchDumbbells';
+      const isDB =
+        params.equipmentKind === 'benchDumbbells' ||
+        params.equipmentKind === 'benchDeclineDumbbells';
+      const isDecline =
+        params.incline === 'decline' ||
+        params.equipmentKind === 'benchDeclinePress' ||
+        params.equipmentKind === 'benchDeclineDumbbells';
       const gripX = isDB
         ? THREE.MathUtils.clamp(0.26 * (params.gripWidth || 1.0), 0.24, 0.34)
         : THREE.MathUtils.clamp(0.24 * (params.gripWidth || 1.0), 0.20, 0.34);
 
-      rig.applyPose({
-        pelvis: { x: 0, y: 0.605 - rig.metrics.pelvisHeight, z: 0.10, pitch: -90 },
-        spine: { flexion: 2, lateral: 0, twist: 0 },
-        neck: { nod: 4, turn: 0, tilt: 0 },
-        head: { nod: 2, turn: 0, tilt: 0 },
-      });
-      groundSupineBenchFeet(rig);
+      if (isDecline) {
+        // Unified -20 deg Technogym Decline Bench posture with knees over upper roller & ankles under lower roller
+        rig.applyPose({
+          pelvis: { x: 0, y: 0.672 - rig.metrics.pelvisHeight, z: 0.02, pitch: -110 },
+          spine: { flexion: 2, lateral: 0, twist: 0 },
+          neck: { nod: 6, turn: 0, tilt: 0 },
+          head: { nod: 4, turn: 0, tilt: 0 },
+        });
+        hookDeclineBenchLegs(rig);
+      } else {
+        // Flush supine posture on flat bench pad (Y_top = 0.460 m -> 0..10 mm contact, head solidly on pad!)
+        rig.applyPose({
+          pelvis: { x: 0, y: 0.584 - rig.metrics.pelvisHeight, z: 0.10, pitch: -90 },
+          spine: { flexion: 2, lateral: 0, twist: 0 },
+          neck: { nod: 4, turn: 0, tilt: 0 },
+          head: { nod: 2, turn: 0, tilt: 0 },
+        });
+        groundSupineBenchFeet(rig);
+      }
 
       // Stationary elbow pivot slightly behind shoulder (~105 deg from supine torso)
-      const elbowY = 0.845;
-      const elbowZ = -0.50;
+      const elbowY = isDecline ? 0.69 : 0.825;
+      const elbowZ = isDecline ? -0.46 : -0.50;
       const forearmArcR = 0.325;
 
       if (!isDB) {
@@ -287,12 +396,12 @@ export const UPPER_BODY_ARCHETYPES = {
             side,
             new THREE.Vector3(sgn * gripX, barY, barZ),
             handQ,
-            new THREE.Vector3(sgn * (gripX + 0.04), 1.04, -0.26),
+            new THREE.Vector3(sgn * (gripX + 0.04), elbowY + 0.19, elbowZ + 0.24),
             {
               clavicleElevate: 4,
               clavicleProtract: -4,
               grip: 1.0,
-              maxBendDeg: 106,
+              maxBendDeg: 118,
               maxTwistDeg: 46,
               fixedInWorld: false,
             }
@@ -314,12 +423,12 @@ export const UPPER_BODY_ARCHETYPES = {
             side,
             new THREE.Vector3(sgn * gripX, hy, hz),
             handQ,
-            new THREE.Vector3(sgn * (gripX + 0.05), 1.04, -0.26),
+            new THREE.Vector3(sgn * (gripX + 0.05), elbowY + 0.19, elbowZ + 0.24),
             {
               clavicleElevate: 4,
               clavicleProtract: -4,
               grip: 1.0,
-              maxBendDeg: 106,
+              maxBendDeg: 118,
               maxTwistDeg: 46,
               fixedInWorld: false,
             }
@@ -333,30 +442,49 @@ export const UPPER_BODY_ARCHETYPES = {
     },
   },
 
-  // 5. Lying Supine Pullover (Dumbbell or Barbell)
+  // 5. Lying Supine Pullover (Dumbbell or Barbell; Flat or -20 deg Decline Bench)
   pullover: {
     defaultEquipment: 'benchDumbbells',
     defaultCamera: { pos: [2.15, 1.50, 1.98], target: [0.0, 0.72, -0.45] },
     evaluate(rig, equip, cycle01, params = {}) {
       const { t, concentric } = repWave(cycle01);
-      const isBar = params.equipmentKind === 'benchPress' || params.equipmentKind === 'benchFlatBarbell';
+      const isDecline =
+        params.incline === 'decline' ||
+        params.equipmentKind === 'benchDeclinePress' ||
+        params.equipmentKind === 'benchDeclineDumbbells';
+      const isBar =
+        params.equipmentKind === 'benchPress' ||
+        params.equipmentKind === 'benchFlatBarbell' ||
+        params.equipmentKind === 'benchDeclinePress';
       const gripX = isBar
         ? THREE.MathUtils.clamp(0.30 * (params.gripWidth || 1.0), 0.24, 0.42)
         : THREE.MathUtils.clamp(0.25 * (params.gripWidth || 1.0), 0.22, 0.34);
 
-      rig.applyPose({
-        pelvis: { x: 0, y: 0.605 - rig.metrics.pelvisHeight, z: 0.10, pitch: -90 },
-        spine: { flexion: lerp(2, 0, t), lateral: 0, twist: 0 },
-        neck: { nod: 4, turn: 0, tilt: 0 },
-        head: { nod: 2, turn: 0, tilt: 0 },
-      });
-      groundSupineBenchFeet(rig);
+      if (isDecline) {
+        rig.applyPose({
+          pelvis: { x: 0, y: 0.672 - rig.metrics.pelvisHeight, z: 0.02, pitch: -110 },
+          spine: { flexion: lerp(2, 0, t), lateral: 0, twist: 0 },
+          neck: { nod: 6, turn: 0, tilt: 0 },
+          head: { nod: 4, turn: 0, tilt: 0 },
+        });
+        hookDeclineBenchLegs(rig);
+      } else {
+        rig.applyPose({
+          pelvis: { x: 0, y: 0.584 - rig.metrics.pelvisHeight, z: 0.10, pitch: -90 },
+          spine: { flexion: lerp(2, 0, t), lateral: 0, twist: 0 },
+          neck: { nod: 4, turn: 0, tilt: 0 },
+          head: { nod: 2, turn: 0, tilt: 0 },
+        });
+        groundSupineBenchFeet(rig);
+      }
 
-      // Nearly-straight-arm overhead circular pullover arc around shoulder center (Y = 0.58, Z = -0.44)
-      const shY = 0.58;
-      const shZ = -0.44;
-      const arcR = 0.595;
-      const theta = lerp(-0.18, 1.24, t);
+      // Nearly-straight-arm overhead circular pullover arc around live shoulder center.
+      // On Olympic Decline Bench (0034/0037), keep barbell strictly in front of & above rack J-hooks
+      // (J-hook front Z=-0.532, Y<=0.902; upright front Z=-0.596) while preserving a full 53 cm pullover sweep!
+      const shY = isDecline ? 0.52 : 0.56;
+      const shZ = isDecline ? -0.34 : -0.44;
+      const arcR = isDecline ? 0.54 : 0.595;
+      const theta = isDecline ? lerp(-0.82, 0.26, t) : lerp(-0.18, 1.24, t);
       const arcY = shY + arcR * Math.cos(theta);
       const arcZ = shZ - arcR * Math.sin(theta);
 

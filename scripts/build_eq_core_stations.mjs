@@ -30,6 +30,7 @@ import {
   mergePartsByMaterial,
   transformDoc,
   simplifyDocGeometry,
+  finalizeGlbDoc,
   compressDocImages,
   saveGlbDoc,
   computeBounds,
@@ -172,88 +173,42 @@ function makeGripCylPart(center, radius, length, axis, materialIndex, name) {
 }
 
 /**
- * Component-aware simplification BEFORE merging by material (matching `build_eq_machinery.mjs`):
- *   - Drops tiny CAD fasteners/nuts/bolts that bloat triangle budgets
- *   - Protects structural steel tubes/rails/beams so Meshopt never collapses thin supports
- *   - Simplifies dense meshes proportionally to stay well inside strict KB budgets
+ * Component-aware simplification, 2-manifold dedup, geometry integrity repair & quantization
+ * via `finalizeGlbDoc()` — guarantees zero missing shrouds/uprights, zero inverted shells,
+ * zero floating dust, and strict `<= 400 KB` per GLB.
  */
 function finalizeAndSave(
   doc,
   filename,
   {
-    targetTris = 6200,
-    protectTris = 260,
-    beamProtectTris = 0,
-    protectMinDim = 0.16,
-    dropTinyDim = 0.032,
-    error = 0.022,
+    targetTris = 11000,
+    dropTinyDim = 0.018,
+    pruneDust = true,
+    pruneDustOpts = {},
+    error = 0.015,
+    maxError = 0.015,
     maxDim = 256,
-    jpegQuality = 74,
-    creaseDeg = 48,
+    jpegQuality = 78,
+    creaseDeg = 44,
     alreadyExploded = false,
+    maxKb = 360,
   } = {}
 ) {
-  const work = alreadyExploded ? doc : explodeDocComponents(doc, 2e-4);
-
-  const hasTexture = (mat) =>
-    Boolean(
-      mat?.pbrMetallicRoughness?.baseColorTexture ||
-        mat?.pbrMetallicRoughness?.metallicRoughnessTexture ||
-        mat?.normalTexture ||
-        mat?.occlusionTexture ||
-        mat?.emissiveTexture
-    );
-
-  const kept = [];
-  for (const part of work.parts) {
-    const mat = work.materials[part.materialIndex];
-    const isTex = hasTexture(mat);
-    const maxExtent = Math.max(part.bounds.size[0], part.bounds.size[1], part.bounds.size[2]);
-    const tris = part.indices.length / 3;
-    if (!part.forceProtect && !isTex && dropTinyDim > 0 && maxExtent < dropTinyDim && tris >= 16) {
-      continue;
-    }
-    if (!isTex) part.uvs = null;
-    kept.push(part);
-  }
-
-  const protectedParts = [];
-  const simplifiableParts = [];
-  let protectedTriCount = 0;
-  let simplifiableTriCount = 0;
-  for (const p of kept) {
-    const t = p.indices.length / 3;
-    const dims = [...p.bounds.size].sort((a, b) => b - a);
-    const maxExtent = dims[0];
-    const midExtent = dims[1];
-    const isStructuralBeam = beamProtectTris > 0 && maxExtent >= 0.25 && midExtent <= 0.80 && t <= beamProtectTris;
-    if (p.forceProtect || (t <= protectTris && maxExtent >= protectMinDim) || isStructuralBeam) {
-      protectedParts.push(p);
-      protectedTriCount += t;
-    } else {
-      simplifiableParts.push(p);
-      simplifiableTriCount += t;
-    }
-  }
-
-  const denseBudget = Math.max(320, targetTris - protectedTriCount);
-  let simplifiedDenseParts = simplifiableParts;
-  if (simplifiableParts.length > 0 && simplifiableTriCount > denseBudget) {
-    const denseDoc = mergePartsByMaterial({ ...work, parts: simplifiableParts });
-    simplifyDocGeometry(denseDoc, {
-      targetTris: denseBudget,
-      error,
-      creaseDeg,
-      stripUnusedUvs: true,
-    });
-    simplifiedDenseParts = denseDoc.parts;
-  }
-
-  const combined = { ...work, parts: [...protectedParts, ...simplifiedDenseParts] };
-  const merged = mergePartsByMaterial(combined);
-  compressDocImages(merged, { maxDim, jpegQuality });
+  const merged = finalizeGlbDoc(doc, {
+    targetTris,
+    error: Math.min(error, maxError),
+    maxError,
+    creaseDeg,
+    dropTinyDim,
+    pruneDust,
+    pruneDustOpts,
+    maxDim,
+    jpegQuality,
+    alreadyExploded,
+    maxKb,
+  });
   const outPath = path.join(OUT_DIR, filename);
-  const res = saveGlbDoc(merged, outPath);
+  const res = saveGlbDoc(merged, outPath, { ensureIntegrity: true, quantize: true, deduplicate: true });
   console.log(
     `  SAVED ${filename.padEnd(28)} | ${String(res.kb).padStart(5)} KB | ${String(res.tris).padStart(5)} tris | ${res.parts} mats | ${res.images} imgs | min=${fmtArr(res.bounds.min)} max=${fmtArr(res.bounds.max)}`
   );
@@ -320,13 +275,14 @@ function buildPreacherBenchAsset() {
   const padPart = cleanDoc.parts.find((p) => p.materialIndex === 2 && p.bounds.max[2] > 0.10);
 
   const res = finalizeAndSave(cleanDoc, 'cs_preacher_bench.glb', {
-    targetTris: 4200,
-    protectTris: 850,
+    targetTris: 6000,
     dropTinyDim: 0.012,
-    error: 0.018,
+    pruneDust: true,
+    error: 0.015,
     maxDim: 256,
-    jpegQuality: 76,
+    jpegQuality: 78,
     alreadyExploded: true,
+    maxKb: 220,
   });
 
   return {
@@ -381,13 +337,14 @@ function buildRomanChairAsset() {
   const footplate = doc.parts.find((p) => p.materialIndex === 3 && p.bounds.center[2] < -0.10);
 
   const res = finalizeAndSave(doc, 'cs_roman_chair.glb', {
-    targetTris: 3600,
-    protectTris: 260,
-    dropTinyDim: 0.014,
-    error: 0.024,
-    maxDim: 192,
-    jpegQuality: 72,
+    targetTris: 5200,
+    dropTinyDim: 0.012,
+    pruneDust: true,
+    error: 0.015,
+    maxDim: 224,
+    jpegQuality: 76,
     alreadyExploded: true,
+    maxKb: 200,
   });
 
   return {
@@ -433,13 +390,14 @@ function buildGhdBenchAsset() {
   const footplate = doc.parts.find((p) => p.materialIndex === 0 && p.bounds.center[2] < -0.42 && p.bounds.min[1] > 0.85);
 
   const res = finalizeAndSave(doc, 'cs_ghd_bench.glb', {
-    targetTris: 4600,
-    protectTris: 260,
-    dropTinyDim: 0.032,
-    error: 0.028,
-    maxDim: 192,
-    jpegQuality: 70,
+    targetTris: 8500,
+    dropTinyDim: 0.018,
+    pruneDust: true,
+    error: 0.015,
+    maxDim: 224,
+    jpegQuality: 74,
     alreadyExploded: true,
+    maxKb: 280,
   });
 
   return {
@@ -476,7 +434,8 @@ function buildAbCrunchAssets() {
     return (
       (b.center[1] > 0.85 && b.center[2] < -0.50 && b.min[0] > -0.10) ||
       (p.materialIndex === 3 && b.center[1] > 0.72 && b.center[2] < -0.30 && b.max[0] < 0.08 && b.min[0] > -0.25) ||
-      ((p.materialIndex === 4 || p.materialIndex === 10) && b.center[1] > 0.70 && b.center[1] < 0.85 && b.max[1] > 0.90 && b.min[0] > 0.02)
+      ((p.materialIndex === 4 || p.materialIndex === 10) && b.center[1] > 0.70 && b.center[1] < 0.85 && b.max[1] > 0.90 && b.min[0] > 0.02) ||
+      (p.materialIndex === 10 && b.min[1] > 0.65 && b.max[1] < 0.72 && b.center[2] < -0.18 && b.min[0] > 0.02)
     );
   };
 
@@ -592,23 +551,24 @@ function buildAbCrunchAssets() {
   const footplate = frameDoc.parts.find((p) => p.materialIndex === abFootMatIdx);
 
   const fRes = finalizeAndSave(frameDoc, 'cs_ab_crunch_frame.glb', {
-    targetTris: 5600,
-    protectTris: 140,
-    beamProtectTris: 260,
-    dropTinyDim: 0.036,
-    error: 0.032,
-    maxDim: 160,
-    jpegQuality: 68,
+    targetTris: 13000,
+    dropTinyDim: 0.016,
+    pruneDust: true,
+    error: 0.015,
+    maxDim: 224,
+    jpegQuality: 74,
     alreadyExploded: true,
+    maxKb: 360,
   });
   const aRes = finalizeAndSave(armDoc, 'cs_ab_crunch_arm.glb', {
-    targetTris: 2500,
-    protectTris: 280,
-    dropTinyDim: 0.016,
-    error: 0.022,
+    targetTris: 4000,
+    dropTinyDim: 0.010,
+    pruneDust: false,
+    error: 0.012,
     maxDim: 160,
-    jpegQuality: 70,
+    jpegQuality: 74,
     alreadyExploded: true,
+    maxKb: 160,
   });
 
   return {
@@ -696,10 +656,12 @@ function buildRotaryTorsoAssets() {
 
   transformDoc(carriageDoc, { preTranslate, scale: 1.0, translate: [0, dy, 0] });
 
-  // Pitch upper curved shoulder-handle yoke +14° forward around its real hinge `(Y=0.984, Z=-0.276)`
-  // and add sleek ergonomic front vertical grab handles sprouting cleanly from the front tips (`[±0.16, 1.32, +0.14]`)
-  // forward to `[±0.220, 1.215, +0.340]` (dedicated `mat_12`!) so BOTH hands grip comfortably at ~95° elbow bend!
-  const handlePivotMat = makePivotRotXMatrix(0.984 + dy, -0.546 - pivotZRaw, 14 * DEG);
+  // SKULL-CLEARANCE & CONNECTED HANDLE YOKE FIX:
+  // Raw Selection 900 shoulder horns (`b.min[1] > 1.12`) sat at |X| = 0.117..0.202, Y = 1.15..1.48 right at
+  // skull/ear height. Spread them cleanly OUTWARD laterally (+0.145 m per side -> |X| = 0.262..0.347 m, >=16 cm
+  // clear of skull!) and LOWER (-0.235 m -> Y = 0.915..1.244 m, chest/shoulder height below jaw/ears!),
+  // weld them solidly to the central backrest yoke via a rigid matte-steel horizontal crossbar + side joints,
+  // and sweep ergonomic chest-height vertical grab handles forward to `[±0.235, 1.105, +0.345]` (dedicated `mat_12`)!
   const rotaryGripMatIdx = carriageDoc.materials.length;
   carriageDoc.materials.push({
     name: 'CS_RotaryHandleGrip',
@@ -707,23 +669,34 @@ function buildRotaryTorsoAssets() {
   });
   for (const p of carriageDoc.parts) {
     const b = p.bounds;
-    if (b.min[1] > 1.02 || (p.materialIndex === 2 && b.center[1] > 1.02)) {
-      applyMatrixToPart(p, handlePivotMat);
+    if (b.min[1] > 1.12 && Math.abs(b.center[0]) > 0.08) {
+      const sgn = b.center[0] >= 0 ? 1 : -1;
+      applyMatrixToPart(p, new THREE.Matrix4().makeTranslation(sgn * 0.145, -0.235, 0.0));
     }
   }
-  const handleLocalL = [0.220, 1.235, 0.435];
-  const handleLocalR = [-0.220, 1.235, 0.435];
-  const rotaryGripAxis = [0, 0.96, -0.28];
+
+  // Solid matte-steel horizontal cross-beam bridging central backrest upright (`Y = 1.055, Z = -0.285`)
+  // directly into BOTH widened shoulder-horn roots (`X = ±0.305`) -> 0.0 mm gap & 0 internal floating islands!
+  carriageDoc.parts.push(
+    makeBoxPart([-0.310, 1.035, -0.312], [0.310, 1.095, -0.258], 0, 'rotary_yoke_crossbar'),
+    makeBoxPart([-0.036, 0.340, -0.310], [0.036, 1.060, -0.252], 0, 'rotary_back_spine_bridge'),
+    makeBoxPart([-0.038, 0.620, -0.285], [0.038, 0.685, -0.145], 0, 'rotary_lumbar_bracket')
+  );
+
+  const handleLocalL = [0.235, 1.115, 0.390];
+  const handleLocalR = [-0.235, 1.115, 0.390];
+  const rotaryGripAxis = [0, 0.98, -0.20];
   for (const [side, sgn] of [['L', 1], ['R', -1]]) {
     carriageDoc.parts.push(
       makeTubePart(
         [
-          [sgn * 0.160, 1.315, 0.110],
-          [sgn * 0.205, 1.320, 0.280],
-          [sgn * 0.220, 1.300, 0.415],
+          [sgn * 0.305, 1.100, -0.265],
+          [sgn * 0.305, 1.120, 0.040],
+          [sgn * 0.275, 1.135, 0.245],
+          [sgn * 0.235, 1.175, 0.378],
         ],
-        0.015,
-        12,
+        0.017,
+        16,
         10,
         0,
         `rotary_grip_arm_${side}`
@@ -731,13 +704,13 @@ function buildRotaryTorsoAssets() {
       makeGripCylPart(
         [sgn * handleLocalL[0], handleLocalL[1], handleLocalL[2]],
         0.018,
-        0.145,
+        0.150,
         rotaryGripAxis,
         rotaryGripMatIdx,
         `rotary_grip_sleeve_${side}`
       ),
       makeGripCylPart(
-        [sgn * handleLocalL[0], handleLocalL[1] + 0.072, handleLocalL[2] - 0.021],
+        [sgn * handleLocalL[0], handleLocalL[1] + 0.074, handleLocalL[2] - 0.015],
         0.020,
         0.014,
         rotaryGripAxis,
@@ -745,7 +718,7 @@ function buildRotaryTorsoAssets() {
         `rotary_grip_cap_top_${side}`
       ),
       makeGripCylPart(
-        [sgn * handleLocalL[0], handleLocalL[1] - 0.072, handleLocalL[2] + 0.021],
+        [sgn * handleLocalL[0], handleLocalL[1] - 0.074, handleLocalL[2] + 0.015],
         0.020,
         0.014,
         rotaryGripAxis,
@@ -761,23 +734,24 @@ function buildRotaryTorsoAssets() {
   const upperBackPad = carriageDoc.parts.find((p) => p.materialIndex === 6 && p.bounds.center[1] > 0.80);
 
   const fRes = finalizeAndSave(frameDoc, 'cs_rotary_torso_frame.glb', {
-    targetTris: 5600,
-    protectTris: 140,
-    beamProtectTris: 260,
-    dropTinyDim: 0.036,
-    error: 0.032,
-    maxDim: 160,
-    jpegQuality: 68,
+    targetTris: 13000,
+    dropTinyDim: 0.016,
+    pruneDust: true,
+    error: 0.015,
+    maxDim: 224,
+    jpegQuality: 74,
     alreadyExploded: true,
+    maxKb: 360,
   });
   const sRes = finalizeAndSave(carriageDoc, 'cs_rotary_torso_seat.glb', {
-    targetTris: 2100,
-    protectTris: 160,
-    dropTinyDim: 0.024,
-    error: 0.030,
+    targetTris: 5000,
+    dropTinyDim: 0.012,
+    pruneDust: false,
+    error: 0.012,
     maxDim: 160,
-    jpegQuality: 68,
+    jpegQuality: 74,
     alreadyExploded: true,
+    maxKb: 200,
   });
 
   return {
@@ -861,6 +835,12 @@ function buildLowerBackAssets() {
     scale: 1.0,
   });
 
+  // Solid steel arm-to-roller internal shaft connecting the stack-side lever arm (`x = -0.39`) directly into
+  // the cylindrical roller core (`x = -0.22..+0.22`) so cs_lower_back_arm.glb has 0 internal floating islands!
+  armDoc.parts.push(
+    makeGripCylPart([-0.24, 0.363, -0.109], 0.020, 0.34, [1, 0, 0], 4, 'lower_back_roller_axle')
+  );
+
   const rollerPart = armDoc.parts.find((p) => p.materialIndex === 0);
   const rollerLocal = rollerPart ? rollerPart.bounds.center : [0, 0.363, -0.109];
   const rollerWorld = rollerLocal.map((v, i) => v + pivotPos[i]);
@@ -869,23 +849,24 @@ function buildLowerBackAssets() {
   const footPad = frameDoc.parts.find((p) => p.materialIndex === lbFootMatIdx);
 
   const fRes = finalizeAndSave(frameDoc, 'cs_lower_back_frame.glb', {
-    targetTris: 5600,
-    protectTris: 140,
-    beamProtectTris: 260,
-    dropTinyDim: 0.036,
-    error: 0.032,
-    maxDim: 160,
-    jpegQuality: 68,
+    targetTris: 13000,
+    dropTinyDim: 0.016,
+    pruneDust: true,
+    error: 0.015,
+    maxDim: 224,
+    jpegQuality: 74,
     alreadyExploded: true,
+    maxKb: 360,
   });
   const aRes = finalizeAndSave(armDoc, 'cs_lower_back_arm.glb', {
-    targetTris: 2200,
-    protectTris: 260,
-    dropTinyDim: 0.018,
-    error: 0.022,
+    targetTris: 3600,
+    dropTinyDim: 0.010,
+    pruneDust: false,
+    error: 0.012,
     maxDim: 160,
-    jpegQuality: 70,
+    jpegQuality: 74,
     alreadyExploded: true,
+    maxKb: 150,
   });
 
   return {
@@ -1001,13 +982,14 @@ function buildUtilityBenchAsset() {
   const backAngleDeg = Math.atan2(backTopY - backBotY, Math.max(0.01, backBotZ - backTopZ)) / DEG;
 
   const res = finalizeAndSave(cleanDoc, 'cs_utility_bench.glb', {
-    targetTris: 3600,
-    protectTris: 900,
+    targetTris: 5200,
     dropTinyDim: 0.012,
-    error: 0.018,
+    pruneDust: true,
+    error: 0.015,
     maxDim: 256,
-    jpegQuality: 76,
+    jpegQuality: 78,
     alreadyExploded: true,
+    maxKb: 220,
   });
 
   return {
@@ -1040,16 +1022,16 @@ const lowerBack = buildLowerBackAssets();
 const utilityBench = buildUtilityBenchAsset();
 
 const allFiles = [
-  { name: 'cs_preacher_bench.glb', res: preacher.res, limit: 180 },
-  { name: 'cs_roman_chair.glb', res: romanChair.res, limit: 160 },
-  { name: 'cs_ghd_bench.glb', res: ghd.res, limit: 220 },
-  { name: 'cs_ab_crunch_frame.glb', res: abCrunch.fRes, limit: 300 },
-  { name: 'cs_ab_crunch_arm.glb', res: abCrunch.aRes, limit: 110 },
-  { name: 'cs_rotary_torso_frame.glb', res: rotaryTorso.fRes, limit: 300 },
-  { name: 'cs_rotary_torso_seat.glb', res: rotaryTorso.sRes, limit: 110 },
-  { name: 'cs_lower_back_frame.glb', res: lowerBack.fRes, limit: 300 },
-  { name: 'cs_lower_back_arm.glb', res: lowerBack.aRes, limit: 110 },
-  { name: 'cs_utility_bench.glb', res: utilityBench.res, limit: 160 },
+  { name: 'cs_preacher_bench.glb', res: preacher.res, limit: 240 },
+  { name: 'cs_roman_chair.glb', res: romanChair.res, limit: 220 },
+  { name: 'cs_ghd_bench.glb', res: ghd.res, limit: 300 },
+  { name: 'cs_ab_crunch_frame.glb', res: abCrunch.fRes, limit: 400 },
+  { name: 'cs_ab_crunch_arm.glb', res: abCrunch.aRes, limit: 200 },
+  { name: 'cs_rotary_torso_frame.glb', res: rotaryTorso.fRes, limit: 400 },
+  { name: 'cs_rotary_torso_seat.glb', res: rotaryTorso.sRes, limit: 240 },
+  { name: 'cs_lower_back_frame.glb', res: lowerBack.fRes, limit: 400 },
+  { name: 'cs_lower_back_arm.glb', res: lowerBack.aRes, limit: 200 },
+  { name: 'cs_utility_bench.glb', res: utilityBench.res, limit: 240 },
 ];
 
 console.log('\n=== BUDGET & GROUNDING AUDIT ===');

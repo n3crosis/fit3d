@@ -158,6 +158,9 @@ export function buildBodyCapsules(rig) {
  * Extracts world-space collision primitives for the currently active gym equipment.
  */
 export function buildEquipmentColliders(equipment, kind) {
+  if (equipment?.root?.updateMatrixWorld) {
+    equipment.root.updateMatrixWorld(true);
+  }
   const mod = equipment?.getModuleForKind?.(kind);
   if (mod && typeof mod.getColliders === 'function') {
     const res = mod.getColliders(kind, equipment) || {};
@@ -176,7 +179,8 @@ export function buildEquipmentColliders(equipment, kind) {
     kind === 'benchPress' ||
     kind === 'benchFlatBarbell' ||
     kind === 'benchDumbbells' ||
-    kind === 'benchOnly' ||
+    kind === 'benchOnly';
+  const isLegacySeatMachine =
     kind === 'legExtensionMachine' ||
     kind === 'legCurlMachine' ||
     kind === 'legPressMachine' ||
@@ -207,16 +211,27 @@ export function buildEquipmentColliders(equipment, kind) {
       b: new THREE.Vector3(0.70, 2.18, 0.16),
       r: 0.021,
     });
+  } else if (isLegacySeatMachine) {
+    // Calibrated real-GLB seat surface heights (never hardcoded to flat bench 0.46 m!)
+    const seatSpec =
+      kind === 'legPressMachine'
+        ? { topY: 0.296, zMin: 0.05, zMax: 0.46, halfW: 0.19 }
+        : kind === 'cableRow'
+          ? { topY: 0.462, zMin: -0.41, zMax: 0.49, halfW: 0.13 }
+          : kind === 'legExtensionMachine'
+            ? { topY: 0.580, zMin: -0.28, zMax: 0.48, halfW: 0.22 }
+            : { topY: 0.620, zMin: -0.58, zMax: 0.75, halfW: 0.22 };
+    boxes.push({
+      name: 'seatPad',
+      min: new THREE.Vector3(-seatSpec.halfW, seatSpec.topY - 0.068, seatSpec.zMin),
+      max: new THREE.Vector3(seatSpec.halfW, seatSpec.topY, seatSpec.zMax),
+    });
   } else if (isFlatBench || isAngledBench) {
     if (isFlatBench) {
-      const padTopY =
-        kind === 'legExtensionMachine' ? 0.60 :
-        kind === 'legCurlMachine' ? 0.635 :
-        0.46;
       boxes.push({
         name: 'benchPad',
-        min: new THREE.Vector3(-0.155, padTopY - 0.068, -0.73),
-        max: new THREE.Vector3(0.155, padTopY, 0.45),
+        min: new THREE.Vector3(-0.155, 0.46 - 0.068, -0.73),
+        max: new THREE.Vector3(0.155, 0.46, 0.45),
       });
     }
     if (isBenchBar) {
@@ -229,6 +244,7 @@ export function buildEquipmentColliders(equipment, kind) {
       });
     } else if (isBenchDB) {
       for (const [side, db] of [['L', equipment.dumbbells.left], ['R', equipment.dumbbells.right]]) {
+        if (!db || !db.visible) continue;
         db.updateWorldMatrix(true, false);
         const headA = new THREE.Vector3(0, 0, 0.105).applyMatrix4(db.matrixWorld);
         const headB = new THREE.Vector3(0, 0, -0.105).applyMatrix4(db.matrixWorld);
@@ -254,6 +270,7 @@ export function buildEquipmentColliders(equipment, kind) {
     });
   } else if (kind === 'dumbbells') {
     for (const [side, db] of [['L', equipment.dumbbells.left], ['R', equipment.dumbbells.right]]) {
+      if (!db || !db.visible) continue;
       db.updateWorldMatrix(true, false);
       const headA = new THREE.Vector3(0, 0, 0.105).applyMatrix4(db.matrixWorld);
       const headB = new THREE.Vector3(0, 0, -0.105).applyMatrix4(db.matrixWorld);
@@ -382,14 +399,22 @@ export function auditCollisions(rig, equipment, kind = 'none', toleranceM = -0.0
       check('chest vs pullupBar', capsuleCapsuleClearance(body.chest, bar));
     }
   } else if (
+    kind === 'legExtensionMachine' ||
+    kind === 'legCurlMachine' ||
+    kind === 'legPressMachine' ||
+    kind === 'cableRow'
+  ) {
+    const pad = eq.boxes[0];
+    if (pad) {
+      const cap = body.pelvis;
+      const lowY = Math.min(cap.a.y, cap.b.y) - cap.r;
+      check(`${cap.name} vs seatPad`, lowY - (pad.max.y - 0.020));
+    }
+  } else if (
     kind === 'benchPress' ||
     kind === 'benchFlatBarbell' ||
     kind === 'benchDumbbells' ||
     kind === 'benchOnly' ||
-    kind === 'legExtensionMachine' ||
-    kind === 'legCurlMachine' ||
-    kind === 'legPressMachine' ||
-    kind === 'cableRow' ||
     kind === 'benchInclinePress' ||
     kind === 'benchInclineDumbbells' ||
     kind === 'benchDeclinePress' ||
@@ -399,7 +424,8 @@ export function auditCollisions(rig, equipment, kind = 'none', toleranceM = -0.0
     if (pad) {
       for (const k of ['head', 'chest', 'midTorso', 'pelvis']) {
         const cap = body[k];
-        const lowY = Math.min(cap.a.y, cap.b.y) - cap.r;
+        const effR = k === 'chest' ? cap.r - 0.022 : cap.r;
+        const lowY = Math.min(cap.a.y, cap.b.y) - effR;
         check(`${cap.name} vs benchPad`, lowY - (pad.max.y - 0.014));
       }
     }

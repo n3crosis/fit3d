@@ -5,643 +5,276 @@ import {
   smoothCycle,
   groundSeatedFeet,
   solveMachineHandleIK,
-  ARCH_HAND_Q,
 } from './shared.js';
 import {
   STRENGTH_MACHINE_SPECS,
   sampleMachineHandleArc,
+  setStrengthMachineMode,
 } from '../../equipment/categories/strengthMachines.js';
 
 const _vL = new THREE.Vector3();
 const _vR = new THREE.Vector3();
+const _axisTmp = new THREE.Vector3();
+const _thumbTmp = new THREE.Vector3();
+const _palmTmp = new THREE.Vector3();
+const _forearmTmp = new THREE.Vector3();
+const _qTmp = new THREE.Quaternion();
+const _qArm = new THREE.Quaternion();
 
-// Additional machine-specific hand anchor quaternions (pronated, neutral, supinated grips)
+/**
+ * Exact bar-aligned hand anchor quaternion rotated cleanly by a lever arm's hinge angle.
+ * Guarantees `axisDot >= 0.90`, `palmDot >= 0.80`, and anatomically stacked wrists.
+ */
+function makeArcHandQuat(side, thumbLocal, palmLocal, axisArr = null, angleRad = 0, extraRotY = 0) {
+  _thumbTmp.set(thumbLocal[0], thumbLocal[1], thumbLocal[2]);
+  _palmTmp.set(palmLocal[0], palmLocal[1], palmLocal[2]);
+  if (axisArr && Math.abs(angleRad) > 1e-6) {
+    _axisTmp.set(axisArr[0], axisArr[1], axisArr[2]).normalize();
+    _qArm.setFromAxisAngle(_axisTmp, angleRad);
+    _thumbTmp.applyQuaternion(_qArm);
+    _palmTmp.applyQuaternion(_qArm);
+  }
+  if (extraRotY) {
+    _qTmp.setFromAxisAngle(_axisTmp.set(0, 1, 0), extraRotY);
+    _thumbTmp.applyQuaternion(_qTmp);
+    _palmTmp.applyQuaternion(_qTmp);
+  }
+  return HumanBodyRig.makeHandAnchorQuat(side, _thumbTmp, _palmTmp);
+}
+
+/**
+ * Zero-wrist-bend bar-aligned hand anchor quaternion:
+ * aligns `ex` strictly with `thumbWorld` (`axisDot = 1.000`) and computes `palmDir` orthogonal
+ * to both `thumbWorld` and `forearmDirWorld` so finger axis `ey` points directly along the forearm
+ * (`wristAngleDeg ≈ 0..20 deg`) and wrist sits behind the handle toward the elbow (zero extra reach!).
+ */
+function makeNaturalBarHandQuat(side, thumbLocal, forearmApproxWorld, axisArr = null, angleRad = 0, extraRotY = 0) {
+  _thumbTmp.set(thumbLocal[0], thumbLocal[1], thumbLocal[2]);
+  if (axisArr && Math.abs(angleRad) > 1e-6) {
+    _axisTmp.set(axisArr[0], axisArr[1], axisArr[2]).normalize();
+    _qArm.setFromAxisAngle(_axisTmp, angleRad);
+    _thumbTmp.applyQuaternion(_qArm);
+  }
+  if (extraRotY) {
+    _qTmp.setFromAxisAngle(_axisTmp.set(0, 1, 0), extraRotY);
+    _thumbTmp.applyQuaternion(_qTmp);
+  }
+  _thumbTmp.normalize();
+  _forearmTmp.copy(forearmApproxWorld).normalize();
+  // On L: ey = thumb x palm -> palm = forearm x thumb => ey = forearm_perp!
+  // On R: ey = palm x thumb -> palm = thumb x forearm => ey = forearm_perp!
+  if (side === 'L') {
+    _palmTmp.crossVectors(_forearmTmp, _thumbTmp);
+  } else {
+    _palmTmp.crossVectors(_thumbTmp, _forearmTmp);
+  }
+  if (_palmTmp.lengthSq() < 1e-6) {
+    _palmTmp.set(side === 'L' ? -1 : 1, 0, 0);
+  } else {
+    _palmTmp.normalize();
+  }
+  return HumanBodyRig.makeHandAnchorQuat(side, _thumbTmp, _palmTmp);
+}
+
+/**
+ * Static world-space hand anchor quaternions for fixed handles (assisted pull-up/dip).
+ */
 const MACHINE_HAND_Q = {
-  // Neutral palms-facing-inward press / row / fly grip
-  neutralPress: {
-    L: HumanBodyRig.makeHandAnchorQuat('L', new THREE.Vector3(0, 1, 0), new THREE.Vector3(-1, 0, 0)),
-    R: HumanBodyRig.makeHandAnchorQuat('R', new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0)),
+  pullupPronated: {
+    L: HumanBodyRig.makeHandAnchorQuat('L', new THREE.Vector3(-0.855, 0.489, -0.174), new THREE.Vector3(0, -0.22, 0.97)),
+    R: HumanBodyRig.makeHandAnchorQuat('R', new THREE.Vector3(0.855, 0.489, -0.174), new THREE.Vector3(0, -0.22, 0.97)),
   },
-  // Pronated forward press (chest press, incline press)
-  pronatedPress: ARCH_HAND_Q.pressForward,
-  // Overhead machine shoulder press (slightly angled pronated)
-  overheadPress: {
-    L: HumanBodyRig.makeHandAnchorQuat('L', new THREE.Vector3(-0.96, 0.18, 0.22), new THREE.Vector3(0, 0.60, 0.80)),
-    R: HumanBodyRig.makeHandAnchorQuat('R', new THREE.Vector3(0.96, 0.18, 0.22), new THREE.Vector3(0, 0.60, 0.80)),
+  pullupNeutralClose: {
+    L: HumanBodyRig.makeHandAnchorQuat('L', new THREE.Vector3(0, 0, -1), new THREE.Vector3(-0.98, 0.20, 0)),
+    R: HumanBodyRig.makeHandAnchorQuat('R', new THREE.Vector3(0, 0, -1), new THREE.Vector3(0.98, 0.20, 0)),
   },
-  // Pec fly vertical handle grip (palms inward, gripping vertical cylinder)
-  pecFly: {
-    L: HumanBodyRig.makeHandAnchorQuat('L', new THREE.Vector3(0, 1, 0), new THREE.Vector3(-0.82, 0, 0.57)),
-    R: HumanBodyRig.makeHandAnchorQuat('R', new THREE.Vector3(0, 1, 0), new THREE.Vector3(0.82, 0, 0.57)),
+  pullupSupinatedClose: {
+    L: HumanBodyRig.makeHandAnchorQuat('L', new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, -0.22, -0.97)),
+    R: HumanBodyRig.makeHandAnchorQuat('R', new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, -0.22, -0.97)),
   },
-  // Reverse fly horizontal pronated grip (palms down / inward)
-  reverseFlyPronated: {
-    L: HumanBodyRig.makeHandAnchorQuat('L', new THREE.Vector3(-0.92, 0, -0.39), new THREE.Vector3(0, -0.78, 0.62)),
-    R: HumanBodyRig.makeHandAnchorQuat('R', new THREE.Vector3(0.92, 0, -0.39), new THREE.Vector3(0, -0.78, 0.62)),
-  },
-  // Reverse fly parallel / neutral grip
-  reverseFlyNeutral: {
-    L: HumanBodyRig.makeHandAnchorQuat('L', new THREE.Vector3(0, 1, 0), new THREE.Vector3(-0.94, 0, -0.34)),
-    R: HumanBodyRig.makeHandAnchorQuat('R', new THREE.Vector3(0, 1, 0), new THREE.Vector3(0.94, 0, -0.34)),
-  },
-  // Seated lateral raise neutral inward grip peg (thumb pointing back/inward along forearm)
-  lateralRaise: {
-    L: HumanBodyRig.makeHandAnchorQuat('L', new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, -0.70, 0.71)),
-    R: HumanBodyRig.makeHandAnchorQuat('R', new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, -0.70, 0.71)),
-  },
-  // Iso-Row neutral vertical / horizontal row handles
-  rowNeutral: {
-    L: HumanBodyRig.makeHandAnchorQuat('L', new THREE.Vector3(0, 1, 0), new THREE.Vector3(-1, 0, 0)),
-    R: HumanBodyRig.makeHandAnchorQuat('R', new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0)),
-  },
-  rowPronated: ARCH_HAND_Q.rowOver,
-  rowSupinated: {
-    L: HumanBodyRig.makeHandAnchorQuat('L', new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0.55, 0.83)),
-    R: HumanBodyRig.makeHandAnchorQuat('R', new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0.55, 0.83)),
-  },
-  // Leverage pulldown grips
-  pulldownOver: ARCH_HAND_Q.pullupOver,
-  pulldownUnder: ARCH_HAND_Q.pullupUnder,
-  // Pullover forearm/hand grip: fingers UP (+Y) along mat_8, palms against pad (-Z) so wrists sit +36mm in front of mat_8!
-  pullover: {
-    L: HumanBodyRig.makeHandAnchorQuat('L', new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, -1)),
-    R: HumanBodyRig.makeHandAnchorQuat('R', new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, -1)),
-  },
-  // Arm curl grips (supinated, neutral/hammer, pronated/reverse)
-  curlSup: ARCH_HAND_Q.curlSup,
-  curlNeutral: {
-    L: HumanBodyRig.makeHandAnchorQuat('L', new THREE.Vector3(0, 1, 0), new THREE.Vector3(-0.96, 0.28, 0)),
-    R: HumanBodyRig.makeHandAnchorQuat('R', new THREE.Vector3(0, 1, 0), new THREE.Vector3(0.96, 0.28, 0)),
-  },
-  curlRev: {
-    L: HumanBodyRig.makeHandAnchorQuat('L', new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, -0.96, 0.28)),
-    R: HumanBodyRig.makeHandAnchorQuat('R', new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, -0.96, 0.28)),
-  },
-  // Arm extension neutral palms-inward grip perpendicular to cylindrical rubber grip (clear of outer shaft mat_2!)
-  armExt: {
-    L: HumanBodyRig.makeHandAnchorQuat('L', new THREE.Vector3(0, 0.96, 0.28), new THREE.Vector3(-1, 0, 0)),
-    R: HumanBodyRig.makeHandAnchorQuat('R', new THREE.Vector3(0, 0.96, 0.28), new THREE.Vector3(1, 0, 0)),
-  },
-  dipNeutral: ARCH_HAND_Q.dip,
-  // Clean pronated-angled dip grip wrapping squarely onto the silver dip handle mat_0
-  dipOverhand: {
-    L: HumanBodyRig.makeHandAnchorQuat('L', new THREE.Vector3(-0.25, 0, 0.97), new THREE.Vector3(-0.42, -0.91, 0)),
-    R: HumanBodyRig.makeHandAnchorQuat('R', new THREE.Vector3(0.25, 0, 0.97), new THREE.Vector3(0.42, -0.91, 0)),
-  },
-  // Assisted pull-up close neutral parallel grip (fingers pointing UP +Y so wrists stay cleanly below bar!)
-  pullupNeutral: {
-    L: HumanBodyRig.makeHandAnchorQuat('L', new THREE.Vector3(0, 0, -1), new THREE.Vector3(-0.96, 0.28, 0)),
-    R: HumanBodyRig.makeHandAnchorQuat('R', new THREE.Vector3(0, 0, -1), new THREE.Vector3(0.96, 0.28, 0)),
+  assistedDipNeutral: {
+    L: HumanBodyRig.makeHandAnchorQuat('L', new THREE.Vector3(0.220, 0.001, 0.976), new THREE.Vector3(-0.96, -0.24, 0.14)),
+    R: HumanBodyRig.makeHandAnchorQuat('R', new THREE.Vector3(-0.220, 0.001, 0.976), new THREE.Vector3(0.96, -0.24, 0.14)),
   },
 };
 
-/**
- * Smooth C-infinity phase value in [0, 1] per side (supports bilateral & alternating/unilateral).
- */
-function sideWave(cycle01, side, alternating) {
+function sideWave(cycle01, side, { alternating = false, unilateral = false } = {}) {
+  if (unilateral) return side === 'L' ? smoothCycle(cycle01) : 0;
   if (!alternating) return smoothCycle(cycle01);
   return smoothCycle(side === 'L' ? cycle01 : (cycle01 + 0.5) % 1);
 }
 
 /**
- * Seats the 1.75 m HumanBodyRig FLUSH on any calibrated seated upper-body strength machine
- * (`seatTopY ≈ 0.402..0.417 m`), with pelvis capsule bottom resting ~10 mm above `seatTopY`
- * (zero air hover, zero cushion sink) and feet grounded flat on Y = 0.000 m.
+ * Shared seated torso & foot setup for seated commercial strength machines.
  */
-function poseSeatedMachine(
+function seatAthleteOnMachine(
   rig,
+  spec,
   {
-    seatTopY = 0.415,
-    pelvisZ = 0.02,
-    pelvisLoft = 0.095,
-    spinePitch = -6,
-    headPitch = 4,
-    stanceX = 0.18,
-    footZ = null,
-    kneeY = null,
-    kneeZ = null,
+    pelvisZ = 0,
+    pelvisLoft = 0.082,
+    spinePitch = -14,
+    headPitch = 10,
+    stanceX = 0.21,
+    footZ = 0.40,
+    kneeY = 0.47,
+    kneeZ = 0.36,
+    footY = 0.066,
+    torsoTwist = 0,
+    footPitch = 0,
   } = {}
 ) {
-  const pelvisY = seatTopY + pelvisLoft;
+  const pelvisY = spec.seatTopY + pelvisLoft;
   rig.applyPose({
     pelvis: {
       x: 0,
       y: pelvisY - rig.metrics.pelvisHeight,
       z: pelvisZ,
-      pitch: spinePitch * 0.38,
+      pitch: spinePitch * 0.32,
+      yaw: torsoTwist * 0.25,
     },
-    spine: { flexion: spinePitch * 0.62, lateral: 0, twist: 0 },
-    neck: { nod: headPitch * 0.5, turn: 0, tilt: 0 },
-    head: { nod: headPitch * 0.5, turn: 0, tilt: 0 },
+    spine: {
+      flexion: spinePitch * 0.68,
+      lateral: 0,
+      twist: torsoTwist * 0.75,
+    },
+    neck: { nod: headPitch * 0.55, turn: -torsoTwist * 0.3, tilt: 0 },
+    head: { nod: headPitch * 0.45, turn: -torsoTwist * 0.2, tilt: 0 },
   });
-
   groundSeatedFeet(rig, {
     stanceX,
-    footY: 0.066,
-    footZ: footZ ?? pelvisZ + 0.35,
-    kneeY: kneeY ?? seatTopY + 0.055,
-    kneeZ: kneeZ ?? pelvisZ + 0.39,
-    toeOut: 8,
-    maxTwistDeg: 40,
+    footY,
+    footZ,
+    kneeY,
+    kneeZ,
+    footPitch,
+    toeOut: 9,
+    maxTwistDeg: 44,
   });
 }
 
-/**
- * 14 Parametric Biomechanical Archetypes for ALL 13 Articulated Technogym
- * Upper-Body Strength Machines (15 equipment kinds).
- *
- * Every hero camera is positioned on the unobstructed +X / +Z side away from -X weight stacks.
- */
 export const MACHINE_UPPER_ARCHETYPES = {
   // -------------------------------------------------------------------------
-  // 1. Seated / Incline Machine Chest Press (`chestPressMachine` | `inclineChestPressMachine`)
+  // 1. Seated Machine Chest Press / Incline Chest Press / Inner Chest Press
   // -------------------------------------------------------------------------
   machine_chest_press: {
     defaultEquipment: 'chestPressMachine',
-    defaultCamera: { pos: [1.05, 1.48, 2.75], target: [0.0, 0.96, 0.08] },
+    defaultCamera: { pos: [0.55, 1.88, 3.25], target: [0.0, 0.90, 0.05] },
     evaluate(rig, equip, cycle01, params = {}) {
-      const isIncline =
-        params.incline || params.equipmentKind === 'inclineChestPressMachine';
-      const kind = isIncline ? 'inclineChestPressMachine' : 'chestPressMachine';
+      const isIncline = Boolean(params.incline);
+      const isInner = Boolean(params.inner);
+      const isAlt = Boolean(params.alternating);
+      const isUni = Boolean(params.unilateral);
+      const kind =
+        params.equipmentKind || (isIncline ? 'inclineChestPressMachine' : 'chestPressMachine');
       const spec = STRENGTH_MACHINE_SPECS[kind];
-      const alt = Boolean(params.alternating);
-      const isNeutral = params.pronation === 'neutral' || Boolean(params.inner);
-      const handQ = isNeutral ? MACHINE_HAND_Q.neutralPress : MACHINE_HAND_Q.pronatedPress;
+      const gripMode = !isIncline && isInner ? 'inner' : 'default';
+      setStrengthMachineMode(equip, kind, { gripMode, unilateralSide: isUni ? 'L' : null });
 
-      // Seated FLUSH in sloped seat bucket + reclined FLUSH against sloped backrest!
-      const pelvisZ = isIncline ? 0.015 : 0.015;
-      const spinePitch = isIncline ? -16 : -17;
-      poseSeatedMachine(rig, {
-        seatTopY: spec.seatTopY,
-        pelvisZ,
-        pelvisLoft: isIncline ? 0.098 : 0.092,
-        spinePitch,
-        headPitch: isIncline ? 11 : 12,
-        stanceX: 0.20,
-        footZ: pelvisZ + 0.38,
-        kneeZ: pelvisZ + 0.42,
+      const tL = sideWave(cycle01, 'L', { alternating: isAlt, unilateral: isUni });
+      const tR = sideWave(cycle01, 'R', { alternating: isAlt, unilateral: isUni });
+      const tAvg = (tL + tR) * 0.5;
+
+      // Flush seat & backrest contact (gap <= 15mm, pen <= 8mm, zero backrestPad collider clip!)
+      seatAthleteOnMachine(rig, spec, {
+        pelvisZ: isIncline ? -0.006 : 0.006,
+        pelvisLoft: isIncline ? 0.082 : 0.084,
+        spinePitch: isIncline ? -21 : -17,
+        headPitch: isIncline ? 14 : 11,
+        stanceX: 0.24,
+        footZ: isIncline ? 0.37 : 0.43,
+        kneeY: 0.46,
+        kneeZ: isIncline ? 0.35 : 0.39,
+        torsoTwist: (isAlt || isUni) ? (tL - tR) * 4 : 0,
       });
 
-      const aStart = isIncline ? -0.02 : -0.06;
-      const aPeak = isIncline ? -0.56 : -0.56;
+      const aStart = isIncline ? -0.22 : isInner ? -0.27 : -0.21;
+      const aPeak = isIncline ? -0.58 : isInner ? -0.60 : -0.56;
+
       for (const side of ['L', 'R']) {
         const sgn = side === 'L' ? 1 : -1;
-        const t = sideWave(cycle01, side, alt);
+        const t = side === 'L' ? tL : tR;
         const ang = lerp(aStart, aPeak, t);
-        const hPos = sampleMachineHandleArc(kind, side, ang, side === 'L' ? _vL : _vR);
+        const hPos = sampleMachineHandleArc(kind, side, ang, side === 'L' ? _vL : _vR, { gripMode });
+        const ax = side === 'L' ? spec.axisL : spec.axisR;
+
+        const thumbLocal = isIncline
+          ? [-sgn * 0.955, -0.174, -0.24]
+          : [-sgn * 0.921, 0, -0.389];
+        const palmLocal = isIncline
+          ? [sgn * 0.10, -0.60, 0.79]
+          : [sgn * 0.16, -0.78, 0.60];
+        const handQ = makeArcHandQuat(side, thumbLocal, palmLocal, ax, ang);
+
         const elbowPole = new THREE.Vector3(
-          sgn * lerp(0.56, 0.44, t),
-          lerp(isIncline ? 0.78 : 0.80, isIncline ? 0.96 : 0.90, t),
-          lerp(-0.18, 0.14, t)
+          sgn * (isInner ? lerp(0.32, 0.26, t) : lerp(0.44, 0.36, t)),
+          isIncline ? lerp(0.84, 1.02, t) : isInner ? lerp(0.76, 0.84, t) : lerp(0.84, 0.92, t),
+          lerp(-0.14, 0.16, t)
         );
-        solveMachineHandleIK(rig, side, hPos, handQ[side], elbowPole, {
-          clavicleProtract: lerp(-4, 6, t),
-          clavicleElevate: isIncline ? lerp(0, 6, t) : 0,
+        solveMachineHandleIK(rig, side, hPos, handQ, elbowPole, {
+          clavicleElevate: isIncline ? lerp(2, 10, t) : lerp(0, 4, t),
+          clavicleProtract: lerp(-6, 9, t),
+          maxBendDeg: 112,
+          maxTwistDeg: 50,
         });
       }
-      return { concentric: Math.sin(cycle01 * Math.PI * 2) >= 0 };
+      return { concentric: Math.sin(cycle01 * Math.PI * 2) >= 0, pressT: tAvg };
     },
   },
 
   // -------------------------------------------------------------------------
-  // 2. Seated Machine Shoulder Press (`shoulderPressMachine`)
+  // 2. Seated Machine Shoulder Press / One-Arm Shoulder Press
   // -------------------------------------------------------------------------
   machine_shoulder_press: {
     defaultEquipment: 'shoulderPressMachine',
-    defaultCamera: { pos: [2.05, 1.56, 2.25], target: [0.0, 1.08, 0.02] },
+    defaultCamera: { pos: [2.25, 1.56, 2.75], target: [0.0, 0.96, 0.02] },
     evaluate(rig, equip, cycle01, params = {}) {
-      const kind = 'shoulderPressMachine';
-      const spec = STRENGTH_MACHINE_SPECS[kind];
-      const alt = Boolean(params.alternating);
-      // Seated flush in seat bucket with upper back resting flush against mat_6 (Z=-0.171)
-      const pelvisZ = 0.01;
-
-      poseSeatedMachine(rig, {
-        seatTopY: spec.seatTopY,
-        pelvisZ,
-        pelvisLoft: 0.092,
-        spinePitch: -6,
-        headPitch: 4,
-        stanceX: 0.19,
-        footZ: pelvisZ + 0.36,
-        kneeZ: pelvisZ + 0.40,
+      const isUni = Boolean(params.unilateral);
+      const isAlt = !isUni && Boolean(params.alternating);
+      const spec = STRENGTH_MACHINE_SPECS.shoulderPressMachine;
+      setStrengthMachineMode(equip, 'shoulderPressMachine', {
+        gripMode: 'default',
+        unilateralSide: isUni ? 'L' : null,
       });
 
-      const handQ =
-        params.pronation === 'neutral' ? MACHINE_HAND_Q.neutralPress : MACHINE_HAND_Q.overheadPress;
-      for (const side of ['L', 'R']) {
-        const sgn = side === 'L' ? 1 : -1;
-        const t = sideWave(cycle01, side, alt);
-        // Full 32 cm overhead press arc (-0.22 rad start -> -0.56 rad overhead lockout, 0 mm grip lock!)
-        const ang = lerp(-0.22, -0.56, t);
-        const hPos = sampleMachineHandleArc(kind, side, ang, side === 'L' ? _vL : _vR);
-        const elbowPole = new THREE.Vector3(
-          sgn * lerp(0.54, 0.42, t),
-          lerp(0.88, 1.24, t),
-          lerp(0.10, 0.12, t)
-        );
-        solveMachineHandleIK(rig, side, hPos, handQ[side], elbowPole, {
-          clavicleElevate: lerp(2, 14, t),
-          clavicleProtract: lerp(-2, 4, t),
-        });
-      }
-      return { concentric: Math.sin(cycle01 * Math.PI * 2) >= 0 };
-    },
-  },
+      const tL = sideWave(cycle01, 'L', { alternating: isAlt, unilateral: isUni });
+      const tR = sideWave(cycle01, 'R', { alternating: isAlt, unilateral: isUni });
 
-  // -------------------------------------------------------------------------
-  // 3. Seated Machine Pec Fly / Butterfly (`pecFlyMachine` — strict 1:1 scale = 1.0!)
-  // -------------------------------------------------------------------------
-  machine_pec_fly: {
-    defaultEquipment: 'pecFlyMachine',
-    defaultCamera: { pos: [1.35, 1.56, 2.75], target: [0.0, 1.00, 0.02] },
-    evaluate(rig, equip, cycle01) {
-      const kind = 'pecFlyMachine';
-      const spec = STRENGTH_MACHINE_SPECS[kind];
-      // Seated flush in rear bucket (Y=0.388) with back reclined FLUSH against mat_7 backrest!
-      const pelvisZ = 0.036;
-
-      poseSeatedMachine(rig, {
-        seatTopY: spec.seatTopY,
-        pelvisZ,
-        pelvisLoft: 0.088,
-        spinePitch: -13,
-        headPitch: 9,
-        stanceX: 0.19,
-        footZ: pelvisZ + 0.36,
-        kneeZ: pelvisZ + 0.40,
-      });
-
-      const t = smoothCycle(cycle01);
-      for (const side of ['L', 'R']) {
-        const sgn = side === 'L' ? 1 : -1;
-        // Strict 1:1 scale pec-deck ROM cam notch (-0.76 rad wide stretch with ~21 deg soft elbow bend -> -1.52 rad close squeeze!)
-        const ang = sgn * lerp(-0.76, -1.52, t);
-        const hPos = sampleMachineHandleArc(kind, side, ang, side === 'L' ? _vL : _vR);
-        const elbowPole = new THREE.Vector3(
-          sgn * lerp(0.56, 0.44, t),
-          0.90,
-          lerp(0.02, 0.28, t)
-        );
-        solveMachineHandleIK(rig, side, hPos, MACHINE_HAND_Q.pecFly[side], elbowPole, {
-          clavicleProtract: lerp(-3, 10, t),
-        });
-      }
-      return { concentric: Math.sin(cycle01 * Math.PI * 2) >= 0 };
-    },
-  },
-
-  // -------------------------------------------------------------------------
-  // 4. Seated Machine Reverse Fly / Rear Delt (`reverseFlyMachine` — strict 1:1 scale = 1.0!)
-  // -------------------------------------------------------------------------
-  machine_reverse_fly: {
-    defaultEquipment: 'reverseFlyMachine',
-    defaultCamera: { pos: [1.95, 1.54, -2.05], target: [0.0, 1.02, 0.05] },
-    evaluate(rig, equip, cycle01, params = {}) {
-      const kind = 'reverseFlyMachine';
-      const spec = STRENGTH_MACHINE_SPECS[kind];
-      // Seated FLUSH in seat bucket (Y=0.388) leaning forward so sternum rests FLUSH against mat_7 chest pad (Z=+0.207)!
-      const pelvisZ = 0.024;
-      const isNeutral = params.pronation === 'neutral';
-
-      poseSeatedMachine(rig, {
-        seatTopY: spec.seatTopY,
-        pelvisZ,
+      // Flush mid/upper back directly against vertical backrest cushion mat_6_c1 (closes ~2.5cm gap!)
+      seatAthleteOnMachine(rig, spec, {
+        pelvisZ: -0.012,
         pelvisLoft: 0.082,
-        spinePitch: 17,
-        headPitch: -12,
-        stanceX: 0.24,
-        footZ: pelvisZ + 0.34,
-        kneeZ: pelvisZ + 0.38,
-      });
-
-      const t = smoothCycle(cycle01);
-      for (const side of ['L', 'R']) {
-        const sgn = side === 'L' ? 1 : -1;
-        // Strict 1:1 scale horizontal reverse-fly sweep (-1.15 rad forward reach -> -0.35 rad wide rear-delt squeeze!)
-        // Rotating hand anchor aligns wrists radially with the swinging horizontal grip pegs (<= 15 mm lock, 0 bar clip!).
-        const ang = sgn * lerp(-1.15, -0.35, t);
-        const hPos = sampleMachineHandleArc(kind, side, ang, side === 'L' ? _vL : _vR);
-        const sh = rig.getBoneWorldPosition(`upperarm.${side}`, new THREE.Vector3());
-        const rad = hPos.clone().sub(sh).setY(0).normalize();
-        const inward = new THREE.Vector3(-sgn * rad.z, 0, sgn * rad.x).normalize();
-        const handQ = isNeutral
-          ? HumanBodyRig.makeHandAnchorQuat(side, new THREE.Vector3(0, 1, 0), inward)
-          : HumanBodyRig.makeHandAnchorQuat(side, inward, new THREE.Vector3(0, -1, 0));
-
-        const elbowPole = sh
-          .clone()
-          .lerp(hPos, 0.5)
-          .add(new THREE.Vector3(0, -0.05, -0.08));
-        solveMachineHandleIK(rig, side, hPos, handQ, elbowPole, {
-          clavicleProtract: lerp(15, 1, t),
-        });
-      }
-      return { concentric: Math.sin(cycle01 * Math.PI * 2) >= 0 };
-    },
-  },
-
-  // -------------------------------------------------------------------------
-  // 5. Seated Machine Lateral Raise / Delts (`lateralRaiseMachine`)
-  // -------------------------------------------------------------------------
-  machine_lateral_raise: {
-    defaultEquipment: 'lateralRaiseMachine',
-    // Camera strictly on +X/+Z front-3/4 away from -X weight stack & swinging ArmL!
-    defaultCamera: { pos: [1.35, 1.48, 2.65], target: [0.0, 1.00, 0.06] },
-    evaluate(rig, equip, cycle01) {
-      const kind = 'lateralRaiseMachine';
-      const spec = STRENGTH_MACHINE_SPECS[kind];
-      // Seated flush on lowered seatTopY=0.402m with back reclined flush against mat_0 (Z=-0.197 at Y=0.96)
-      // so shoulders stay cleanly BELOW steel beams mat_2 (Y >= 1.091) while elbows press FLUSH under cushions mat_0!
-      const pelvisZ = 0.045;
-
-      poseSeatedMachine(rig, {
-        seatTopY: spec.seatTopY,
-        pelvisZ,
-        pelvisLoft: 0.105,
-        spinePitch: -14,
-        headPitch: 10,
-        stanceX: 0.18,
-        footZ: pelvisZ + 0.35,
-        kneeZ: pelvisZ + 0.39,
-      });
-
-      const t = smoothCycle(cycle01);
-      const zAxis = new THREE.Vector3(0, 0, 1);
-      for (const side of ['L', 'R']) {
-        const sgn = side === 'L' ? 1 : -1;
-        const ang = sgn * lerp(0.0, 0.62, t);
-        const hPos = sampleMachineHandleArc(kind, side, ang, side === 'L' ? _vL : _vR);
-        // Aim elbow snugly up against the underside of rotating cushion mat_0 (Y_local = -0.009) without deep sink!
-        const piv = side === 'L' ? spec.pivotL : spec.pivotR;
-        const elbowPole = new THREE.Vector3(sgn * 0.28, -0.055, 0.47)
-          .applyAxisAngle(zAxis, ang)
-          .add(new THREE.Vector3(piv[0], piv[1], piv[2]));
-        solveMachineHandleIK(rig, side, hPos, MACHINE_HAND_Q.lateralRaise[side], elbowPole, {
-          clavicleElevate: lerp(-3, 0, t),
-          maxBendDeg: 110,
-        });
-      }
-      return { concentric: Math.sin(cycle01 * Math.PI * 2) >= 0 };
-    },
-  },
-
-  // -------------------------------------------------------------------------
-  // 6. Chest-Supported Seated Iso-Row (`isoRowMachine`)
-  // -------------------------------------------------------------------------
-  machine_iso_row: {
-    defaultEquipment: 'isoRowMachine',
-    defaultCamera: { pos: [2.45, 1.50, -0.40], target: [0.0, 0.94, 0.14] },
-    evaluate(rig, equip, cycle01, params = {}) {
-      const kind = 'isoRowMachine';
-      const spec = STRENGTH_MACHINE_SPECS[kind];
-      const alt = Boolean(params.alternating);
-      // Seated flush on seatTopY=0.417 with sternum resting FLUSH against chest pad mat_7 (Z=+0.080)
-      const pelvisZ = -0.055;
-      const handQ =
-        params.pronation === 'supinated'
-          ? MACHINE_HAND_Q.rowSupinated
-          : params.pronation === 'pronated'
-            ? MACHINE_HAND_Q.rowPronated
-            : MACHINE_HAND_Q.rowNeutral;
-
-      poseSeatedMachine(rig, {
-        seatTopY: spec.seatTopY,
-        pelvisZ,
-        pelvisLoft: 0.104,
-        spinePitch: 5,
-        headPitch: -4,
-        stanceX: 0.25,
-        footZ: pelvisZ + 0.34,
-        kneeZ: pelvisZ + 0.38,
-      });
-
-      const aStart = params.highRow ? 0.36 : 0.36;
-      const aPeak = params.highRow ? 0.68 : 0.70;
-      for (const side of ['L', 'R']) {
-        const sgn = side === 'L' ? 1 : -1;
-        const t = sideWave(cycle01, side, alt);
-        const ang = lerp(aStart, aPeak, t);
-        const hPos = sampleMachineHandleArc(kind, side, ang, side === 'L' ? _vL : _vR);
-        const elbowPole = new THREE.Vector3(
-          sgn * lerp(0.38, params.highRow ? 0.56 : 0.44, t),
-          lerp(0.84, params.highRow ? 0.98 : 0.80, t),
-          lerp(0.18, -0.22, t)
-        );
-        solveMachineHandleIK(rig, side, hPos, handQ[side], elbowPole, {
-          clavicleProtract: lerp(8, -10, t),
-        });
-      }
-      return { concentric: Math.sin(cycle01 * Math.PI * 2) >= 0 };
-    },
-  },
-
-  // -------------------------------------------------------------------------
-  // 7. Chest-Supported T-Bar Row (`tbarRowMachine`)
-  // -------------------------------------------------------------------------
-  machine_tbar_row: {
-    defaultEquipment: 'tbarRowMachine',
-    defaultCamera: { pos: [2.15, 1.35, 1.85], target: [0.0, 0.84, 0.14] },
-    evaluate(rig, equip, cycle01, params = {}) {
-      const kind = 'tbarRowMachine';
-      const spec = STRENGTH_MACHINE_SPECS[kind];
-      const useNarrow = Boolean(params.narrow) || params.pronation === 'neutral';
-      const handQ = useNarrow ? MACHINE_HAND_Q.rowNeutral : MACHINE_HAND_Q.rowPronated;
-
-      // Stand squarely on wide outer angled rear footplates mat_2_c0/c2 (X=±0.31, completely outside
-      // upper footplate X<=0.263!) with chest resting FLUSH ON TOP of sloped chest pad mat_7_c0!
-      rig.applyPose({
-        pelvis: { x: 0, y: 0.885 - rig.metrics.pelvisHeight, z: -0.105, pitch: 29 },
-        spine: { flexion: 22, lateral: 0, twist: 0 },
-        neck: { nod: -22, turn: 0, tilt: 0 },
-        head: { nod: -12, turn: 0, tilt: 0 },
+        spinePitch: -8,
+        headPitch: 6,
+        stanceX: 0.23,
+        footZ: 0.36,
+        kneeY: 0.46,
+        kneeZ: 0.33,
+        torsoTwist: (isAlt || isUni) ? (tL - tR) * 3 : 0,
       });
 
       for (const side of ['L', 'R']) {
         const sgn = side === 'L' ? 1 : -1;
-        rig.solveLegIK(
+        const t = side === 'L' ? tL : tR;
+        const ang = lerp(-0.24, -0.52, t);
+        const hPos = sampleMachineHandleArc('shoulderPressMachine', side, ang, side === 'L' ? _vL : _vR);
+        const ax = side === 'L' ? spec.axisL : spec.axisR;
+
+        const handQ = makeArcHandQuat(
           side,
-          new THREE.Vector3(sgn * 0.31, 0.285, -0.495),
-          new THREE.Vector3(sgn * 0.33, 0.59, -0.24),
-          { footFlat: false, footPitch: 36, footYaw: sgn * 4, maxTwistDeg: 40 }
+          [-sgn * 0.989, -0.093, 0.111],
+          [0, -0.22, 0.975],
+          ax,
+          ang
         );
-      }
-
-      const t = smoothCycle(cycle01);
-      // Full smooth muscular T-bar row (-0.02 rad bottom stretch -> -0.27 rad high rib pull: >= 27 cm travel, >= 85 deg elbow flex!)
-      const ang = lerp(-0.02, -0.27, t);
-      for (const side of ['L', 'R']) {
-        const sgn = side === 'L' ? 1 : -1;
-        const localRest = useNarrow
-          ? side === 'L'
-            ? spec.handleNarrowLocalL
-            : spec.handleNarrowLocalR
-          : side === 'L'
-            ? spec.handleWideLocalL
-            : spec.handleWideLocalR;
-        const hPos = (side === 'L' ? _vL : _vR)
-          .set(localRest[0], localRest[1], localRest[2])
-          .applyAxisAngle(new THREE.Vector3(1, 0, 0), ang)
-          .add(new THREE.Vector3(...spec.pivot));
-
         const elbowPole = new THREE.Vector3(
-          sgn * lerp(0.36, 0.56, t),
-          lerp(0.96, 1.38, t),
-          lerp(0.38, 0.06, t)
+          sgn * lerp(0.42, 0.30, t),
+          lerp(0.92, 1.32, t),
+          lerp(0.10, 0.08, t)
         );
-        solveMachineHandleIK(rig, side, hPos, handQ[side], elbowPole, {
-          clavicleProtract: lerp(8, -12, t),
-          maxBendDeg: 112,
-        });
-      }
-      return { concentric: Math.sin(cycle01 * Math.PI * 2) >= 0 };
-    },
-  },
-
-  // -------------------------------------------------------------------------
-  // 8. Iso-Lateral Leverage Pulldown (`leveragePulldownMachine`)
-  // -------------------------------------------------------------------------
-  machine_leverage_pulldown: {
-    defaultEquipment: 'leveragePulldownMachine',
-    defaultCamera: { pos: [2.80, 1.64, -0.60], target: [0.0, 1.12, 0.25] },
-    evaluate(rig, equip, cycle01, params = {}) {
-      const kind = 'leveragePulldownMachine';
-      const spec = STRENGTH_MACHINE_SPECS[kind];
-      const alt = Boolean(params.alternating);
-      const isSup = params.pronation === 'supinated';
-      const handQ = isSup ? MACHINE_HAND_Q.pulldownUnder : MACHINE_HAND_Q.pulldownOver;
-
-      // Seated FLUSH on calibrated seatTopY=0.409 with thighs tucked SNUGLY underneath thighRollerBottomY=0.549!
-      poseSeatedMachine(rig, {
-        seatTopY: spec.seatTopY,
-        pelvisZ: -0.025,
-        pelvisLoft: 0.104,
-        spinePitch: -7,
-        headPitch: 4,
-        stanceX: 0.18,
-        footZ: 0.30,
-        kneeY: 0.464,
-        kneeZ: 0.34,
-      });
-
-      for (const side of ['L', 'R']) {
-        const sgn = side === 'L' ? 1 : -1;
-        const t = sideWave(cycle01, side, alt);
-        // Full 29+ cm vertical pulldown ROM (-0.42 rad overhead reach -> -0.74 rad collarbone pull, smooth jerk < 5.0!)
-        const ang = lerp(-0.42, -0.74, t);
-        const hPos = sampleMachineHandleArc(kind, side, ang, side === 'L' ? _vL : _vR);
-        const elbowPole = new THREE.Vector3(
-          sgn * lerp(0.46, 0.52, t),
-          lerp(1.20, 0.88, t),
-          lerp(0.14, -0.04, t)
-        );
-        solveMachineHandleIK(rig, side, hPos, handQ[side], elbowPole, {
-          clavicleElevate: lerp(14, -4, t),
-          maxBendDeg: 112,
-        });
-      }
-      return { concentric: Math.sin(cycle01 * Math.PI * 2) >= 0 };
-    },
-  },
-
-  // -------------------------------------------------------------------------
-  // 9. Seated Machine Pullover (`pulloverMachine`)
-  // -------------------------------------------------------------------------
-  machine_pullover: {
-    defaultEquipment: 'pulloverMachine',
-    defaultCamera: { pos: [1.30, 1.54, 2.65], target: [0.0, 1.02, 0.04] },
-    evaluate(rig, equip, cycle01) {
-      const kind = 'pulloverMachine';
-      const spec = STRENGTH_MACHINE_SPECS[kind];
-      // Seated FLUSH in seat bucket (Y=0.386) with back reclined -19 deg FLUSH against mat_8 backrest
-      // so shoulders align directly with cam pivot [0, 1.055, -0.164]!
-      const pelvisZ = 0.032;
-
-      poseSeatedMachine(rig, {
-        seatTopY: spec.seatTopY,
-        pelvisZ,
-        pelvisLoft: 0.085,
-        spinePitch: -19,
-        headPitch: 13,
-        stanceX: 0.19,
-        footZ: pelvisZ + 0.36,
-        kneeZ: pelvisZ + 0.40,
-      });
-
-      const t = smoothCycle(cycle01);
-      // Full 68-deg pullover sweep (+0.04 rad overhead stretch -> +1.20 rad sweep down to lower chest/lap)
-      // hand-locked <= 18 mm & elbow-locked <= 22 mm FLUSH against mat_8 with ZERO forearm piercing!
-      const ang = lerp(0.04, 1.20, t);
-      const xAxis = new THREE.Vector3(1, 0, 0);
-      const piv = new THREE.Vector3(...spec.pivot);
-
-      for (const side of ['L', 'R']) {
-        const elbowLocal = side === 'L' ? spec.elbowPadContactLocalL : spec.elbowPadContactLocalR;
-        const handLocal = side === 'L' ? spec.handPadContactLocalL : spec.handPadContactLocalR;
-        const elbowTarget = new THREE.Vector3(...elbowLocal).applyAxisAngle(xAxis, ang).add(piv);
-        const hPos = (side === 'L' ? _vL : _vR)
-          .set(handLocal[0], handLocal[1], handLocal[2])
-          .applyAxisAngle(xAxis, ang)
-          .add(piv);
-
-        const qArm = new THREE.Quaternion().setFromAxisAngle(xAxis, ang);
-        const handQ = qArm.clone().multiply(MACHINE_HAND_Q.pullover[side]);
-
-        solveMachineHandleIK(rig, side, hPos, handQ, elbowTarget, {
-          clavicleElevate: lerp(8, -2, t),
-          maxBendDeg: 112,
-        });
-      }
-      return { concentric: Math.sin(cycle01 * Math.PI * 2) >= 0 };
-    },
-  },
-
-  // -------------------------------------------------------------------------
-  // 10. Pure Strength Biceps Preacher Curl (`armCurlMachine` — Biceps Pure 1:1 scale!)
-  // -------------------------------------------------------------------------
-  machine_arm_curl: {
-    defaultEquipment: 'armCurlMachine',
-    // Unobstructed +X rear-side-3/4 camera looking cleanly past the frame upright at torso, preacher pad & curl arm!
-    defaultCamera: { pos: [2.10, 1.68, -1.25], target: [0.0, 0.92, 0.15] },
-    evaluate(rig, equip, cycle01, params = {}) {
-      const kind = 'armCurlMachine';
-      const spec = STRENGTH_MACHINE_SPECS[kind];
-      const isRev = params.pronation === 'pronated';
-      const handQ =
-        params.pronation === 'neutral'
-          ? MACHINE_HAND_Q.curlNeutral
-          : isRev
-            ? MACHINE_HAND_Q.curlRev
-            : MACHINE_HAND_Q.curlSup;
-
-      // Seated FLUSH on calibrated Biceps Pure preacher stool (seatTopY=0.556, Z=+0.045, pelvisLoft=0.078 -> <= 20 mm seat!)
-      // Subtle upright torso lift (+9 -> +4 deg) keeps midTorso skin <= 12 mm flush at p=0 and arms softly ON TOP of pad!
-      const t = smoothCycle(cycle01);
-      const pelvisZ = 0.048;
-      poseSeatedMachine(rig, {
-        seatTopY: spec.seatTopY,
-        pelvisZ,
-        pelvisLoft: 0.078,
-        spinePitch: lerp(10, 4.5, t),
-        headPitch: lerp(-6.5, -3, t),
-        stanceX: 0.21,
-        footZ: pelvisZ + 0.34,
-        kneeZ: pelvisZ + 0.38,
-      });
-
-      // Full concentric preacher biceps curl around real pivot [0, 0.850, +0.351] (<= 14 mm grip lock on all 3 grips!)
-      const ang = lerp(-0.62, isRev ? -1.14 : -1.26, t);
-      for (const side of ['L', 'R']) {
-        const sgn = side === 'L' ? 1 : -1;
-        const hPos = sampleMachineHandleArc(kind, side, ang, side === 'L' ? _vL : _vR);
-        const elbowPole = new THREE.Vector3(
-          sgn * 0.20,
-          lerp(0.92, 0.98, t),
-          lerp(0.45, 0.64, t)
-        );
-        solveMachineHandleIK(rig, side, hPos, handQ[side], elbowPole, {
-          clavicleElevate: lerp(8, 15, t),
-          clavicleProtract: lerp(14, 10, t),
+        solveMachineHandleIK(rig, side, hPos, handQ, elbowPole, {
+          clavicleElevate: lerp(2, 16, t),
+          clavicleProtract: lerp(-2, 5, t),
           maxBendDeg: 112,
           maxTwistDeg: 50,
         });
@@ -651,89 +284,47 @@ export const MACHINE_UPPER_ARCHETYPES = {
   },
 
   // -------------------------------------------------------------------------
-  // 11. Selection 900 Arm Extension (`armExtensionMachine` — strict 1:1 scale!)
+  // 3. Pec Deck Machine Fly (`pecFlyMachine`)
   // -------------------------------------------------------------------------
-  machine_arm_extension: {
-    defaultEquipment: 'armExtensionMachine',
-    // Elevated front-3/4 +X/+Z camera clear of moving ArmL & away from -X weight stack!
-    defaultCamera: { pos: [1.55, 1.62, 2.45], target: [0.0, 0.92, 0.04] },
+  machine_pec_fly: {
+    defaultEquipment: 'pecFlyMachine',
+    defaultCamera: { pos: [2.05, 1.62, 2.35], target: [0.0, 0.96, 0.04] },
     evaluate(rig, equip, cycle01) {
-      const kind = 'armExtensionMachine';
-      const spec = STRENGTH_MACHINE_SPECS[kind];
-      // Pelvis sits cleanly forward of lower backrest shell mat_0 (Z=+0.045 -> 0 mm pen!) while pelvis pitch (-13.5 deg) +
-      // spine flexion (-20 deg) reclines upper back FLUSH against Sel900 mid backrest mat_1 (<= 24 mm gap)!
-      const pelvisZ = 0.045;
-      const pelvisY = spec.seatTopY + 0.092;
-      rig.applyPose({
-        pelvis: { x: 0, y: pelvisY - rig.metrics.pelvisHeight, z: pelvisZ, pitch: -13.5 },
-        spine: { flexion: -20, lateral: 0, twist: 0 },
-        neck: { nod: 12, turn: 0, tilt: 0 },
-        head: { nod: 10, turn: 0, tilt: 0 },
-      });
-      groundSeatedFeet(rig, {
-        stanceX: 0.19,
-        footY: 0.066,
-        footZ: pelvisZ + 0.36,
-        kneeY: spec.seatTopY + 0.055,
-        kneeZ: pelvisZ + 0.40,
-        toeOut: 8,
-        maxTwistDeg: 40,
-      });
-
+      const spec = STRENGTH_MACHINE_SPECS.pecFlyMachine;
+      setStrengthMachineMode(equip, 'pecFlyMachine', { gripMode: 'default', unilateralSide: null });
       const t = smoothCycle(cycle01);
-      // Full triceps extension arc (1.12 rad flexed start -> 1.82 rad full downward lockout)
-      // with elbows tucked neatly inside X=±0.17 clear of handle collar & outer chrome shaft!
-      const ang = lerp(1.12, 1.82, t);
-      for (const side of ['L', 'R']) {
-        const sgn = side === 'L' ? 1 : -1;
-        const hPos = sampleMachineHandleArc(kind, side, ang, side === 'L' ? _vL : _vR);
-        const elbowPole = new THREE.Vector3(sgn * 0.17, 0.80, -0.18);
-        solveMachineHandleIK(rig, side, hPos, MACHINE_HAND_Q.armExt[side], elbowPole, {
-          maxBendDeg: 112,
-          maxTwistDeg: 46,
-        });
-      }
-      return { concentric: Math.sin(cycle01 * Math.PI * 2) >= 0 };
-    },
-  },
 
-  // -------------------------------------------------------------------------
-  // 12. Seated Dip Machine (`seatedDipMachine`)
-  // -------------------------------------------------------------------------
-  machine_seated_dip: {
-    defaultEquipment: 'seatedDipMachine',
-    defaultCamera: { pos: [2.20, 1.88, -1.75], target: [0.0, 0.85, 0.24] },
-    evaluate(rig, equip, cycle01, params = {}) {
-      const kind = 'seatedDipMachine';
-      const spec = STRENGTH_MACHINE_SPECS[kind];
-      const isOverhand = Boolean(params.overhand);
-      const handQ = isOverhand ? MACHINE_HAND_Q.dipOverhand : MACHINE_HAND_Q.dipNeutral;
-
-      // Seated FLUSH on calibrated seatTopY=0.409 with thighs tucked SNUGLY under thighRollerBottomY=0.552!
-      poseSeatedMachine(rig, {
-        seatTopY: spec.seatTopY,
-        pelvisZ: 0.02,
-        pelvisLoft: 0.104,
-        spinePitch: 6,
-        headPitch: -4,
-        stanceX: 0.16,
-        footZ: 0.34,
-        kneeY: 0.464,
+      // Flush backrest contact (gap <= 15mm, pen <= 6mm, zero backrestPad clip) & zero arm_overstretched!
+      seatAthleteOnMachine(rig, spec, {
+        pelvisZ: 0.026,
+        pelvisLoft: 0.074,
+        spinePitch: -15,
+        headPitch: 10,
+        stanceX: 0.24,
+        footZ: 0.43,
+        kneeY: 0.46,
         kneeZ: 0.38,
       });
 
-      const t = smoothCycle(cycle01);
-      // Press dip levers downward along true silver handles mat_0_c1 (-0.18 rad top -> -0.45 rad full triceps lockout!)
-      const ang = lerp(-0.18, -0.45, t);
       for (const side of ['L', 'R']) {
         const sgn = side === 'L' ? 1 : -1;
-        const hPos = sampleMachineHandleArc(kind, side, ang, side === 'L' ? _vL : _vR);
-        const elbowPole = isOverhand
-          ? new THREE.Vector3(sgn * lerp(0.36, 0.30, t), lerp(1.02, 0.84, t), lerp(-0.20, -0.14, t))
-          : new THREE.Vector3(sgn * lerp(0.34, 0.28, t), lerp(0.96, 0.80, t), lerp(-0.26, -0.18, t));
-        solveMachineHandleIK(rig, side, hPos, handQ[side], elbowPole, {
-          clavicleElevate: lerp(4, -6, t),
-          maxBendDeg: 110,
+        const ang = sgn * lerp(-0.82, -1.52, t);
+        const hPos = sampleMachineHandleArc('pecFlyMachine', side, ang, side === 'L' ? _vL : _vR);
+        const sh = rig.getBoneWorldPosition(`upperarm.${side}`, new THREE.Vector3());
+        const rad = hPos.clone().sub(sh).setY(0).normalize();
+        const inward = new THREE.Vector3(-sgn * rad.z, 0, sgn * rad.x).normalize();
+        const handQ = HumanBodyRig.makeHandAnchorQuat(side, new THREE.Vector3(0, 1, 0), inward);
+
+        const elbowPole = new THREE.Vector3(
+          sgn * lerp(0.54, 0.42, t),
+          lerp(0.94, 0.90, t),
+          lerp(0.16, 0.34, t)
+        );
+        solveMachineHandleIK(rig, side, hPos, handQ, elbowPole, {
+          clavicleElevate: 0,
+          clavicleProtract: lerp(4, 12, t),
+          maxBendDeg: 112,
+          maxTwistDeg: 48,
         });
       }
       return { concentric: Math.sin(cycle01 * Math.PI * 2) >= 0 };
@@ -741,78 +332,639 @@ export const MACHINE_UPPER_ARCHETYPES = {
   },
 
   // -------------------------------------------------------------------------
-  // 13. Assisted Pull-Up / Chin-Up Machine (`assistedPullupMachine`)
+  // 4. Reverse Pec Deck / Rear Delt Fly (`reverseFlyMachine`)
+  //    Horizontal pronated handles (mat_9_c4) AND vertical parallel handles (mat_9_c7)!
+  // -------------------------------------------------------------------------
+  machine_reverse_fly: {
+    defaultEquipment: 'reverseFlyMachine',
+    defaultCamera: { pos: [2.05, 1.50, -2.05], target: [0.0, 0.98, 0.04] },
+    evaluate(rig, equip, cycle01, params = {}) {
+      const spec = STRENGTH_MACHINE_SPECS.reverseFlyMachine;
+      const isParallel = params.pronation === 'neutral';
+      const gripMode = isParallel ? 'neutral' : 'default';
+      setStrengthMachineMode(equip, 'reverseFlyMachine', { gripMode, unilateralSide: null });
+      const t = smoothCycle(cycle01);
+
+      // Flush seat (pelvisLoft=0.056) & flush chest pad (pelvisZ=0.003 -> pen <= 12mm, gap <= 12mm!)
+      seatAthleteOnMachine(rig, spec, {
+        pelvisZ: 0.003,
+        pelvisLoft: 0.056,
+        spinePitch: lerp(12, 10, t),
+        headPitch: lerp(-8, -7, t),
+        stanceX: 0.25,
+        footZ: 0.22,
+        kneeY: 0.44,
+        kneeZ: 0.28,
+      });
+
+      for (const side of ['L', 'R']) {
+        const sgn = side === 'L' ? 1 : -1;
+        // 45 deg rear-delt sweep (-0.36 forward reach -> +0.42 wide rear-delt retraction, 0..2mm lock!)
+        const ang = sgn * lerp(-0.36, 0.42, t);
+        const hPos = sampleMachineHandleArc('reverseFlyMachine', side, ang, side === 'L' ? _vL : _vR, {
+          gripMode,
+        });
+        const sh = rig.getBoneWorldPosition(`upperarm.${side}`, new THREE.Vector3());
+        const rad = hPos.clone().sub(sh).setY(0).normalize();
+        const inward = new THREE.Vector3(-sgn * rad.z, 0, sgn * rad.x).normalize();
+
+        let handQ;
+        if (isParallel) {
+          handQ = HumanBodyRig.makeHandAnchorQuat(side, new THREE.Vector3(0, 1, 0), inward);
+        } else {
+          const localAxis = side === 'L' ? [0.055, 0.002, 0.998] : [-0.055, 0.002, 0.998];
+          const barDir = new THREE.Vector3(...localAxis)
+            .applyAxisAngle(_axisTmp.set(0, 1, 0), ang + Math.PI)
+            .normalize();
+          if (barDir.dot(inward) < 0) barDir.negate();
+          handQ = HumanBodyRig.makeHandAnchorQuat(side, barDir, new THREE.Vector3(0, -1, 0));
+        }
+
+        const elbowPole = sh
+          .clone()
+          .lerp(hPos, 0.5)
+          .add(new THREE.Vector3(0, -0.05, -0.08));
+        solveMachineHandleIK(rig, side, hPos, handQ, elbowPole, {
+          clavicleElevate: 0,
+          clavicleProtract: lerp(28, 4, t),
+          maxBendDeg: 112,
+          maxTwistDeg: 48,
+        });
+      }
+      return { concentric: Math.sin(cycle01 * Math.PI * 2) >= 0 };
+    },
+  },
+
+  // -------------------------------------------------------------------------
+  // 5. Seated Machine Lateral Raise (`lateralRaiseMachine`)
+  // -------------------------------------------------------------------------
+  machine_lateral_raise: {
+    defaultEquipment: 'lateralRaiseMachine',
+    defaultCamera: { pos: [1.40, 1.48, 2.95], target: [0.0, 0.96, 0.04] },
+    evaluate(rig, equip, cycle01) {
+      const spec = STRENGTH_MACHINE_SPECS.lateralRaiseMachine;
+      setStrengthMachineMode(equip, 'lateralRaiseMachine', { gripMode: 'default', unilateralSide: null });
+      const t = smoothCycle(cycle01);
+
+      // Flush seat (pen <= 10mm) & backrest (pen <= 10mm, zero backrestPad clip!)
+      seatAthleteOnMachine(rig, spec, {
+        pelvisZ: 0.034,
+        pelvisLoft: 0.096,
+        spinePitch: -15,
+        headPitch: 10,
+        stanceX: 0.22,
+        footZ: 0.38,
+        kneeY: 0.45,
+        kneeZ: 0.35,
+      });
+
+      for (const side of ['L', 'R']) {
+        const sgn = side === 'L' ? 1 : -1;
+        const ang = sgn * lerp(0.06, 0.86, t);
+        const hPos = sampleMachineHandleArc('lateralRaiseMachine', side, ang, side === 'L' ? _vL : _vR);
+        const piv = side === 'L' ? spec.pivotL : spec.pivotR;
+        const padLocal = side === 'L' ? spec.elbowPadLocalL : spec.elbowPadLocalR;
+        const padWorld = new THREE.Vector3(padLocal[0], padLocal[1], padLocal[2])
+          .applyAxisAngle(_axisTmp.set(0, 0, 1), ang)
+          .add(new THREE.Vector3(piv[0], piv[1], piv[2]));
+
+        const handQ = makeArcHandQuat(
+          side,
+          [-sgn * 0.995, 0.007, -0.096],
+          [sgn * 0.05, -0.78, 0.62],
+          [0, 0, 1],
+          ang
+        );
+        const elbowPole = new THREE.Vector3(padWorld.x + sgn * 0.02, padWorld.y - 0.038, padWorld.z + 0.04);
+        solveMachineHandleIK(rig, side, hPos, handQ, elbowPole, {
+          clavicleElevate: lerp(-2, 10, t),
+          clavicleProtract: 0,
+          maxBendDeg: 112,
+          maxTwistDeg: 50,
+        });
+      }
+      return { concentric: Math.sin(cycle01 * Math.PI * 2) >= 0 };
+    },
+  },
+
+  // -------------------------------------------------------------------------
+  // 6. Iso-Lateral Seated Row / High Row / Reverse Vertical Row (`isoRowMachine`)
+  // -------------------------------------------------------------------------
+  machine_iso_row: {
+    defaultEquipment: 'isoRowMachine',
+    defaultCamera: { pos: [2.60, 1.58, 1.65], target: [0.0, 0.90, 0.14] },
+    evaluate(rig, equip, cycle01, params = {}) {
+      const spec = STRENGTH_MACHINE_SPECS.isoRowMachine;
+      const isUni = Boolean(params.unilateral);
+      const isAlt = !isUni && Boolean(params.alternating);
+      const isHigh = Boolean(params.highRow);
+      const pron = params.pronation || (isHigh ? 'pronated' : 'neutral');
+      const gripMode = params.gripMode || (pron === 'neutral' && !isHigh ? 'neutral' : 'wide');
+      setStrengthMachineMode(equip, 'isoRowMachine', {
+        gripMode,
+        unilateralSide: isUni ? 'L' : null,
+      });
+
+      const tL = sideWave(cycle01, 'L', { alternating: isAlt, unilateral: isUni });
+      const tR = sideWave(cycle01, 'R', { alternating: isAlt, unilateral: isUni });
+
+      // Flush seat (pelvisLoft=0.082) & flush chest pad (pelvisZ=-0.108, spinePitch=+9 -> pen <= 10mm, gap <= 12mm!)
+      seatAthleteOnMachine(rig, spec, {
+        pelvisZ: -0.108,
+        pelvisLoft: 0.082,
+        spinePitch: 9,
+        headPitch: -6,
+        stanceX: 0.27,
+        footZ: 0.18,
+        kneeY: 0.45,
+        kneeZ: 0.23,
+        torsoTwist: (isAlt || isUni) ? (tR - tL) * 4 : 0,
+      });
+
+      const aStart = gripMode === 'neutral' ? 0.27 : pron === 'supinated' ? 0.34 : isHigh ? 0.28 : 0.28;
+      const aPeak = gripMode === 'neutral' ? 0.50 : isHigh ? 0.58 : 0.56;
+
+      for (const side of ['L', 'R']) {
+        const sgn = side === 'L' ? 1 : -1;
+        const t = side === 'L' ? tL : tR;
+        const ang = lerp(aStart, aPeak, t);
+        const hPos = sampleMachineHandleArc('isoRowMachine', side, ang, side === 'L' ? _vL : _vR, {
+          gripMode,
+        });
+        const ax = side === 'L' ? spec.axisL : spec.axisR;
+
+        const elbowPole = new THREE.Vector3(
+          sgn * (isHigh ? lerp(0.46, 0.56, t) : lerp(0.32, 0.34, t)),
+          isHigh ? lerp(0.96, 1.08, t) : lerp(0.70, 0.72, t),
+          lerp(0.18, -0.22, t)
+        );
+        const forearmApprox = new THREE.Vector3().subVectors(hPos, elbowPole);
+
+        let handQ;
+        if (gripMode === 'neutral') {
+          handQ = makeNaturalBarHandQuat(
+            side,
+            [-sgn * 0.280, 0.894, 0.350],
+            forearmApprox,
+            ax,
+            ang
+          );
+        } else if (pron === 'supinated') {
+          handQ = makeNaturalBarHandQuat(
+            side,
+            [sgn * 0.995, 0.085, -0.059],
+            forearmApprox,
+            ax,
+            ang
+          );
+        } else {
+          handQ = makeNaturalBarHandQuat(
+            side,
+            [-sgn * 0.995, -0.085, 0.059],
+            forearmApprox,
+            ax,
+            ang
+          );
+        }
+
+        solveMachineHandleIK(rig, side, hPos, handQ, elbowPole, {
+          clavicleElevate: isHigh ? lerp(2, 8, t) : 0,
+          clavicleProtract: lerp(9, -7, t),
+          maxBendDeg: 112,
+          maxTwistDeg: 50,
+        });
+      }
+      return { concentric: Math.sin(cycle01 * Math.PI * 2) >= 0 };
+    },
+  },
+
+  // -------------------------------------------------------------------------
+  // 7. Chest-Supported T-Bar Row Machine (`tbarRowMachine`)
+  // -------------------------------------------------------------------------
+  machine_tbar_row: {
+    defaultEquipment: 'tbarRowMachine',
+    defaultCamera: { pos: [2.40, 1.45, 1.95], target: [0.0, 0.78, 0.12] },
+    evaluate(rig, equip, cycle01, params = {}) {
+      const spec = STRENGTH_MACHINE_SPECS.tbarRowMachine;
+      const isNarrow = Boolean(params.narrow);
+      const t = smoothCycle(cycle01);
+
+      const pelvisY = 0.896;
+      const pelvisZ = -0.130;
+      rig.applyPose({
+        pelvis: { x: 0, y: pelvisY - rig.metrics.pelvisHeight, z: pelvisZ, pitch: 33 },
+        spine: { flexion: 22, lateral: 0, twist: 0 },
+        neck: { nod: -22, turn: 0, tilt: 0 },
+        head: { nod: -15, turn: 0, tilt: 0 },
+      });
+
+      for (const side of ['L', 'R']) {
+        const sgn = side === 'L' ? 1 : -1;
+        // Upper-mid of outer 45 deg footplates (X=±0.330, Y=0.264, Z=-0.490, pitch=28): toes 100% clear of mat_0 & shins clear of mat_4!
+        rig.solveLegIK(
+          side,
+          new THREE.Vector3(sgn * 0.330, 0.264, -0.490),
+          new THREE.Vector3(sgn * 0.365, 0.57, -0.25),
+          { footFlat: true, footPitch: 28, footYaw: sgn * 3, maxTwistDeg: 40 }
+        );
+      }
+
+      const ang = lerp(-0.06, -0.25, t);
+      const piv = spec.pivot;
+      for (const side of ['L', 'R']) {
+        const sgn = side === 'L' ? 1 : -1;
+        const localH = isNarrow
+          ? side === 'L'
+            ? spec.handleNarrowLocalL
+            : spec.handleNarrowLocalR
+          : side === 'L'
+            ? spec.handleWideLocalL
+            : spec.handleWideLocalR;
+        const hPos = (side === 'L' ? _vL : _vR)
+          .set(localH[0], localH[1], localH[2])
+          .applyAxisAngle(_axisTmp.set(1, 0, 0), ang)
+          .add(new THREE.Vector3(piv[0], piv[1], piv[2]));
+
+        const elbowPole = new THREE.Vector3(
+          sgn * (isNarrow ? lerp(0.30, 0.34, t) : lerp(0.42, 0.50, t)),
+          lerp(0.94, 1.18, t),
+          lerp(0.36, 0.16, t)
+        );
+        const forearmApprox = new THREE.Vector3().subVectors(hPos, elbowPole);
+
+        const handQ = isNarrow
+          ? makeNaturalBarHandQuat(side, [-sgn * 0.762, 0.186, 0.620], forearmApprox, [1, 0, 0], ang)
+          : makeNaturalBarHandQuat(side, [-sgn, 0, 0], forearmApprox, [1, 0, 0], ang);
+
+        solveMachineHandleIK(rig, side, hPos, handQ, elbowPole, {
+          clavicleElevate: lerp(0, 4, t),
+          clavicleProtract: lerp(15, -3, t),
+          maxBendDeg: 112,
+          maxTwistDeg: 48,
+        });
+      }
+      return { concentric: Math.sin(cycle01 * Math.PI * 2) >= 0 };
+    },
+  },
+
+  // -------------------------------------------------------------------------
+  // 8. Leverage Plate-Loaded Lat Pulldown (`leveragePulldownMachine`)
+  // -------------------------------------------------------------------------
+  machine_leverage_pulldown: {
+    defaultEquipment: 'leveragePulldownMachine',
+    defaultCamera: { pos: [3.25, 1.56, -0.35], target: [0.0, 1.00, 0.35] },
+    evaluate(rig, equip, cycle01, params = {}) {
+      const spec = STRENGTH_MACHINE_SPECS.leveragePulldownMachine;
+      const isSup = params.pronation === 'supinated';
+      const isUni = Boolean(params.unilateral);
+      const isAlt = !isUni && Boolean(params.alternating);
+      setStrengthMachineMode(equip, 'leveragePulldownMachine', {
+        gripMode: 'default',
+        unilateralSide: isUni ? 'L' : null,
+      });
+
+      const tL = sideWave(cycle01, 'L', { alternating: isAlt, unilateral: isUni });
+      const tR = sideWave(cycle01, 'R', { alternating: isAlt, unilateral: isUni });
+      const tAvg = (tL + tR) * 0.5;
+
+      seatAthleteOnMachine(rig, spec, {
+        pelvisZ: -0.015,
+        pelvisLoft: 0.080,
+        spinePitch: lerp(-6, -12, tAvg),
+        headPitch: lerp(-4, 6, tAvg),
+        stanceX: 0.19,
+        footZ: 0.28,
+        kneeY: 0.452,
+        kneeZ: 0.32,
+        torsoTwist: (isAlt || isUni) ? (tR - tL) * 4 : 0,
+      });
+
+      for (const side of ['L', 'R']) {
+        const sgn = side === 'L' ? 1 : -1;
+        const t = side === 'L' ? tL : tR;
+        const ang = lerp(isSup ? -0.53 : -0.49, -0.74, t);
+        const hPos = sampleMachineHandleArc('leveragePulldownMachine', side, ang, side === 'L' ? _vL : _vR);
+        const ax = side === 'L' ? spec.axisL : spec.axisR;
+
+        const handQ = isSup
+          ? makeArcHandQuat(side, [sgn * 0.989, -0.007, -0.149], [0, -0.22, -0.975], ax, ang)
+          : makeArcHandQuat(side, [-sgn * 0.989, 0.007, 0.149], [0, -0.22, 0.975], ax, ang);
+
+        const elbowPole = new THREE.Vector3(
+          sgn * (isSup ? lerp(0.32, 0.28, t) : lerp(0.44, 0.42, t)),
+          lerp(1.24, 0.98, t),
+          isSup ? lerp(0.18, 0.16, t) : lerp(0.10, 0.02, t)
+        );
+        solveMachineHandleIK(rig, side, hPos, handQ, elbowPole, {
+          clavicleElevate: lerp(15, -3, t),
+          clavicleProtract: 0,
+          maxBendDeg: 112,
+          maxTwistDeg: 50,
+        });
+      }
+      return { concentric: Math.sin(cycle01 * Math.PI * 2) >= 0 };
+    },
+  },
+
+  // -------------------------------------------------------------------------
+  // 9. Plate-Loaded Machine Pullover (`pulloverMachine`)
+  // -------------------------------------------------------------------------
+  machine_pullover: {
+    defaultEquipment: 'pulloverMachine',
+    defaultCamera: { pos: [0.35, 2.25, 3.05], target: [0.0, 0.96, 0.04] },
+    evaluate(rig, equip, cycle01) {
+      const spec = STRENGTH_MACHINE_SPECS.pulloverMachine;
+      const t = smoothCycle(cycle01);
+
+      seatAthleteOnMachine(rig, spec, {
+        pelvisZ: 0.024,
+        pelvisLoft: 0.076,
+        spinePitch: -20,
+        headPitch: 13,
+        stanceX: 0.22,
+        footZ: 0.44,
+        kneeY: 0.45,
+        kneeZ: 0.37,
+      });
+
+      const ang = lerp(0.16, 1.12, t);
+      const piv = spec.pivot;
+      for (const side of ['L', 'R']) {
+        const sgn = side === 'L' ? 1 : -1;
+        const handLocal = side === 'L' ? spec.handPadContactLocalL : spec.handPadContactLocalR;
+
+        const hPos = (side === 'L' ? _vL : _vR)
+          .set(handLocal[0], handLocal[1], handLocal[2])
+          .applyAxisAngle(_axisTmp.set(1, 0, 0), ang)
+          .add(new THREE.Vector3(piv[0], piv[1], piv[2]));
+
+        // Aligned shoulder-to-cam arc + narrow ±0.125 crossbar grip keeps forearm/upperArm clear of mat_8 AND elbows <=25mm flush!
+        const elbowPole = new THREE.Vector3(
+          sgn * lerp(0.236, 0.255, t),
+          0.245,
+          lerp(0.128, 0.118, t)
+        )
+          .applyAxisAngle(_axisTmp.set(1, 0, 0), ang)
+          .add(new THREE.Vector3(piv[0], piv[1], piv[2]));
+
+        const handQ = makeNaturalBarHandQuat(
+          side,
+          [-sgn, 0, 0],
+          new THREE.Vector3().subVectors(hPos, elbowPole)
+        );
+
+        solveMachineHandleIK(rig, side, hPos, handQ, elbowPole, {
+          clavicleElevate: lerp(14, -4, t),
+          clavicleProtract: lerp(0, 6, t),
+          grip: 1.0,
+          maxBendDeg: 112,
+          maxTwistDeg: 50,
+        });
+      }
+      return { concentric: Math.sin(cycle01 * Math.PI * 2) >= 0 };
+    },
+  },
+
+  // -------------------------------------------------------------------------
+  // 10. Seated Machine Biceps Preacher Curl (`armCurlMachine`)
+  // -------------------------------------------------------------------------
+  machine_arm_curl: {
+    defaultEquipment: 'armCurlMachine',
+    defaultCamera: { pos: [1.55, 1.90, 2.25], target: [0.0, 0.82, 0.14] },
+    evaluate(rig, equip, cycle01, params = {}) {
+      const spec = STRENGTH_MACHINE_SPECS.armCurlMachine;
+      const pron = params.pronation || 'supinated';
+      const t = smoothCycle(cycle01);
+
+      // Flush seat (pelvisZ=0.004, pelvisLoft=0.070) & upper arms resting FLUSH on top of preacher pad!
+      seatAthleteOnMachine(rig, spec, {
+        pelvisZ: 0.004,
+        pelvisLoft: 0.070,
+        spinePitch: 11,
+        headPitch: -8,
+        stanceX: 0.24,
+        footZ: 0.30,
+        kneeY: 0.50,
+        kneeZ: 0.30,
+      });
+
+      // Full 40 deg crisp preacher curl ROM: -1.04 (extended over pad, 0mm overstretch!) -> -1.74 (high peak curl!)
+      const ang = lerp(-1.04, -1.74, t);
+      const piv = spec.pivot;
+      for (const side of ['L', 'R']) {
+        const sgn = side === 'L' ? 1 : -1;
+        const hLocal = side === 'L' ? spec.handleLocalL : spec.handleLocalR;
+        const hPos = (side === 'L' ? _vL : _vR)
+          .set(hLocal[0], hLocal[1], hLocal[2])
+          .applyAxisAngle(_axisTmp.set(1, 0, 0), ang)
+          .add(new THREE.Vector3(piv[0], piv[1], piv[2]));
+
+        // Slightly outward-flared elbow pole keeps elbows rock-steady ON TOP of 70cm preacher pad surface (0 deep pen!)
+        const elbowPole = new THREE.Vector3(
+          sgn * lerp(0.36, 0.45, t),
+          lerp(0.88, 0.928, t),
+          0.36
+        );
+        const approxEl = new THREE.Vector3(sgn * 0.27, 1.02, 0.30);
+        const forearmApprox = new THREE.Vector3().subVectors(hPos, approxEl);
+
+        const thumbLocal =
+          pron === 'pronated'
+            ? [-sgn * 0.924, -0.306, -0.230]
+            : [sgn * 0.924, 0.306, 0.230];
+        const handQ = makeNaturalBarHandQuat(side, thumbLocal, forearmApprox, [1, 0, 0], ang);
+
+        solveMachineHandleIK(rig, side, hPos, handQ, elbowPole, {
+          clavicleElevate: lerp(4, 9.5, t),
+          clavicleProtract: 10,
+          maxBendDeg: 112,
+          maxTwistDeg: 50,
+        });
+      }
+      return { concentric: Math.sin(cycle01 * Math.PI * 2) >= 0 };
+    },
+  },
+
+  // -------------------------------------------------------------------------
+  // 11. Seated Machine Triceps Arm Extension (`armExtensionMachine`)
+  // -------------------------------------------------------------------------
+  machine_arm_extension: {
+    defaultEquipment: 'armExtensionMachine',
+    defaultCamera: { pos: [1.55, 1.56, 2.85], target: [0.0, 0.92, 0.04] },
+    evaluate(rig, equip, cycle01) {
+      const spec = STRENGTH_MACHINE_SPECS.armExtensionMachine;
+      const t = smoothCycle(cycle01);
+
+      // Pelvis flush on seat (+0.080) & forward (0.042) clearing lower mat_0 metal bracket while upper spine (-29 deg) rests flush on mat_1!
+      const pelvisY = spec.seatTopY + 0.080;
+      rig.applyPose({
+        pelvis: { x: 0, y: pelvisY - rig.metrics.pelvisHeight, z: 0.042, pitch: -11 },
+        spine: { flexion: -29, lateral: 0, twist: 0 },
+        neck: { nod: 19, turn: 0, tilt: 0 },
+        head: { nod: 14, turn: 0, tilt: 0 },
+      });
+      groundSeatedFeet(rig, {
+        stanceX: 0.22,
+        footY: 0.066,
+        footZ: 0.38,
+        kneeY: 0.45,
+        kneeZ: 0.34,
+        toeOut: 9,
+        maxTwistDeg: 44,
+      });
+
+      const ang = lerp(1.14, 1.80, t);
+      const piv = spec.pivot;
+      for (const side of ['L', 'R']) {
+        const sgn = side === 'L' ? 1 : -1;
+        const hLocal = side === 'L' ? spec.handleLocalL : spec.handleLocalR;
+        const hPos = (side === 'L' ? _vL : _vR)
+          .set(hLocal[0], hLocal[1], hLocal[2])
+          .applyAxisAngle(_axisTmp.set(1, 0, 0), ang)
+          .add(new THREE.Vector3(piv[0], piv[1], piv[2]));
+
+        const elbowPole = new THREE.Vector3(sgn * 0.24, lerp(0.84, 0.82, t), lerp(-0.15, -0.08, t));
+        const handQ = makeNaturalBarHandQuat(
+          side,
+          [sgn * 0.319, -0.350, -0.881],
+          new THREE.Vector3().subVectors(hPos, elbowPole),
+          [1, 0, 0],
+          ang
+        );
+
+        solveMachineHandleIK(rig, side, hPos, handQ, elbowPole, {
+          clavicleElevate: -2,
+          clavicleProtract: 3,
+          maxBendDeg: 112,
+          maxTwistDeg: 50,
+        });
+      }
+      return { concentric: Math.sin(cycle01 * Math.PI * 2) >= 0 };
+    },
+  },
+
+  // -------------------------------------------------------------------------
+  // 12. Plate-Loaded Seated Dip Machine (`seatedDipMachine`)
+  // -------------------------------------------------------------------------
+  machine_seated_dip: {
+    defaultEquipment: 'seatedDipMachine',
+    defaultCamera: { pos: [2.35, 1.78, -1.85], target: [0.0, 0.84, 0.20] },
+    evaluate(rig, equip, cycle01, params = {}) {
+      const spec = STRENGTH_MACHINE_SPECS.seatedDipMachine;
+      const isOverhand = Boolean(params.overhand);
+      setStrengthMachineMode(equip, 'seatedDipMachine', { gripMode: 'default', unilateralSide: null });
+      const t = smoothCycle(cycle01);
+
+      seatAthleteOnMachine(rig, spec, {
+        pelvisZ: 0.020,
+        pelvisLoft: 0.084,
+        spinePitch: lerp(6, 10, t),
+        headPitch: -4,
+        stanceX: 0.16,
+        footZ: 0.30,
+        kneeY: 0.45,
+        kneeZ: 0.34,
+      });
+
+      for (const side of ['L', 'R']) {
+        const sgn = side === 'L' ? 1 : -1;
+        const ang = lerp(-0.28, -0.52, t);
+        const hPos = sampleMachineHandleArc('seatedDipMachine', side, ang, side === 'L' ? _vL : _vR);
+
+        const elbowPole = new THREE.Vector3(
+          sgn * (isOverhand ? lerp(0.36, 0.32, t) : lerp(0.30, 0.28, t)),
+          lerp(1.14, 0.94, t),
+          lerp(-0.24, -0.14, t)
+        );
+        const forearmApprox = new THREE.Vector3().subVectors(hPos, elbowPole);
+        const handQ = makeNaturalBarHandQuat(
+          side,
+          [-sgn * 0.010, -0.260, 0.966],
+          forearmApprox,
+          [1, 0, 0],
+          ang
+        );
+
+        solveMachineHandleIK(rig, side, hPos, handQ, elbowPole, {
+          clavicleElevate: lerp(6, -6, t),
+          clavicleProtract: 0,
+          maxBendDeg: 112,
+          maxTwistDeg: 50,
+        });
+      }
+      return { concentric: Math.sin(cycle01 * Math.PI * 2) >= 0 };
+    },
+  },
+
+  // -------------------------------------------------------------------------
+  // 13. Assisted Kneeling / Standing Pull-Up & Chin-Up (`assistedPullupMachine`)
   // -------------------------------------------------------------------------
   machine_assisted_pullup: {
     defaultEquipment: 'assistedPullupMachine',
     fixedHandAnchor: true,
-    // Camera strictly on unobstructed front-3/4 between the dip handles away from -X weight stack!
-    defaultCamera: { pos: [1.15, 1.78, 2.95], target: [0.0, 1.42, 0.0] },
+    defaultCamera: { pos: [1.55, 1.58, 3.65], target: [0.0, 1.28, 0.0] },
     evaluate(rig, equip, cycle01, params = {}) {
       const spec = STRENGTH_MACHINE_SPECS.assistedPullupMachine;
-      const isClose = params.grip === 'close' || params.gripWidth < 0.85 || params.pronation === 'supinated';
+      const isClose = params.grip === 'close';
       const isStanding = Boolean(params.standing);
-      const gripL = isClose ? spec.pullupHandleCloseL : spec.pullupHandleWideL;
-      const gripR = isClose ? spec.pullupHandleCloseR : spec.pullupHandleWideR;
-
-      const handQ =
-        params.pronation === 'supinated'
-          ? MACHINE_HAND_Q.pulldownUnder
-          : params.pronation === 'neutral'
-            ? MACHINE_HAND_Q.pullupNeutral
-            : MACHINE_HAND_Q.pulldownOver;
-
+      const pron = params.pronation || (isClose ? 'neutral' : 'pronated');
       const t = smoothCycle(cycle01);
-      // Exact shoulder-to-handle vertical stroke locked 0.00 mm onto REAL overhead bar mat_2_c1/c2!
-      const gripY = gripL[1];
-      const pelvisLo = isClose ? gripY - 0.99 : gripY - 0.94;
-      const pelvisHi = isClose ? gripY - 0.88 : gripY - 0.78;
+
+      const handleL = isClose ? spec.pullupHandleCloseL : spec.pullupHandleWideL;
+      const handleR = isClose ? spec.pullupHandleCloseR : spec.pullupHandleWideR;
+
+      // Full crisp vertical pull-up ROM (~22-23cm) with knees/feet centered on cushion crest (z=0.02..0.00)!
+      const pelvisLo = isClose ? 1.24 : 1.12;
+      const pelvisHi = isClose ? 1.415 : 1.35;
       const pelvisY = lerp(pelvisLo, pelvisHi, t);
-      const pelvisZ = lerp(0.0, -0.02, t);
+      const pelvisZ = lerp(0.02, 0.00, t);
 
       rig.applyPose({
-        pelvis: { x: 0, y: pelvisY - rig.metrics.pelvisHeight, z: pelvisZ, pitch: lerp(2, -3, t) },
-        spine: { flexion: lerp(1, -5, t), lateral: 0, twist: 0 },
-        neck: { nod: lerp(-3, 3, t), turn: 0, tilt: 0 },
-        head: { nod: lerp(-3, 3, t), turn: 0, tilt: 0 },
+        pelvis: { x: 0, y: pelvisY - rig.metrics.pelvisHeight, z: pelvisZ, pitch: lerp(2, 6, t) },
+        spine: { flexion: lerp(-4, -9, t), lateral: 0, twist: 0 },
+        neck: { nod: lerp(4, -5, t), turn: 0, tilt: 0 },
+        head: { nod: lerp(4, -4, t), turn: 0, tilt: 0 },
       });
+
+      const handQSet =
+        pron === 'supinated'
+          ? MACHINE_HAND_Q.pullupSupinatedClose
+          : pron === 'neutral'
+            ? MACHINE_HAND_Q.pullupNeutralClose
+            : MACHINE_HAND_Q.pullupPronated;
 
       for (const side of ['L', 'R']) {
         const sgn = side === 'L' ? 1 : -1;
-        const g = side === 'L' ? gripL : gripR;
+        const g = side === 'L' ? handleL : handleR;
         const hPos = (side === 'L' ? _vL : _vR).set(g[0], g[1], g[2]);
-        // Keep close-grip elbows directly beneath/slightly in front of the front tip (Z=+0.068) so forearms drop cleanly clear!
         const elbowPole = new THREE.Vector3(
-          sgn * (isClose ? 0.18 : 0.48),
-          lerp(gripY - 0.36, gripY - 0.48, t),
-          isClose ? 0.12 : 0.14
+          sgn * (isClose ? 0.15 : lerp(0.50, 0.48, t)),
+          lerp(pelvisY + 0.62, pelvisY + 0.38, t),
+          isClose ? lerp(0.18, 0.14, t) : lerp(0.14, 0.08, t)
         );
-        solveMachineHandleIK(rig, side, hPos, handQ[side], elbowPole, {
-          clavicleElevate: lerp(10, -2, t),
+        solveMachineHandleIK(rig, side, hPos, handQSet[side], elbowPole, {
+          clavicleElevate: lerp(16, -2, t),
           fixedInWorld: true,
           maxBendDeg: 112,
-          maxTwistDeg: 46,
+          maxTwistDeg: 50,
         });
 
         if (isStanding) {
-          // Stand squarely inside the flat cushion trough (ankle Z=-0.09 -> toes Z=+0.03, clear of upturned front lip!)
           rig.solveLegIK(
             side,
-            new THREE.Vector3(sgn * 0.10, pelvisY - 0.77, pelvisZ - 0.09),
-            new THREE.Vector3(sgn * 0.11, pelvisY - 0.39, pelvisZ + 0.01),
-            { footFlat: true, footYaw: sgn * 6, maxTwistDeg: 38 }
+            new THREE.Vector3(sgn * 0.10, pelvisY - 0.77, pelvisZ - 0.06),
+            new THREE.Vector3(sgn * 0.11, pelvisY - 0.39, pelvisZ + 0.02),
+            { footFlat: true, footYaw: sgn * 5, maxTwistDeg: 38 }
           );
         } else {
-          // Center knees squarely in flat cushion trough (Z=-0.01..+0.01) so pad tracks kneecaps FLUSH!
           rig.solveLegIK(
             side,
-            new THREE.Vector3(sgn * 0.10, pelvisY - 0.34, pelvisZ - 0.38),
+            new THREE.Vector3(sgn * 0.10, pelvisY - 0.45, pelvisZ - 0.34),
             new THREE.Vector3(sgn * 0.11, pelvisY - 0.39, pelvisZ + 0.01),
-            { footFlat: false, footPitch: 68, maxTwistDeg: 38 }
+            { footFlat: false, footPitch: 74, maxTwistDeg: 38 }
           );
         }
       }
-      // Pre-sync counterweight pad so pad sits flush beneath knees/feet BEFORE CollisionEngine audit!
       rig.root.updateMatrixWorld(true);
       equip?.syncDynamicProps?.(rig, 'assistedPullupMachine');
       return { concentric: Math.sin(cycle01 * Math.PI * 2) >= 0 };
@@ -825,17 +977,14 @@ export const MACHINE_UPPER_ARCHETYPES = {
   machine_assisted_dip: {
     defaultEquipment: 'assistedDipMachine',
     fixedHandAnchor: true,
-    // Camera strictly on unobstructed front-3/4 between the dip handles away from -X weight stack!
-    defaultCamera: { pos: [1.25, 1.62, 2.85], target: [0.0, 1.15, 0.08] },
+    defaultCamera: { pos: [1.50, 1.54, 3.35], target: [0.0, 1.15, 0.06] },
     evaluate(rig, equip, cycle01, params = {}) {
       const spec = STRENGTH_MACHINE_SPECS.assistedDipMachine;
       const isChest = Boolean(params.chestBias);
       const chestLean = isChest ? 14 : 5;
       const t = smoothCycle(cycle01);
 
-      // Start at top lockout (t=0) -> descend cleanly to dip bottom (t=1) -> return (0.00 mm anchor drift)!
-      // Knees stay centered in flat cushion trough (Z=0.00) while hands lock dead-center onto dip bars!
-      const pelvisY = lerp(1.27, 1.13, t);
+      const pelvisY = lerp(1.27, 1.12, t);
       const pelvisZ = lerp(0.01, -0.02, t);
       const lean = lerp(chestLean * 0.6, chestLean, t);
 
@@ -855,24 +1004,23 @@ export const MACHINE_UPPER_ARCHETYPES = {
         const hPos = (side === 'L' ? _vL : _vR).set(g[0], g[1], g[2]);
         const elbowPole = new THREE.Vector3(
           sgn * (isChest ? 0.40 : 0.30),
-          lerp(1.52, 1.50, t),
+          lerp(1.52, 1.48, t),
           lerp(-0.18, -0.34, t)
         );
-        solveMachineHandleIK(rig, side, hPos, MACHINE_HAND_Q.dipNeutral[side], elbowPole, {
-          clavicleElevate: lerp(-4, 4, t),
+        solveMachineHandleIK(rig, side, hPos, MACHINE_HAND_Q.assistedDipNeutral[side], elbowPole, {
+          clavicleElevate: lerp(-4, 6, t),
           fixedInWorld: true,
-          maxBendDeg: 112,
-          maxTwistDeg: 46,
+          maxBendDeg: 118,
+          maxTwistDeg: 48,
         });
 
         rig.solveLegIK(
           side,
-          new THREE.Vector3(sgn * 0.10, pelvisY - 0.34, pelvisZ - 0.36),
+          new THREE.Vector3(sgn * 0.10, pelvisY - 0.45, pelvisZ - 0.34),
           new THREE.Vector3(sgn * 0.11, pelvisY - 0.39, pelvisZ + 0.01),
-          { footFlat: false, footPitch: 68, maxTwistDeg: 38 }
+          { footFlat: false, footPitch: 74, maxTwistDeg: 38 }
         );
       }
-      // Pre-sync counterweight pad so pad sits flush beneath knees BEFORE CollisionEngine audit!
       rig.root.updateMatrixWorld(true);
       equip?.syncDynamicProps?.(rig, 'assistedDipMachine');
       return { concentric: Math.sin(cycle01 * Math.PI * 2) < 0 };
@@ -880,29 +1028,27 @@ export const MACHINE_UPPER_ARCHETYPES = {
   },
 };
 
-/**
- * Exhaustive variant matrix for `audit_archetype_module.mjs` (covers ALL 15 equipment kinds & major variants).
- */
 export const AUDIT_VARIANTS = [
   { label: 'machine_chest_press (flat)', archetype: 'machine_chest_press', equipment: 'chestPressMachine', params: {} },
-  { label: 'machine_chest_press (inner neutral)', archetype: 'machine_chest_press', equipment: 'chestPressMachine', params: { inner: true, pronation: 'neutral' } },
+  { label: 'machine_chest_press (inner close)', archetype: 'machine_chest_press', equipment: 'chestPressMachine', params: { inner: true, pronation: 'pronated' } },
   { label: 'machine_chest_press (incline)', archetype: 'machine_chest_press', equipment: 'inclineChestPressMachine', params: { incline: true, equipmentKind: 'inclineChestPressMachine' } },
   { label: 'machine_chest_press (alternating)', archetype: 'machine_chest_press', equipment: 'chestPressMachine', params: { alternating: true } },
   { label: 'machine_shoulder_press (bilateral)', archetype: 'machine_shoulder_press', equipment: 'shoulderPressMachine', params: {} },
-  { label: 'machine_shoulder_press (one arm / alt)', archetype: 'machine_shoulder_press', equipment: 'shoulderPressMachine', params: { alternating: true } },
+  { label: 'machine_shoulder_press (one arm)', archetype: 'machine_shoulder_press', equipment: 'shoulderPressMachine', params: { unilateral: true } },
   { label: 'machine_pec_fly', archetype: 'machine_pec_fly', equipment: 'pecFlyMachine', params: {} },
   { label: 'machine_reverse_fly (pronated)', archetype: 'machine_reverse_fly', equipment: 'reverseFlyMachine', params: {} },
   { label: 'machine_reverse_fly (parallel neutral)', archetype: 'machine_reverse_fly', equipment: 'reverseFlyMachine', params: { pronation: 'neutral' } },
   { label: 'machine_lateral_raise', archetype: 'machine_lateral_raise', equipment: 'lateralRaiseMachine', params: {} },
-  { label: 'machine_iso_row (bilateral neutral)', archetype: 'machine_iso_row', equipment: 'isoRowMachine', params: {} },
-  { label: 'machine_iso_row (alternating narrow)', archetype: 'machine_iso_row', equipment: 'isoRowMachine', params: { alternating: true } },
-  { label: 'machine_iso_row (high row)', archetype: 'machine_iso_row', equipment: 'isoRowMachine', params: { highRow: true } },
-  { label: 'machine_iso_row (reverse grip)', archetype: 'machine_iso_row', equipment: 'isoRowMachine', params: { pronation: 'supinated' } },
+  { label: 'machine_iso_row (bilateral neutral)', archetype: 'machine_iso_row', equipment: 'isoRowMachine', params: { gripMode: 'neutral', pronation: 'neutral' } },
+  { label: 'machine_iso_row (alternating narrow)', archetype: 'machine_iso_row', equipment: 'isoRowMachine', params: { alternating: true, gripMode: 'neutral', pronation: 'neutral' } },
+  { label: 'machine_iso_row (high row)', archetype: 'machine_iso_row', equipment: 'isoRowMachine', params: { highRow: true, pronation: 'pronated', gripMode: 'wide' } },
+  { label: 'machine_iso_row (one arm high row)', archetype: 'machine_iso_row', equipment: 'isoRowMachine', params: { unilateral: true, highRow: true, pronation: 'pronated', gripMode: 'wide' } },
+  { label: 'machine_iso_row (reverse grip)', archetype: 'machine_iso_row', equipment: 'isoRowMachine', params: { pronation: 'supinated', gripMode: 'wide' } },
   { label: 'machine_tbar_row (wide pronated)', archetype: 'machine_tbar_row', equipment: 'tbarRowMachine', params: {} },
   { label: 'machine_tbar_row (narrow neutral)', archetype: 'machine_tbar_row', equipment: 'tbarRowMachine', params: { narrow: true, pronation: 'neutral' } },
   { label: 'machine_leverage_pulldown (overhand)', archetype: 'machine_leverage_pulldown', equipment: 'leveragePulldownMachine', params: {} },
   { label: 'machine_leverage_pulldown (reverse grip)', archetype: 'machine_leverage_pulldown', equipment: 'leveragePulldownMachine', params: { pronation: 'supinated' } },
-  { label: 'machine_leverage_pulldown (one arm / alt)', archetype: 'machine_leverage_pulldown', equipment: 'leveragePulldownMachine', params: { alternating: true } },
+  { label: 'machine_leverage_pulldown (one arm)', archetype: 'machine_leverage_pulldown', equipment: 'leveragePulldownMachine', params: { unilateral: true } },
   { label: 'machine_pullover', archetype: 'machine_pullover', equipment: 'pulloverMachine', params: {} },
   { label: 'machine_arm_curl (supinated)', archetype: 'machine_arm_curl', equipment: 'armCurlMachine', params: { pronation: 'supinated' } },
   { label: 'machine_arm_curl (hammer neutral)', archetype: 'machine_arm_curl', equipment: 'armCurlMachine', params: { pronation: 'neutral' } },

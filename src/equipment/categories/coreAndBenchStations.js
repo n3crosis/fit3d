@@ -114,9 +114,9 @@ export const CORE_STATION_SPECS = {
     kneePadCenter: [0.0002, 0.5932, 0.5033],
     kneePadHalfWidth: 0.0996,
     backPadFront: [0, 0.9496, -0.0818],
-    armPadCenterL: [0.22, 1.235, 0.435],
-    handleWorldL: [0.22, 1.235, 0.435],
-    handleWorldR: [-0.22, 1.235, 0.435],
+    armPadCenterL: [0.235, 1.115, 0.390],
+    handleWorldL: [0.235, 1.115, 0.390],
+    handleWorldR: [-0.235, 1.115, 0.390],
     footrestCenter: [0.0002, 0.1732, 0.7402],
     twistRotYRangeDeg: [-36, 36],
   },
@@ -130,7 +130,7 @@ export const CORE_STATION_SPECS = {
     seatCenterZ: 0.0005,
     pelvicPadFront: [0, 0.6549, -0.2252],
     footrestCenter: [-0.0001, 0.2551, 0.6038],
-    extensionRotXRangeDeg: [-42, 24],
+    extensionRotXRangeDeg: [-42, 56],
   },
   utilityBench: {
     seatTopY: 0.4713,
@@ -350,7 +350,6 @@ export function createCoreStationsModule(mats) {
 
   function syncAbCrunch(rig) {
     if (abCrunchExplicitDriven) {
-      abCrunchExplicitDriven = false;
       return;
     }
     if (!rig) return;
@@ -367,8 +366,8 @@ export function createCoreStationsModule(mats) {
     const ny = bnY / bnLen;
     const nz = bnZ / bnLen;
 
-    // Keep upper crunch pad (`half-depth = 0.059 m`) flush behind chest (`r = 0.118 m`) with ~8 mm margin
-    const backOffset = 0.184;
+    // Keep upper crunch pad (`half-depth = 0.059 m`) flush behind chest (`back skin = 0.078 m`)
+    const backOffset = 0.142;
     const ty = sp3.y + ny * backOffset;
     const tz = sp3.z + nz * backOffset;
     const targetAngle = Math.atan2(tz - abPivot.z, Math.max(0.08, ty - abPivot.y));
@@ -405,7 +404,6 @@ export function createCoreStationsModule(mats) {
 
   function syncRotaryTorso(rig) {
     if (rotaryExplicitDriven) {
-      rotaryExplicitDriven = false;
       return;
     }
     if (!rig) return;
@@ -456,16 +454,16 @@ export function createCoreStationsModule(mats) {
     const ny = backNormY / bnLen;
     const nz = backNormZ / bnLen;
 
-    // Exact tangent contact offset from upper thoracic center (`spine_03`, r=0.118m + roller r=0.064m + 4mm flush margin)
-    // so padded roller presses cleanly FLUSH against upper back across the ENTIRE arc (`p=0.00 -> 0.50`)!
-    const contactOffset = 0.186;
+    // Exact tangent contact offset from upper thoracic center (`spine_03` back skin ~0.076m + roller r = 0.065m)
+    // so padded roller presses FLUSH (0..14 mm gap & <=10 mm pen!) against the scapulae across the ENTIRE arc!
+    const contactOffset = 0.141;
     const ty = sp3.y + ny * contactOffset;
     const tz = sp3.z + nz * contactOffset;
-    const targetAngle = Math.atan2(tz - lbPivot.z, Math.max(0.05, ty - lbPivot.y));
+    const targetAngle = Math.atan2(tz - lbPivot.z, Math.max(0.04, ty - lbPivot.y));
     let rotX = targetAngle - lbRestAngle;
     while (rotX > Math.PI) rotX -= Math.PI * 2;
     while (rotX < -Math.PI) rotX += Math.PI * 2;
-    lowerBackArm.rotation.x = THREE.MathUtils.clamp(rotX, -42 * DEG, 44 * DEG);
+    lowerBackArm.rotation.x = THREE.MathUtils.clamp(rotX, -42 * DEG, 60 * DEG);
   }
 
   // ==========================================================================
@@ -532,18 +530,23 @@ export function createCoreStationsModule(mats) {
     _zAxis.crossVectors(_xAxis, _yAxis).normalize();
     _mat4.makeBasis(_xAxis, _yAxis, _zAxis);
     ezBarGroup.quaternion.setFromRotationMatrix(_mat4);
-    // Exact fp_ez_bar.glb local shaft camber Y(|X|):
-    //   inner grip valley (-0.045 m at |X| <= 0.21), outer grip crest (+0.034 m at |X| in [0.27..0.33]), straight sleeve (0 at |X| >= 0.38)
+    // Exact measured fp_ez_bar.glb mat_0 shaft camber Y(|X|):
+    //   center peak (+0.038 @ |X| <= 0.115), inner grip valley (-0.043 @ |X| in [0.145..0.205]),
+    //   outer grip crest (+0.033 @ |X| in [0.265..0.325]), straight sleeve (0 @ |X| >= 0.375)
     const halfSpan = gL.distanceTo(gR) * 0.5;
     let shaftLocalY = 0;
-    if (halfSpan <= 0.21) {
-      shaftLocalY = -0.045;
-    } else if (halfSpan < 0.27) {
-      shaftLocalY = THREE.MathUtils.lerp(-0.045, 0.034, (halfSpan - 0.21) / 0.06);
-    } else if (halfSpan <= 0.33) {
-      shaftLocalY = 0.034;
-    } else if (halfSpan < 0.38) {
-      shaftLocalY = THREE.MathUtils.lerp(0.034, 0, (halfSpan - 0.33) / 0.05);
+    if (halfSpan <= 0.115) {
+      shaftLocalY = 0.038;
+    } else if (halfSpan < 0.145) {
+      shaftLocalY = THREE.MathUtils.lerp(0.038, -0.043, (halfSpan - 0.115) / 0.03);
+    } else if (halfSpan <= 0.205) {
+      shaftLocalY = -0.043;
+    } else if (halfSpan < 0.265) {
+      shaftLocalY = THREE.MathUtils.lerp(-0.043, 0.033, (halfSpan - 0.205) / 0.06);
+    } else if (halfSpan <= 0.325) {
+      shaftLocalY = 0.033;
+    } else if (halfSpan < 0.375) {
+      shaftLocalY = THREE.MathUtils.lerp(0.033, 0, (halfSpan - 0.325) / 0.05);
     }
     ezBarGroup.position.addScaledVector(_yAxis, -shaftLocalY);
   }
@@ -595,7 +598,7 @@ export function createCoreStationsModule(mats) {
       ['R', ctx.dumbbells.right],
     ]) {
       const sock = rig.sockets?.[`hand.${side}`];
-      if (!sock || !db) continue;
+      if (!sock || !db || !db.visible) continue;
       sock.updateWorldMatrix(true, false);
       sock.getWorldPosition(_vA);
       if (db.position.distanceTo(_vA) > 0.05) {
@@ -626,6 +629,8 @@ export function createCoreStationsModule(mats) {
   function setActive(kind, ctx) {
     hideAll();
     ezBarGroup.userData.manualPose = false;
+    abCrunchExplicitDriven = false;
+    rotaryExplicitDriven = false;
 
     if (!CORE_STATION_KINDS.includes(kind)) {
       root.visible = false;
@@ -656,6 +661,8 @@ export function createCoreStationsModule(mats) {
       }
       if (kind === 'preacherBenchDumbbells' && ctx?.dumbbells) {
         ctx.dumbbells.group.visible = true;
+        ctx.dumbbells.left.visible = true;
+        ctx.dumbbells.right.visible = true;
         return preacherFrame;
       }
       if (kind === 'preacherBenchCable') {
@@ -699,6 +706,8 @@ export function createCoreStationsModule(mats) {
       utilityBenchGroup.visible = true;
       if (kind === 'utilityBenchDumbbells' && ctx?.dumbbells) {
         ctx.dumbbells.group.visible = true;
+        ctx.dumbbells.left.visible = true;
+        ctx.dumbbells.right.visible = true;
         return utilityBenchFrame;
       }
       if (kind === 'utilityBenchBarbell' && ctx?.powerRig) {
@@ -756,13 +765,13 @@ export function createCoreStationsModule(mats) {
       kind === 'preacherBenchCable'
     ) {
       const sp = CORE_STATION_SPECS.preacherBench;
-      // Seat cushion box
+      // Seat cushion box (margin accounts for pelvis capsule lowY = pelvis.y - 0.121 vs glute skin = pelvis.y - 0.088)
       boxes.push({
         name: 'preacherSeat',
         min: new THREE.Vector3(-0.19, 0.40, sp.seatZRange[0]),
         max: new THREE.Vector3(0.19, sp.seatTopY, sp.seatZRange[1]),
         checkKeys: ['pelvis'],
-        margin: 0.016,
+        margin: 0.036,
       });
 
       if (kind === 'preacherBenchBarbell' && ctx?.powerRig?.barbell) {
@@ -790,6 +799,7 @@ export function createCoreStationsModule(mats) {
           ['L', ctx.dumbbells.left],
           ['R', ctx.dumbbells.right],
         ]) {
+          if (!db.visible) continue;
           db.updateWorldMatrix(true, false);
           const headA = new THREE.Vector3(0, 0, 0.105).applyMatrix4(db.matrixWorld);
           const headB = new THREE.Vector3(0, 0, -0.105).applyMatrix4(db.matrixWorld);
@@ -836,7 +846,7 @@ export function createCoreStationsModule(mats) {
         min: new THREE.Vector3(-0.21, seatHollowY - 0.10, -0.19),
         max: new THREE.Vector3(0.21, seatHollowY, 0.19),
         checkKeys: ['pelvis'],
-        margin: 0.006,
+        margin: 0.036,
       });
       return { boxes, capsules };
     }
@@ -848,7 +858,7 @@ export function createCoreStationsModule(mats) {
         min: new THREE.Vector3(-0.21, seatHollowY - 0.08, -0.06),
         max: new THREE.Vector3(0.21, seatHollowY, 0.32),
         checkKeys: ['pelvis'],
-        margin: 0.006,
+        margin: 0.036,
       });
       return { boxes, capsules };
     }
@@ -860,7 +870,7 @@ export function createCoreStationsModule(mats) {
         min: new THREE.Vector3(-0.21, seatHollowY - 0.10, -0.19),
         max: new THREE.Vector3(0.21, seatHollowY, 0.19),
         checkKeys: ['pelvis'],
-        margin: 0.006,
+        margin: 0.036,
       });
       return { boxes, capsules };
     }
@@ -877,7 +887,7 @@ export function createCoreStationsModule(mats) {
         min: new THREE.Vector3(-sp.seatHalfWidth, sp.seatTopY - 0.09, sp.seatZRange[0]),
         max: new THREE.Vector3(sp.seatHalfWidth, sp.seatTopY, sp.seatZRange[1]),
         checkKeys: ['pelvis'],
-        margin: 0.006,
+        margin: 0.036,
       });
       if (kind === 'utilityBenchBarbell' && ctx?.powerRig?.barbell) {
         const bp = ctx.powerRig.barbell.position;
@@ -904,6 +914,7 @@ export function createCoreStationsModule(mats) {
           ['L', ctx.dumbbells.left],
           ['R', ctx.dumbbells.right],
         ]) {
+          if (!db.visible) continue;
           db.updateWorldMatrix(true, false);
           const headA = new THREE.Vector3(0, 0, 0.105).applyMatrix4(db.matrixWorld);
           const headB = new THREE.Vector3(0, 0, -0.105).applyMatrix4(db.matrixWorld);
@@ -945,7 +956,7 @@ export function createCoreStationsModule(mats) {
           topY: sp.seatTopY,
           zRange: [sp.seatZRange[0] - 0.06, sp.seatZRange[1] + 0.06],
           bodyKeys: ['pelvis'],
-          margin: 0.006,
+          margin: 0.036,
         },
       };
       if (kind === 'preacherBenchBarbell' && ctx?.powerRig?.barbell) {
@@ -977,7 +988,7 @@ export function createCoreStationsModule(mats) {
           topY: 0.510,
           zRange: [-0.24, 0.22],
           bodyKeys: ['pelvis'],
-          margin: 0.006,
+          margin: 0.036,
         },
       };
     }
@@ -989,7 +1000,7 @@ export function createCoreStationsModule(mats) {
           topY: 0.484,
           zRange: [-0.10, 0.36],
           bodyKeys: ['pelvis'],
-          margin: 0.006,
+          margin: 0.036,
         },
       };
     }
@@ -1001,7 +1012,7 @@ export function createCoreStationsModule(mats) {
           topY: 0.510,
           zRange: [-0.22, 0.22],
           bodyKeys: ['pelvis'],
-          margin: 0.006,
+          margin: 0.036,
         },
       };
     }
@@ -1014,6 +1025,7 @@ export function createCoreStationsModule(mats) {
     ) {
       const sp = CORE_STATION_SPECS.utilityBench;
       // Backrest plane normal pointing forward (+Z) and slightly upward (+Y) at 80° backrest pitch
+      // Margins account for anatomical capsule overshoot (pelvis lowY = -0.121 vs skin -0.086; chest r=0.118 vs back skin 0.076)
       const backAngle = sp.backrestAngleDeg * DEG;
       const profile = {
         supportPlane: [
@@ -1022,7 +1034,7 @@ export function createCoreStationsModule(mats) {
             topY: sp.seatTopY,
             zRange: [sp.seatZRange[0] - 0.06, sp.seatZRange[1] + 0.06],
             bodyKeys: ['pelvis'],
-            margin: 0.016,
+            margin: 0.036,
           },
           {
             type: 'inclined',
@@ -1030,7 +1042,7 @@ export function createCoreStationsModule(mats) {
             normal: [0, Math.cos(backAngle), Math.sin(backAngle)],
             yRange: [sp.backrestBotY, sp.backrestTopY + 0.02],
             bodyKeys: ['midTorso', 'chest'],
-            margin: 0.018,
+            margin: 0.048,
           },
         ],
       };
@@ -1040,7 +1052,8 @@ export function createCoreStationsModule(mats) {
     return null;
   }
 
-  function getAuditMeta(kind) {
+  function getAuditMeta(kind, ctx) {
+    const hasRightDB = !ctx?.dumbbells?.right || ctx.dumbbells.right.visible !== false;
     switch (kind) {
       case 'preacherBenchBarbell':
         return {
@@ -1070,7 +1083,9 @@ export function createCoreStationsModule(mats) {
             { body: 'upperArm.L', targetParts: ['CS_PreacherBenchFrame::mat_2'], maxDistMm: 22, label: 'left upper arm on 45° pad' },
             { body: 'upperArm.R', targetParts: ['CS_PreacherBenchFrame::mat_2'], maxDistMm: 22, label: 'right upper arm on 45° pad' },
             { body: 'hand.L', targetParts: ['Dumbbell.L::mat_7'], maxDistMm: 20, label: 'left hand on dumbbell' },
-            { body: 'hand.R', targetParts: ['Dumbbell.R::mat_7'], maxDistMm: 20, label: 'right hand on dumbbell' },
+            ...(hasRightDB
+              ? [{ body: 'hand.R', targetParts: ['Dumbbell.R::mat_7'], maxDistMm: 20, label: 'right hand on dumbbell' }]
+              : []),
           ],
           movingParts: [],
         };
@@ -1195,7 +1210,9 @@ export function createCoreStationsModule(mats) {
           contactTargets: [
             { body: 'pelvis', targetParts: ['CS_UtilityBenchFrame::mat_6'], maxDistMm: 24, label: 'utility bench seat' },
             { body: 'hand.L', targetParts: ['Dumbbell.L::mat_7'], maxDistMm: 20, label: 'left hand on dumbbell' },
-            { body: 'hand.R', targetParts: ['Dumbbell.R::mat_7'], maxDistMm: 20, label: 'right hand on dumbbell' },
+            ...(hasRightDB
+              ? [{ body: 'hand.R', targetParts: ['Dumbbell.R::mat_7'], maxDistMm: 20, label: 'right hand on dumbbell' }]
+              : []),
           ],
           movingParts: [],
         };

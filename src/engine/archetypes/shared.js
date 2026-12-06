@@ -59,7 +59,68 @@ export const ARCH_HAND_Q = {
     L: HumanBodyRig.makeHandAnchorQuat('L', new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, 1)),
     R: HumanBodyRig.makeHandAnchorQuat('R', new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1)),
   },
+  // Supinated (underhand) barbell/EZ-bar bent-over row grip
+  rowUnder: {
+    L: HumanBodyRig.makeHandAnchorQuat('L', new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0.48, 0.88)),
+    R: HumanBodyRig.makeHandAnchorQuat('R', new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0.48, 0.88)),
+  },
+  // High-elbow Olympic front-rack barbell grip (palms up-forward supporting bar, aligned with forearm)
+  frontRack: {
+    L: HumanBodyRig.makeHandAnchorQuat('L', new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0.52, 0.85)),
+    R: HumanBodyRig.makeHandAnchorQuat('R', new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0.52, 0.85)),
+  },
 };
+
+export const EZ_BAR_KINDS = new Set([
+  'ezBar',
+  'ezBarBench',
+  'ezBarIncline',
+  'ezBarDecline',
+  'preacherBenchEzBar',
+  'utilityBenchEzBar',
+  'stabilityBallEzBar',
+]);
+
+export const BAR_EQUIP_KINDS = new Set([
+  'freeBarbell',
+  'benchPress',
+  'benchFlatBarbell',
+  'benchInclinePress',
+  'benchDeclinePress',
+  'squatRack',
+  'deadliftPlatform',
+  'floorMatBarbell',
+  'preacherBenchBarbell',
+  'utilityBenchBarbell',
+  ...EZ_BAR_KINDS,
+]);
+
+export function isEzBarEquipment(kind) {
+  return EZ_BAR_KINDS.has(kind);
+}
+
+export function isBarEquipment(kind) {
+  return BAR_EQUIP_KINDS.has(kind);
+}
+
+/**
+ * Natural relaxed vertical hanging arm pose (bind pose already includes ~10 deg shoulder
+ * abduction + ~11 deg forearm carry angle, so small positive offsets keep BOTH resting
+ * arms hanging vertically & symmetrically in 3/4 view without any ~45 deg wing flare!).
+ */
+export const REST_ARM_POSE = Object.freeze({
+  flexion: 1,
+  abduction: 2,
+  internalRot: 0,
+  elbowFlex: 5,
+  pronation: 85,
+  wristFlex: 0,
+  grip: 0.15,
+});
+
+export function makeRestArmPose(overrides = {}) {
+  return { ...REST_ARM_POSE, ...overrides };
+}
 
 export const FLAT_PALM_LOCAL = new THREE.Vector3(0, 0.055, 0.020);
 
@@ -72,6 +133,11 @@ const _tmpZ = new THREE.Vector3();
 const _tmpQuat = new THREE.Quaternion();
 const _tmpQuatOff = new THREE.Quaternion();
 const _tmpMat4 = new THREE.Matrix4();
+const _ikWrist = new THREE.Vector3();
+const _ikSh = new THREE.Vector3();
+const _ikDelta = new THREE.Vector3();
+const _ikOff = new THREE.Vector3();
+const DEG = Math.PI / 180;
 
 /**
  * C-infinity smooth 0 -> 1 -> 0 cosine wave across cycle01 in [0, 1).
@@ -88,6 +154,7 @@ export function syncPropToHand(rig, side, propMesh, rotEuler = null, localOffset
   if (!propMesh) return;
   const sock = rig.sockets[`hand.${side}`];
   if (!sock) return;
+  propMesh.visible = true;
   sock.updateWorldMatrix(true, false);
   sock.getWorldPosition(_tmpPosA);
   sock.getWorldQuaternion(_tmpQuat);
@@ -196,17 +263,65 @@ export function groundSeatedFeet(
 }
 
 /**
- * Standardized closed-form machine handle IK wrapper with safe biomechanical limits
- * (elbowBend <= 106 deg, upperarmTwist <= 46 deg) so Wave 2 machine packs stay clean.
+ * Standardized closed-form machine handle IK wrapper with raised physiological elbow-bend
+ * ceiling (`maxBendDeg: 113`, safely inside the 114 deg anti-self-clipping gate) plus
+ * C1-smooth anatomical scapular retraction/protraction assist so retracted handles stay
+ * firmly locked in the palm without exceeding safe elbow bend or causing motion stutters.
  */
 export function solveMachineHandleIK(rig, side, handleWorldPos, handQuat, elbowPoleWorld, opts = {}) {
-  return rig.solveAnchoredHandIK(side, handleWorldPos, handQuat, elbowPoleWorld, {
+  const merged = {
     clavicleElevate: 0,
     clavicleProtract: 0,
     grip: 1.0,
-    maxBendDeg: 106,
+    maxBendDeg: 113,
     maxTwistDeg: 46,
     fixedInWorld: false,
     ...opts,
-  });
+  };
+
+  // Raise default maxBendDeg from legacy 106 -> 113 (strictly inside 114 deg anti-clipping gate)
+  // while preserving explicit low overrides (< 106 deg) and any caller-specified ceiling > 113 deg.
+  if (opts.maxBendDeg === undefined) {
+    merged.maxBendDeg = 113;
+  } else if (opts.maxBendDeg >= 106 && opts.maxBendDeg < 113 && !opts.strictMaxBend) {
+    merged.maxBendDeg = 113;
+  }
+
+  // C1-smooth physiological scapular retraction assist ONLY when a retracted handle is closer
+  // than the >=108 deg elbow-bend reach envelope (preserves low-bend explicit callers like band_core_crunch!).
+  if (!merged.fixedInWorld && merged.maxBendDeg >= 108 && rig?.metrics) {
+    const sgn = side === 'L' ? 1 : -1;
+    const localOff = merged.localAnchorOffset || rig.gripLocalOffset;
+    _ikOff.copy(localOff).applyQuaternion(handQuat);
+    _ikWrist.copy(handleWorldPos).sub(_ikOff);
+
+    rig.rotateBoneAnat(`clavicle.${side}`, 0, -sgn * merged.clavicleProtract, sgn * merged.clavicleElevate);
+    rig.root.updateMatrixWorld(true);
+    rig.getBoneWorldPosition(`upperarm.${side}`, _ikSh);
+
+    const L1 = rig.metrics.upperArmLen;
+    const L2 = rig.metrics.forearmLen;
+    const physMin = Math.sqrt(
+      Math.max(0.0004, L1 * L1 + L2 * L2 - 2 * L1 * L2 * Math.cos((180 - merged.maxBendDeg) * DEG))
+    );
+    const rawDist = _ikSh.distanceTo(_ikWrist);
+
+    if (rawDist > 1e-4 && rawDist < physMin + 0.04) {
+      const eps = 0.030;
+      const shortRaw = physMin - rawDist;
+      const shortExcess = Math.max(0, 0.5 * (shortRaw + Math.sqrt(shortRaw * shortRaw + eps * eps)) - 0.5 * eps);
+
+      if (shortExcess > 0.001) {
+        _ikDelta.subVectors(_ikSh, _ikWrist).divideScalar(rawDist);
+        const degScale = (180 / Math.PI) / 0.165;
+        const addProt = 15 * Math.tanh((_ikDelta.z * shortExcess * degScale) / 15);
+        const addElev = 10 * Math.tanh((_ikDelta.y * shortExcess * degScale) / 10);
+        merged.clavicleProtract = THREE.MathUtils.clamp(merged.clavicleProtract + addProt, -24, 24);
+        merged.clavicleElevate = THREE.MathUtils.clamp(merged.clavicleElevate + addElev, -14, 24);
+      }
+    }
+  }
+
+  return rig.solveAnchoredHandIK(side, handleWorldPos, handQuat, elbowPoleWorld, merged);
 }
+

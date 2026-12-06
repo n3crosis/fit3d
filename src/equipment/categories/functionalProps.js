@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mountGlbLazy, orientSegmentMesh } from '../equipmentLoader.js';
+import { syncKettlebells } from './freeWeights.js';
 
 /**
  * Technogym Functional Props Equipment Category Module (Wave 1 — `eq-functional-props`)
@@ -153,6 +154,8 @@ export const FUNCTIONAL_PROP_KINDS = [
   'tireFlip',
   'weightPlate',
   'weightPlateMat',
+  'kettlebellSingle',
+  'kettlebellDouble',
 ];
 
 const _vA = new THREE.Vector3();
@@ -392,9 +395,11 @@ function buildProceduralBandSystem(mats) {
   const segBase = makeCylinderSegment(r * 0.9, bandMat, 'FP_BandStrandBase');
   const segLoop2 = makeCylinderSegment(r * 0.9, bandMat, 'FP_BandStrandLoop2');
 
-  // Compact grip cuffs at hand attachment points
-  const gripL = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.11, 10), handleMat);
-  const gripR = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.11, 10), handleMat);
+  // Compact D-handle grip bars oriented along local X (matching hand socket bar axis inside closed palm!)
+  const gripGeo = new THREE.CylinderGeometry(0.014, 0.014, 0.11, 10);
+  gripGeo.rotateZ(Math.PI / 2);
+  const gripL = new THREE.Mesh(gripGeo, handleMat);
+  const gripR = new THREE.Mesh(gripGeo, handleMat);
   gripL.name = 'FP_BandHandleL';
   gripR.name = 'FP_BandHandleR';
 
@@ -641,12 +646,21 @@ export function createFunctionalPropsModule(mats) {
       root.visible = false;
       return null;
     }
+
+    if (kind === 'kettlebellSingle' || kind === 'kettlebellDouble') {
+      root.visible = false;
+      if (ctx?.kettlebells?.single) ctx.kettlebells.single.userData.hangMode = 'gravity';
+      if (ctx?.kettlebells?.left) ctx.kettlebells.left.userData.kbMode = 'auto';
+      if (ctx?.kettlebells?.right) ctx.kettlebells.right.userData.kbMode = 'auto';
+      return ctx?.kettlebells?.group || root;
+    }
+
     root.visible = true;
 
     // Reset default grounded placements cleanly on every mode switch
     stabilityBall.position.set(0, 0, 0);
     bosuBall.position.set(0, 0, 0);
-    foamRoller.position.set(0, 0, 0);
+    foamRoller.position.set(0, 0.002, 0);
     plyoBox.position.set(0, 0, 0);
     stabilityBall.userData.activeVariant = null;
     bosuBall.userData.activeVariant = null;
@@ -658,6 +672,12 @@ export function createFunctionalPropsModule(mats) {
     trapBar.userData.manualPose = false;
     medicineBall.userData.manualPose = false;
     weightPlate.userData.manualPose = false;
+    bands.group.userData.anchorSide = 1;
+    bands.group.userData.underFootMode = 'both';
+    bands.group.userData.oneArmSide = null;
+    bands.group.userData.isPullup = false;
+    bands.group.userData.showMat = false;
+    ropes.group.userData.jumpCycle = 0;
 
     if (kind === 'ezBar' || kind === 'ezBarBench' || kind === 'ezBarIncline' || kind === 'ezBarDecline') {
       ezBar.visible = true;
@@ -759,7 +779,8 @@ export function createFunctionalPropsModule(mats) {
             : kind === 'bandAnchorHigh'
               ? FP_CONSTANTS.bands.highAnchorY
               : FP_CONSTANTS.bands.midAnchorY;
-        bands.ringMesh.position.y = ay;
+        bands.anchorPost.position.set(0, 0, FP_CONSTANTS.bands.anchorZ);
+        bands.ringMesh.position.set(0, ay, -0.045);
         bands.anchorWorld.set(0, ay, FP_CONSTANTS.bands.anchorZ - 0.045);
       }
       return bands.group;
@@ -853,17 +874,33 @@ export function createFunctionalPropsModule(mats) {
     medicineBall.quaternion.setFromRotationMatrix(_mat4);
   }
 
-  function syncWeightPlate(rig) {
+  function syncWeightPlate(rig, ctx) {
     if (weightPlate.userData.manualPose) return;
     const gL = rig.getGripWorldPosition('L', _vA);
     const gR = rig.getGripWorldPosition('R', _vB);
     const span = gL.distanceTo(gR);
 
-    // If athlete is in plank (hands near floor), rest plate flat cleanly flush on upper back (chest r=0.118 + plate half=0.014 -> +0.144)
+    // Show Technogym floor mat beneath seated Russian Twist weight-plate exercises (`0846`)
+    if (weightPlate.userData.activeVariant === 'russian_twist' && ctx?.floorMat) {
+      ctx.floorMat.group.visible = true;
+      ctx.floorMat.group.rotation.y = 0;
+      ctx.floorMat.group.position.z = 0;
+    }
+
+    // If athlete is in plank (hands near floor), rest plate FLUSH & parallel along the live thoracic upper-back slope (`2135`)!
     if (gL.y < 0.18 && gR.y < 0.18) {
-      const sp = rig.getBoneWorldPosition('spine_03', _vC);
-      weightPlate.position.set(sp.x, sp.y + 0.144, sp.z);
-      weightPlate.rotation.set(Math.PI / 2, 0, 0);
+      const s2 = rig.getBoneWorldPosition('spine_02', _vC);
+      const s3 = rig.getBoneWorldPosition('spine_03', _vD);
+      const mid = _vE.lerpVectors(s2, s3, 0.45);
+      const dz = Math.max(0.01, s3.z - s2.z);
+      const dy = s3.y - s2.y;
+      const slope = Math.atan2(dy, dz);
+      // Normal pointing straight out of posterior upper back: (-sin(slope), cos(slope)) in (Z, Y)
+      const nY = Math.cos(slope);
+      const nZ = -Math.sin(slope);
+      // Thoracic dorsal skin + plate half thickness = 0.120m -> sweet spot flush (gap <= 12mm, pen <= 12mm)!
+      weightPlate.position.set(mid.x, mid.y + nY * 0.120, mid.z + nZ * 0.120);
+      weightPlate.rotation.set(Math.PI / 2 - slope, 0, 0);
       return;
     }
 
@@ -875,6 +912,23 @@ export function createFunctionalPropsModule(mats) {
     } else {
       _xAxis.set(1, 0, 0);
     }
+
+    if (
+      weightPlate.userData.activeVariant === 'svend_press' ||
+      weightPlate.userData.activeVariant === 'cossack_squat'
+    ) {
+      // Strictly VERTICAL upright plate squeezed cleanly between both palms in front of chest!
+      _yAxis.set(0, 1, 0);
+      _yAxis.addScaledVector(_xAxis, -_yAxis.dot(_xAxis));
+      if (_yAxis.lengthSq() < 1e-4) _yAxis.set(0, 1, 0);
+      _yAxis.normalize();
+      _zAxis.crossVectors(_xAxis, _yAxis).normalize();
+      _yAxis.crossVectors(_zAxis, _xAxis).normalize();
+      _mat4.makeBasis(_xAxis, _yAxis, _zAxis);
+      weightPlate.quaternion.setFromRotationMatrix(_mat4);
+      return;
+    }
+
     const shL = rig.getBoneWorldPosition('upperarm.L', _vC);
     const shR = rig.getBoneWorldPosition('upperarm.R', _vD);
     _vE.addVectors(shL, shR).multiplyScalar(0.5);
@@ -900,7 +954,7 @@ export function createFunctionalPropsModule(mats) {
     }
   }
 
-  function syncBands(rig, kind) {
+  function syncBands(rig, kind, ctx) {
     const gL = rig.getGripWorldPosition('L', _vA);
     const gR = rig.getGripWorldPosition('R', _vB);
 
@@ -910,6 +964,30 @@ export function createFunctionalPropsModule(mats) {
     bands.segLoop2.visible = false;
     bands.gripL.visible = false;
     bands.gripR.visible = false;
+
+    if (bands.group.userData.showMat && ctx?.floorMat) {
+      ctx.floorMat.group.visible = true;
+      ctx.floorMat.group.rotation.y = 0;
+      ctx.floorMat.group.position.z = 0;
+    }
+
+    // Band-Assisted Pull-Up (`0970`): show overhead Technogym pull-up rig + yellow band looping from bar under knees!
+    if (kind === 'bandAnchorHigh' && bands.group.userData.isPullup) {
+      bands.anchorPost.visible = false;
+      if (ctx?.pullupRig) ctx.pullupRig.group.visible = true;
+      const knL = rig.getBoneWorldPosition('shin.L', _vC);
+      const knR = rig.getBoneWorldPosition('shin.R', _vD);
+      const barL = _vE.set(0.14, 2.18, 0.16);
+      const barR = _vF.set(-0.14, 2.18, 0.16);
+      const underKneeL = knL.clone();
+      const underKneeR = knR.clone();
+      underKneeL.y -= 0.055;
+      underKneeR.y -= 0.055;
+      orientSegmentMesh(bands.segL, barL, underKneeL);
+      orientSegmentMesh(bands.segR, barR, underKneeR);
+      orientSegmentMesh(bands.segBase, underKneeL, underKneeR);
+      return;
+    }
 
     if (kind === 'bandTwoHand') {
       orientSegmentMesh(bands.segL, gL, gR);
@@ -932,15 +1010,15 @@ export function createFunctionalPropsModule(mats) {
       const spanLen = spanVec.length();
       if (spanLen > 0.12) {
         spanVec.divideScalar(spanLen);
-        const trim = 0.036; // wraps snugly around lower-shin ankle surface (r=0.046 m) -> <= 18 mm contact!
+        const trim = 0.022; // wraps snugly around lower-shin ankle surface (r=0.046 m) -> <= 15 mm contact!
         _vC.copy(_vA).addScaledVector(spanVec, -trim);
         _vD.copy(_vB).addScaledVector(spanVec, trim);
         _vE.copy(_vC);
         _vF.copy(_vD);
-        _vC.z += 0.042;
-        _vD.z += 0.042;
-        _vE.z -= 0.042;
-        _vF.z -= 0.042;
+        _vC.z += 0.036;
+        _vD.z += 0.036;
+        _vE.z -= 0.036;
+        _vF.z -= 0.036;
         orientSegmentMesh(bands.segBase, _vC, _vD);
         orientSegmentMesh(bands.segLoop2, _vE, _vF);
       }
@@ -948,16 +1026,57 @@ export function createFunctionalPropsModule(mats) {
     }
 
     if (kind === 'bandUnderFoot') {
-      const fL = rig.getBoneWorldPosition('foot.L', _vC);
-      const fR = rig.getBoneWorldPosition('foot.R', _vD);
-      // Emerge cleanly from OUTER FOREFOOT edge (+X/-X lateral & +Z anterior) so bands stay 100% clear of shins, thighs & forearms!
-      fL.set(fL.x + 0.125, FP_CONSTANTS.bands.underFootY, fL.z + 0.195);
-      fR.set(fR.x - 0.125, FP_CONSTANTS.bands.underFootY, fR.z + 0.195);
-      _vE.set(gL.x + 0.032, gL.y, gL.z + 0.055);
-      _vF.set(gR.x - 0.032, gR.y, gR.z + 0.055);
-      orientSegmentMesh(bands.segL, fL, _vE);
-      orientSegmentMesh(bands.segR, fR, _vF);
-      orientSegmentMesh(bands.segBase, fL, fR);
+      const ftL = rig.getBoneWorldPosition('foot.L', _vC);
+      const toL = rig.getBoneWorldPosition('toes.L', _vE);
+      const ftR = rig.getBoneWorldPosition('foot.R', _vD);
+      const toR = rig.getBoneWorldPosition('toes.R', _vF);
+
+      // Exact planted foot-arch midpoints cleanly UNDER each sole (zero floating 25 cm air kink!)
+      const archL = new THREE.Vector3(
+        THREE.MathUtils.lerp(ftL.x, toL.x, 0.52),
+        0.008,
+        THREE.MathUtils.lerp(ftL.z, toL.z, 0.52)
+      );
+      const archR = new THREE.Vector3(
+        THREE.MathUtils.lerp(ftR.x, toR.x, 0.52),
+        0.008,
+        THREE.MathUtils.lerp(ftR.z, toR.z, 0.52)
+      );
+
+      if (bands.group.userData.underFootMode === 'front_foot') {
+        // Single-leg split squat (`0987`): pin band cleanly under the front planted left foot arch!
+        const outerL = archL.clone().add(new THREE.Vector3(0.045, 0.002, 0.0));
+        const innerL = archL.clone().add(new THREE.Vector3(-0.045, 0.002, 0.0));
+        orientSegmentMesh(bands.segBase, innerL, outerL);
+        if (bands.group.userData.oneArmSide === 'R') {
+          orientSegmentMesh(bands.segR, innerL, gR);
+          orientSegmentMesh(bands.segL, outerL, gR);
+          bands.gripR.visible = true;
+          attachToHandSocket(rig, 'R', bands.gripR);
+        } else if (bands.group.userData.oneArmSide === 'L') {
+          orientSegmentMesh(bands.segL, outerL, gL);
+          orientSegmentMesh(bands.segR, innerL, gL);
+          bands.gripL.visible = true;
+          attachToHandSocket(rig, 'L', bands.gripL);
+        } else {
+          orientSegmentMesh(bands.segL, outerL, gL);
+          orientSegmentMesh(bands.segR, innerL, gR);
+          bands.gripL.visible = true;
+          bands.gripR.visible = true;
+          attachToHandSocket(rig, 'L', bands.gripL);
+          attachToHandSocket(rig, 'R', bands.gripR);
+        }
+        return;
+      }
+
+      // Bilateral under-foot band (`0968`, `0997`, `0977`):
+      // Pin flat across floor right under BOTH foot arches, emerging snugly from each outer foot edge
+      // cleanly up to each hand handle (zero body/deltoid slicing, zero floating U-bend!)
+      const edgeL = new THREE.Vector3(archL.x + 0.048, 0.010, archL.z + 0.015);
+      const edgeR = new THREE.Vector3(archR.x - 0.048, 0.010, archR.z + 0.015);
+      orientSegmentMesh(bands.segBase, edgeL, edgeR);
+      orientSegmentMesh(bands.segL, edgeL, gL);
+      orientSegmentMesh(bands.segR, edgeR, gR);
       bands.gripL.visible = true;
       bands.gripR.visible = true;
       attachToHandSocket(rig, 'L', bands.gripL);
@@ -966,6 +1085,19 @@ export function createFunctionalPropsModule(mats) {
     }
 
     // bandAnchorLow / bandAnchorMid / bandAnchorHigh
+    const anchorSide = bands.group.userData.anchorSide ?? 1; // +1 front (+Z), -1 rear (-Z), 'side' lateral (+X for Pallof Press!)
+    bands.anchorPost.visible = true;
+    if (anchorSide === 'side') {
+      bands.anchorPost.position.set(0.96, 0, 0.24);
+      bands.ringMesh.position.set(-0.045, 1.18, 0);
+      bands.anchorWorld.set(0.915, 1.18, 0.24);
+    } else {
+      bands.anchorPost.position.set(0, 0, anchorSide * FP_CONSTANTS.bands.anchorZ);
+      bands.ringMesh.position.set(0, bands.anchorWorld.y, -anchorSide * 0.045);
+      bands.anchorWorld.x = 0;
+      bands.anchorWorld.z = anchorSide * (FP_CONSTANTS.bands.anchorZ - 0.045);
+    }
+
     const anchor = bands.anchorWorld;
     orientSegmentMesh(bands.segL, anchor, gL);
     orientSegmentMesh(bands.segR, anchor, gR);
@@ -988,43 +1120,61 @@ export function createFunctionalPropsModule(mats) {
 
     if (kind === 'stretchStrap') {
       // Connect twin taut yellow stretch straps cleanly from left/right hands directly around balls of feet!
-      const fL = rig.getBoneWorldPosition('toes.L', _vC);
-      const fR = rig.getBoneWorldPosition('toes.R', _vD);
-      fL.x += 0.02;
-      fR.x -= 0.02;
-      orientSegmentMesh(ropes.strapSegL, gL, fL);
-      orientSegmentMesh(ropes.strapSegR, gR, fR);
+      const ftL = rig.getBoneWorldPosition('foot.L', _vC);
+      const toL = rig.getBoneWorldPosition('toes.L', _vE);
+      const ftR = rig.getBoneWorldPosition('foot.R', _vD);
+      const toR = rig.getBoneWorldPosition('toes.R', _vF);
+      const ballL = _vC.lerpVectors(ftL, toL, 0.62);
+      const ballR = _vD.lerpVectors(ftR, toR, 0.62);
+      orientSegmentMesh(ropes.strapSegL, gL, ballL);
+      orientSegmentMesh(ropes.strapSegR, gR, ballR);
       return;
     }
 
     // Mount tapered Drive rope handles into L/R hands
     attachToHandSocket(rig, 'L', ropes.handleL);
     attachToHandSocket(rig, 'R', ropes.handleR);
+    if (kind === 'jumpRope') {
+      // Rotate speed-rope handles cleanly across palms so tapered rope-exit tips point OUTWARD laterally (±X)!
+      ropes.handleL.quaternion.multiply(_quat.setFromEuler(new THREE.Euler(0, Math.PI / 2, 0)));
+      ropes.handleR.quaternion.multiply(_quat.setFromEuler(new THREE.Euler(0, -Math.PI / 2, 0)));
+    }
     ropes.handleL.updateWorldMatrix(true, false);
     ropes.handleR.updateWorldMatrix(true, false);
 
-    // Exact rope-exit tips at local Z = +0.085 m
+    // Exact rope-exit tips at local Z = +0.089 m
     const tipL = _vC.set(0, 0, FP_CONSTANTS.ropeHandle.tipLocalZ).applyMatrix4(ropes.handleL.matrixWorld);
     const tipR = _vD.set(0, 0, FP_CONSTANTS.ropeHandle.tipLocalZ).applyMatrix4(ropes.handleR.matrixWorld);
 
     if (kind === 'jumpRope') {
-      // Smooth catenary jump-rope arc sweeping cleanly around the athlete driven by pelvis hop height
-      const pelv = rig.getBoneWorldPosition('pelvis', _vE);
-      const jumpLift = THREE.MathUtils.clamp((pelv.y - 0.90) / 0.14, 0, 1);
-      const arcAngle = jumpLift * Math.PI * 2;
+      // Full smooth 360-degree dynamic jump-rope orbit driven by `ropes.group.userData.jumpCycle`:
+      //   c = 0.00 -> rope sweeps cleanly UNDER lifted feet (y = 0.012 m, z = 0.00 m, ZERO leg clip!)
+      //   c = 0.25 -> rope arcs cleanly FAR IN FRONT of torso/legs (z = +0.92 m!)
+      //   c = 0.50 -> rope arcs HIGH OVERHEAD (y = 2.12 m, z = 0.00 m!)
+      //   c = 0.75 -> rope arcs cleanly FAR BEHIND body (z = -0.92 m!)
+      const c = ropes.group.userData.jumpCycle || 0;
+      const arcAngle = c * Math.PI * 2;
+      const cosA = Math.cos(arcAngle); // +1 under feet, -1 overhead
+      const sinA = Math.sin(arcAngle); // +1 in front, -1 behind
       const N = ropes.jumpSegs.length;
       const prev = new THREE.Vector3();
       const curr = new THREE.Vector3();
+      const midY = (tipL.y + tipR.y) * 0.5;
+      const midZ = (tipL.z + tipR.z) * 0.5;
+      // Vertical radius clears BOTH feet below (midY - 0.94 -> 0.012 m) AND head above (midY + 1.15 -> 2.12 m)!
+      const vertRadius = cosA >= 0 ? Math.max(0.86, midY - 0.014) : 1.14;
+      const zRadius = 0.88;
+      // Slight lateral outward bow near hips/thighs guarantees 100% clearance from legs at EVERY angle!
+      const sideBow = 0.14;
+
       for (let i = 0; i <= N; i++) {
         const t = i / N;
         const sag = Math.sin(t * Math.PI);
-        const bx = THREE.MathUtils.lerp(tipL.x, tipR.x, t);
-        const by = THREE.MathUtils.lerp(tipL.y, tipR.y, t);
-        const bz = THREE.MathUtils.lerp(tipL.z, tipR.z, t);
-        const radius = 0.92;
-        const yOff = -Math.cos(arcAngle) * radius * sag;
-        const zOff = Math.sin(arcAngle) * radius * sag;
-        curr.set(bx, Math.max(0.012, by + yOff), bz + zOff);
+        const bowSign = Math.sin(t * Math.PI * 2); // + near L (t<0.5), - near R (t>0.5)
+        const bx = THREE.MathUtils.lerp(tipL.x, tipR.x, t) + sideBow * bowSign * (0.4 + 0.6 * Math.abs(cosA));
+        const by = THREE.MathUtils.lerp(tipL.y, tipR.y, t) - cosA * vertRadius * sag;
+        const bz = THREE.MathUtils.lerp(tipL.z, tipR.z, t) + sinA * zRadius * sag;
+        curr.set(bx, Math.max(0.010, by), bz);
         if (i > 0) orientSegmentMesh(ropes.jumpSegs[i - 1], prev, curr);
         prev.copy(curr);
       }
@@ -1066,10 +1216,6 @@ export function createFunctionalPropsModule(mats) {
 
     if (kind === 'tireFlip') {
       // Exact grounded rigid pivot around far edge (Z = farZ, Y = 0):
-      // Near top rim grip point (xLocal=±0.28, yLocal=0.32, zLocal=-0.42) moves along:
-      //   worldY(tilt) = (r - zLocal)*sin(tilt) + yLocal*cos(tilt) = 0.98*sin(tilt) + 0.32*cos(tilt)
-      //   = 1.03092 * sin(tilt + 0.31559)
-      // Solving analytically for tilt keeps BOTH palms <= 5 mm locked to the real pivoting tire rim!
       const avgY = (gL.y + gR.y) * 0.5;
       const r = FP_CONSTANTS.tireHammer.tireOuterR;
       const farZ = FP_CONSTANTS.tireHammer.tireCenterZ + r;
@@ -1083,8 +1229,7 @@ export function createFunctionalPropsModule(mats) {
       return;
     }
 
-    // tireHammer: ALWAYS orient deterministically from right hand (handle butt) -> left hand (hammerhead)
-    // so the steel head ALWAYS leads forward toward the tire and never flips backward into the right arm!
+    // tireHammer: orient deterministically from right hand (handle butt) -> left hand (toward steel head)
     _yAxis.subVectors(gL, gR);
     if (_yAxis.lengthSq() < 1e-4) _yAxis.set(0, 0.7, 0.7);
     _yAxis.normalize();
@@ -1096,27 +1241,34 @@ export function createFunctionalPropsModule(mats) {
     _zAxis.crossVectors(_xAxis, _yAxis).normalize();
     _mat4.makeBasis(_xAxis, _yAxis, _zAxis);
 
-    // Position handle butt (local y = -0.35 m) strictly at right hand gR so ZERO excess tail pokes back into forearm.R!
+    // Position handle butt (local y = -0.35 m) strictly at right hand gR so BOTH hands sit strictly on shaft!
     tireHammer.hammerGroup.position.copy(gR).addScaledVector(_yAxis, 0.35);
     tireHammer.hammerGroup.quaternion.setFromRotationMatrix(_mat4);
   }
 
-  function sync(rig, kind) {
+  function sync(rig, kind, ctx) {
     if (!rig) return;
-    if (kind === 'ezBar' || kind === 'ezBarBench' || kind === 'ezBarIncline' || kind === 'ezBarDecline') {
+    if (kind === 'kettlebellSingle' || kind === 'kettlebellDouble') {
+      syncKettlebells(rig, kind, ctx);
+    } else if (kind === 'ezBar' || kind === 'ezBarBench' || kind === 'ezBarIncline' || kind === 'ezBarDecline') {
       syncEzBar(rig);
     } else if (kind === 'stabilityBallEzBar') {
       syncEzBar(rig);
     } else if (kind === 'trapBar') {
       syncTrapBar(rig);
     } else if (kind === 'medicineBall' || kind === 'medicineBallMat') {
+      if (medicineBall.userData.activeVariant === 'russian_twist' && ctx?.floorMat) {
+        ctx.floorMat.group.visible = true;
+        ctx.floorMat.group.rotation.y = 0;
+        ctx.floorMat.group.position.z = 0;
+      }
       syncMedicineBall(rig);
     } else if (kind === 'weightPlate' || kind === 'weightPlateMat') {
-      syncWeightPlate(rig);
+      syncWeightPlate(rig, ctx);
     } else if (kind === 'abWheel') {
       syncAbWheel(rig);
     } else if (kind.startsWith('band')) {
-      syncBands(rig, kind);
+      syncBands(rig, kind, ctx);
     } else if (kind === 'jumpRope' || kind === 'battleRope' || kind === 'ropeClimb' || kind === 'stretchStrap') {
       syncRopes(rig, kind);
     } else if (kind === 'tireHammer' || kind === 'tireFlip') {
@@ -1170,7 +1322,10 @@ export function createFunctionalPropsModule(mats) {
         max: new THREE.Vector3(px + 0.425, FP_CONSTANTS.plyoBox.topY - 0.015, pz + 0.375),
         checkKeys: ['head', 'neck', 'chest', 'midTorso', 'pelvis'],
       });
-    } else if (kind === 'bandAnchorLow' || kind === 'bandAnchorMid' || kind === 'bandAnchorHigh') {
+    } else if (
+      (kind === 'bandAnchorLow' || kind === 'bandAnchorMid' || kind === 'bandAnchorHigh') &&
+      bands.anchorPost.visible
+    ) {
       const az = bands.anchorPost.position.z;
       boxes.push({
         name: 'bandAnchorPost',
@@ -1185,13 +1340,26 @@ export function createFunctionalPropsModule(mats) {
 
   function getPhysicsProfile(kind) {
     if (kind === 'stabilityBall' || kind === 'stabilityBallDumbbells' || kind === 'stabilityBallEzBar') {
+      const v = stabilityBall.userData.activeVariant || 'crunch';
+      if (
+        v === 'pushup' ||
+        v === 'dip' ||
+        v === 'pike_rollout' ||
+        v === 'glute_bridge' ||
+        v === 'glute_bridge_single' ||
+        v === 'prone_leg_raise' ||
+        v === 'back_extension' ||
+        v === 'wall_calf_raise'
+      ) {
+        return null;
+      }
       return {
         supportPlane: {
           type: 'sphere',
           center: [stabilityBall.position.x, FP_CONSTANTS.stabilityBall.centerY, stabilityBall.position.z],
           radius: FP_CONSTANTS.stabilityBall.radius,
-          margin: 0.012,
-          bodyKeys: ['pelvis', 'midTorso', 'chest'],
+          margin: 0.022,
+          bodyKeys: v === 'supine_fly' || v === 'supine_press' || v === 'supine_pullover' ? ['chest', 'midTorso'] : ['pelvis', 'midTorso', 'chest'],
         },
       };
     }
@@ -1246,6 +1414,7 @@ export function createFunctionalPropsModule(mats) {
   ];
 
   function getAuditMeta(kind) {
+    if (kind === 'kettlebellSingle' || kind === 'kettlebellDouble') return null;
     switch (kind) {
       case 'ezBar':
       case 'ezBarBench':
@@ -1276,29 +1445,38 @@ export function createFunctionalPropsModule(mats) {
         const contactTargets = [];
         const gripParts = [];
         let cushionBodies;
-        if (v === 'seated_press' || v === 'seated_curl') {
+        if (v === 'seated_press' || v === 'seated_curl' || v === 'french_press') {
           contactTargets.push({ body: 'pelvis', targetParts: ['FP_StabilityBall::mat_1'], maxDistMm: 25, label: 'ball_seated_pelvis' });
           cushionBodies = { 'FP_StabilityBall::mat_1': ['pelvis', 'thigh.L', 'thigh.R'], 'FP_StabilityBall::mat_2': ['pelvis', 'thigh.L', 'thigh.R'] };
+        } else if (v === 'supine_fly' || v === 'supine_press' || v === 'supine_pullover') {
+          contactTargets.push({ body: 'back', targetParts: ['FP_StabilityBall::mat_1'], maxDistMm: 25, label: 'ball_supine_upper_back' });
+          cushionBodies = { 'FP_StabilityBall::mat_1': ['chest', 'midTorso'], 'FP_StabilityBall::mat_2': ['chest', 'midTorso'] };
         } else if (v === 'pike_rollout') {
           contactTargets.push(
             { body: 'shin.L', targetParts: ['FP_StabilityBall::mat_1'], maxDistMm: 25, label: 'ball_pike_shin_L' },
             { body: 'shin.R', targetParts: ['FP_StabilityBall::mat_1'], maxDistMm: 25, label: 'ball_pike_shin_R' }
           );
           cushionBodies = { 'FP_StabilityBall::mat_1': ['shin.L', 'shin.R', 'foot.L', 'foot.R'], 'FP_StabilityBall::mat_2': ['shin.L', 'shin.R', 'foot.L', 'foot.R'] };
+        } else if (v === 'glute_bridge_single') {
+          contactTargets.push({ body: 'foot.L', targetParts: ['FP_StabilityBall::mat_1'], maxDistMm: 25, label: 'ball_bridge_heel_L' });
+          cushionBodies = { 'FP_StabilityBall::mat_1': ['foot.L', 'shin.L'], 'FP_StabilityBall::mat_2': ['foot.L', 'shin.L'] };
         } else if (v === 'glute_bridge') {
           contactTargets.push(
             { body: 'foot.L', targetParts: ['FP_StabilityBall::mat_1'], maxDistMm: 25, label: 'ball_bridge_heel_L' },
             { body: 'foot.R', targetParts: ['FP_StabilityBall::mat_1'], maxDistMm: 25, label: 'ball_bridge_heel_R' }
           );
           cushionBodies = { 'FP_StabilityBall::mat_1': ['foot.L', 'foot.R', 'shin.L', 'shin.R'], 'FP_StabilityBall::mat_2': ['foot.L', 'foot.R', 'shin.L', 'shin.R'] };
-        } else if (v === 'back_extension') {
-          contactTargets.push({ body: 'pelvis', targetParts: ['FP_StabilityBall::mat_1'], maxDistMm: 25, label: 'ball_back_ext_hips' });
+        } else if (v === 'back_extension' || v === 'prone_leg_raise') {
+          contactTargets.push({ body: 'pelvis', targetParts: ['FP_StabilityBall::mat_1'], maxDistMm: 25, label: 'ball_prone_hips' });
           cushionBodies = { 'FP_StabilityBall::mat_1': ['pelvis', 'midTorso', 'thigh.L', 'thigh.R'], 'FP_StabilityBall::mat_2': ['pelvis', 'midTorso', 'thigh.L', 'thigh.R'] };
-        } else if (v === 'pushup') {
+        } else if (v === 'wall_calf_raise') {
+          contactTargets.push({ body: 'midTorso', targetParts: ['FP_StabilityBall::mat_1'], maxDistMm: 25, label: 'ball_wall_lumbar' });
+          cushionBodies = { 'FP_StabilityBall::mat_1': ['pelvis', 'midTorso', 'chest'], 'FP_StabilityBall::mat_2': ['pelvis', 'midTorso', 'chest'] };
+        } else if (v === 'pushup' || v === 'dip') {
           gripParts.push('FP_StabilityBall::mat_1');
           contactTargets.push(
-            { body: 'hand.L', targetParts: ['FP_StabilityBall::mat_1'], maxDistMm: 22, label: 'ball_pushup_hand_L' },
-            { body: 'hand.R', targetParts: ['FP_StabilityBall::mat_1'], maxDistMm: 22, label: 'ball_pushup_hand_R' }
+            { body: 'hand.L', targetParts: ['FP_StabilityBall::mat_1'], maxDistMm: 22, label: 'ball_hand_L' },
+            { body: 'hand.R', targetParts: ['FP_StabilityBall::mat_1'], maxDistMm: 22, label: 'ball_hand_R' }
           );
           cushionBodies = { 'FP_StabilityBall::mat_1': ['hand.L', 'hand.R'], 'FP_StabilityBall::mat_2': ['hand.L', 'hand.R'] };
         } else {
@@ -1314,7 +1492,7 @@ export function createFunctionalPropsModule(mats) {
           );
         }
         return {
-          groundedParts: ['FP_StabilityBall'],
+          groundedParts: v === 'wall_calf_raise' ? [] : ['FP_StabilityBall'],
           cushionMeshes: ballMeshes,
           cushionBodies,
           gripParts,
@@ -1359,7 +1537,7 @@ export function createFunctionalPropsModule(mats) {
             ],
           };
         }
-        if (v === 'crunch') {
+        if (v === 'crunch' || v === 'vsit_curl' || v === 'side_bend') {
           return {
             groundedParts: ['FP_BosuBall'],
             cushionMeshes: ['FP_BosuBall::mat_9'],
@@ -1564,15 +1742,36 @@ export function createFunctionalPropsModule(mats) {
             nonBlockingParts: ['FP_BandStrandBase', 'FP_BandStrandLoop2'],
           };
         }
+        if (kind === 'bandAnchorHigh' && bands.group.userData.isPullup) {
+          return {
+            groundedParts: [],
+            gripParts: ['TechnogymPullUpRig::mat_1', 'TechnogymPullUpRig::mat_2', 'TechnogymPullUpRig::mat_0'],
+            noCollisionParts: ['FP_BandStrandL', 'FP_BandStrandR', 'FP_BandStrandBase'],
+            contactTargets: [
+              { body: 'hand.L', targetParts: ['TechnogymPullUpRig::mat_1', 'TechnogymPullUpRig::mat_2', 'TechnogymPullUpRig::mat_0'], maxDistMm: 22, label: 'band_pullup_bar_L' },
+              { body: 'hand.R', targetParts: ['TechnogymPullUpRig::mat_1', 'TechnogymPullUpRig::mat_2', 'TechnogymPullUpRig::mat_0'], maxDistMm: 22, label: 'band_pullup_bar_R' },
+            ],
+            nonBlockingParts: ['FP_BandStrandL', 'FP_BandStrandR', 'FP_BandStrandBase', 'FP_BandStrandLoop2'],
+          };
+        }
         if (kind.startsWith('band')) {
+          const oneArm = bands.group.userData.oneArmSide;
+          const cts = [];
+          const gps = [];
+          if (!oneArm || oneArm === 'L') {
+            gps.push('FP_BandHandleL');
+            cts.push({ body: 'hand.L', targetParts: ['FP_BandHandleL'], maxDistMm: 20, label: 'band_handle_L' });
+          }
+          if (!oneArm || oneArm === 'R') {
+            gps.push('FP_BandHandleR');
+            cts.push({ body: 'hand.R', targetParts: ['FP_BandHandleR'], maxDistMm: 20, label: 'band_handle_R' });
+          }
           return {
             groundedParts: bands.anchorPost.visible ? ['FP_BandAnchorPost'] : [],
-            gripParts: ['FP_BandHandleL', 'FP_BandHandleR'],
+            gripParts: gps,
+            skipAutoGripLinkage: Boolean(oneArm),
             noCollisionParts: ['FP_BandStrandL', 'FP_BandStrandR', 'FP_BandStrandBase', 'FP_BandStrandLoop2'],
-            contactTargets: [
-              { body: 'hand.L', targetParts: ['FP_BandHandleL'], maxDistMm: 20, label: 'band_handle_L' },
-              { body: 'hand.R', targetParts: ['FP_BandHandleR'], maxDistMm: 20, label: 'band_handle_R' },
-            ],
+            contactTargets: cts,
             nonBlockingParts: [
               'FP_BandHandleL',
               'FP_BandHandleR',

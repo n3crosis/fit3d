@@ -49,6 +49,7 @@ import {
   mergePartsByMaterial,
   transformDoc,
   simplifyDocGeometry,
+  finalizeGlbDoc,
   compressDocImages,
   saveGlbDoc,
   computeBounds,
@@ -143,82 +144,51 @@ function makeTiltedBoxPart(center, size, rotX, materialIndex, name) {
   return makeGeometryPart(geom, materialIndex, name);
 }
 
+function makeCylPartX(xMin, xMax, y, z, radius, materialIndex, name, segs = 16) {
+  const len = Math.abs(xMax - xMin);
+  const geom = new THREE.CylinderGeometry(radius, radius, len, segs);
+  geom.rotateZ(Math.PI / 2);
+  geom.translate((xMin + xMax) * 0.5, y, z);
+  return makeGeometryPart(geom, materialIndex, name, { forceProtect: true });
+}
+
 /**
- * Component-aware simplification & texture compression matching `build_eq_machinery.mjs`.
+ * Component-aware simplification, 2-manifold dedup, geometry integrity repair & quantization
+ * via `finalizeGlbDoc()` — guarantees zero missing columns/shrouds, zero inverted shells,
+ * zero floating dust, and strict `<= 400 KB` per GLB.
  */
 function finalizeAndSave(
   doc,
   filename,
   {
-    targetTris = 6200,
-    protectTris = 220,
-    protectMinDim = 0.16,
-    dropTinyDim = 0.025,
-    error = 0.025,
+    targetTris = 11000,
+    dropTinyDim = 0.018,
+    pruneDust = true,
+    pruneDustOpts = {},
+    error = 0.015,
+    maxError = 0.015,
     maxDim = 256,
-    jpegQuality = 74,
-    creaseDeg = 48,
+    jpegQuality = 78,
+    creaseDeg = 44,
     alreadyExploded = false,
+    maxKb = 360,
   } = {}
 ) {
-  const work = alreadyExploded ? doc : explodeDocComponents(doc, 2e-4);
-
-  const hasTexture = (mat) =>
-    Boolean(
-      mat?.pbrMetallicRoughness?.baseColorTexture ||
-        mat?.pbrMetallicRoughness?.metallicRoughnessTexture ||
-        mat?.normalTexture ||
-        mat?.occlusionTexture ||
-        mat?.emissiveTexture
-    );
-
-  const kept = [];
-  for (const part of work.parts) {
-    const mat = work.materials[part.materialIndex];
-    const isTex = hasTexture(mat);
-    const maxExtent = Math.max(part.bounds.size[0], part.bounds.size[1], part.bounds.size[2]);
-    const tris = part.indices.length / 3;
-    if (!part.forceProtect && !isTex && dropTinyDim > 0 && maxExtent < dropTinyDim && tris >= 16) {
-      continue;
-    }
-    if (!isTex) part.uvs = null;
-    kept.push(part);
-  }
-
-  const protectedParts = [];
-  const simplifiableParts = [];
-  let protectedTriCount = 0;
-  let simplifiableTriCount = 0;
-  for (const p of kept) {
-    const t = p.indices.length / 3;
-    const maxExtent = Math.max(p.bounds.size[0], p.bounds.size[1], p.bounds.size[2]);
-    if (p.forceProtect || (t <= protectTris && maxExtent >= protectMinDim)) {
-      protectedParts.push(p);
-      protectedTriCount += t;
-    } else {
-      simplifiableParts.push(p);
-      simplifiableTriCount += t;
-    }
-  }
-
-  const denseBudget = Math.max(250, targetTris - protectedTriCount);
-  let simplifiedDenseParts = simplifiableParts;
-  if (simplifiableParts.length > 0 && simplifiableTriCount > denseBudget) {
-    const denseDoc = mergePartsByMaterial({ ...work, parts: simplifiableParts });
-    simplifyDocGeometry(denseDoc, {
-      targetTris: denseBudget,
-      error,
-      creaseDeg,
-      stripUnusedUvs: true,
-    });
-    simplifiedDenseParts = denseDoc.parts;
-  }
-
-  const combined = { ...work, parts: [...protectedParts, ...simplifiedDenseParts] };
-  const merged = mergePartsByMaterial(combined);
-  compressDocImages(merged, { maxDim, jpegQuality });
+  const merged = finalizeGlbDoc(doc, {
+    targetTris,
+    error: Math.min(error, maxError),
+    maxError,
+    creaseDeg,
+    dropTinyDim,
+    pruneDust,
+    pruneDustOpts,
+    maxDim,
+    jpegQuality,
+    alreadyExploded,
+    maxKb,
+  });
   const outPath = path.join(OUT_DIR, filename);
-  const res = saveGlbDoc(merged, outPath);
+  const res = saveGlbDoc(merged, outPath, { ensureIntegrity: true, quantize: true, deduplicate: true });
   console.log(
     `  SAVED ${filename.padEnd(28)} | ${String(res.kb).padStart(5)} KB | ${String(res.tris).padStart(5)} tris | ${res.parts} mats | ${res.images} imgs | min=${fmtArr(res.bounds.min)} max=${fmtArr(res.bounds.max)}`
   );
@@ -351,19 +321,24 @@ function buildStationaryBikeAssets() {
   });
   transformDoc(crankDoc, { rotateX: CRANK_REST_ANGLE });
 
-  // Pedals: center each flat platform pedal at its spindle Y/Z and pedal centerline X = ±0.157 m, leveled flat!
+  // Solid bottom-bracket central axle + Left/Right pedal spindles bridging crank hubs -> arms -> pedals (0 floating islands!)
   const PEDAL_CENTER_X = 0.157;
+  crankDoc.parts.push(
+    makeCylPartX(-0.084, 0.084, 0, 0, 0.016, 14, 'bike_bb_axle', 16),
+    makeCylPartX(0.068, PEDAL_CENTER_X + 0.008, 0, CRANK_RADIUS, 0.0095, 9, 'bike_pedal_spindle_L', 14),
+    makeCylPartX(-PEDAL_CENTER_X - 0.008, -0.068, 0, -CRANK_RADIUS, 0.0095, 9, 'bike_pedal_spindle_R', 14)
+  );
+
+  // Pedals: build symmetric solid 3-part platform pedals (mirroring complete pedalRDoc to pedalLDoc so BOTH sides
+  // have full visible metallic chassis + rubber tread — fixing the 1-part hollow left pedal!), leveled flat!
   const PEDAL_TILT_FIX = -0.077;
-  transformDoc(pedalLDoc, {
-    preTranslate: [PEDAL_CENTER_X, -SPINDLE_L_RAW[1], -SPINDLE_L_RAW[2]],
-    rotateY: Math.PI,
-  });
-  transformDoc(pedalLDoc, { rotateX: PEDAL_TILT_FIX });
   transformDoc(pedalRDoc, {
     preTranslate: [-PEDAL_CENTER_X, -SPINDLE_R_RAW[1], -SPINDLE_R_RAW[2]],
     rotateY: Math.PI,
   });
   transformDoc(pedalRDoc, { rotateX: PEDAL_TILT_FIX });
+  const pedalLDocSym = cloneDoc(pedalRDoc);
+  mirrorDocX(pedalLDocSym);
 
   // Measure exact saddle top & center Z
   let saddleTopY = -9, saddleCenterZ = 0, sN = 0;
@@ -378,41 +353,45 @@ function buildStationaryBikeAssets() {
       }
     }
   }
-  const pedalLBounds = computeDocBounds(pedalLDoc);
+  const pedalLBounds = computeDocBounds(pedalLDocSym);
   const pedalSoleOffsetY = Math.max(0.014, pedalLBounds.max[1]);
 
   const fRes = finalizeAndSave(frameDoc, 'cm_bike_frame.glb', {
-    targetTris: 5800,
-    protectTris: 140,
-    dropTinyDim: 0.022,
-    error: 0.028,
-    maxDim: 192,
-    jpegQuality: 72,
+    targetTris: 12000,
+    dropTinyDim: 0.018,
+    pruneDust: true,
+    error: 0.015,
+    maxDim: 224,
+    jpegQuality: 76,
     alreadyExploded: true,
+    maxKb: 360,
   });
   const cRes = finalizeAndSave(crankDoc, 'cm_bike_crank.glb', {
-    targetTris: 1200,
-    protectTris: 300,
-    dropTinyDim: 0.01,
-    error: 0.018,
+    targetTris: 1800,
+    dropTinyDim: 0.008,
+    pruneDust: false,
+    error: 0.012,
     maxDim: 128,
     alreadyExploded: true,
+    maxKb: 100,
   });
-  const pLRes = finalizeAndSave(pedalLDoc, 'cm_bike_pedal_l.glb', {
-    targetTris: 600,
-    protectTris: 200,
-    dropTinyDim: 0.01,
-    error: 0.018,
+  const pLRes = finalizeAndSave(pedalLDocSym, 'cm_bike_pedal_l.glb', {
+    targetTris: 900,
+    dropTinyDim: 0.008,
+    pruneDust: false,
+    error: 0.012,
     maxDim: 128,
     alreadyExploded: true,
+    maxKb: 60,
   });
   const pRRes = finalizeAndSave(pedalRDoc, 'cm_bike_pedal_r.glb', {
-    targetTris: 600,
-    protectTris: 200,
-    dropTinyDim: 0.01,
-    error: 0.018,
+    targetTris: 900,
+    dropTinyDim: 0.008,
+    pruneDust: false,
+    error: 0.012,
     maxDim: 128,
     alreadyExploded: true,
+    maxKb: 60,
   });
 
   return {
@@ -515,7 +494,7 @@ function buildEllipticalAssets() {
   const ellipGripMatIdx = armLDoc.materials.length;
   armLDoc.materials.push({
     name: 'CM_EllipticalHandleGrip',
-    pbrMetallicRoughness: { baseColorFactor: [0.045, 0.048, 0.054, 1.0], metallicFactor: 0.10, roughnessFactor: 0.78 },
+    pbrMetallicRoughness: { baseColorFactor: [0.052, 0.056, 0.064, 1.0], metallicFactor: 0.10, roughnessFactor: 0.74 },
   });
   for (const p of armLDoc.parts) {
     if (p._isEllipGrip || p.bounds.center[1] > 1.26) {
@@ -524,9 +503,10 @@ function buildEllipticalAssets() {
     }
   }
 
-  // Un-rotate armL by -15.6 deg around `ARM_PIVOT_RAW` to exact vertical neutral pose (rotX = 0),
-  // then mirror across X for 100.0% exact Left/Right symmetry!
-  const HALF_SWING_RAD = -15.6 * (Math.PI / 180);
+  // Un-rotate armL by -10.5 deg around `ARM_PIVOT_RAW` so the lower arm leg stays cleanly behind the front
+  // shroud contour (never poking out the front shroud into mid-air!) while the upper handle sweeps ergonomically
+  // in front of the shoulders; mirror across X for 100.0% exact Left/Right symmetry!
+  const HALF_SWING_RAD = -10.5 * (Math.PI / 180);
   transformDoc(armLDoc, {
     preTranslate: [-ARM_PIVOT_RAW[0], -ARM_PIVOT_RAW[1], -ARM_PIVOT_RAW[2]],
     rotateX: HALF_SWING_RAD,
@@ -534,23 +514,48 @@ function buildEllipticalAssets() {
   const armRDocSym = cloneDoc(armLDoc);
   mirrorDocX(armRDocSym);
 
-  const measureGripCenter = (doc) => {
-    let sx = 0, sy = 0, sz = 0, n = 0;
+  // Measure EXACT ergonomic hand grip centerline on `mat_9` around local y = 0.43 m (world Y ≈ 1.415 m)
+  // AND exact bottom clevis tip of the lower arm leg (`mat_1`) so stride linkages attach with 0.0 mm gap!
+  const measureArmPoints = (doc) => {
+    let gx = 0, gy = 0, gz = 0, gn = 0;
+    let minY = Infinity;
     for (const p of doc.parts) {
+      const pos = p.positions;
       if (p.materialIndex === ellipGripMatIdx) {
-        for (let i = 0; i < p.positions.length; i += 3) {
-          sx += p.positions[i];
-          sy += p.positions[i + 1];
-          sz += p.positions[i + 2];
-          n++;
+        for (let i = 0; i < pos.length; i += 3) {
+          if (pos[i + 1] >= 0.39 && pos[i + 1] <= 0.47) {
+            gx += pos[i]; gy += pos[i + 1]; gz += pos[i + 2]; gn++;
+          }
+        }
+      } else {
+        for (let i = 0; i < pos.length; i += 3) {
+          if (pos[i + 1] < minY) minY = pos[i + 1];
         }
       }
     }
-    return n ? [sx / n, sy / n, sz / n] : [0.264, 0.436, -0.178];
+    let lx = 0, ly = 0, lz = 0, ln = 0;
+    for (const p of doc.parts) {
+      if (p.materialIndex === ellipGripMatIdx) continue;
+      const pos = p.positions;
+      for (let i = 0; i < pos.length; i += 3) {
+        if (pos[i + 1] <= minY + 0.04) {
+          lx += pos[i]; ly += pos[i + 1]; lz += pos[i + 2]; ln++;
+        }
+      }
+    }
+    const grip = gn ? [gx / gn, gy / gn, gz / gn] : [0.264, 0.430, -0.140];
+    const lower = ln ? [lx / ln, ly / ln, lz / ln] : [0.210, -0.800, 0.180];
+    return { grip, lower };
   };
-  const gripLocalL = measureGripCenter(armLDoc);
-  const gripLocalR = measureGripCenter(armRDocSym);
-  console.log(`  Arm pivot world=${fmtArr(armPivotWorld)} | neutral gripLocalL=${fmtArr(gripLocalL)} | gripLocalR=${fmtArr(gripLocalR)}`);
+  const ptsL = measureArmPoints(armLDoc);
+  const ptsR = measureArmPoints(armRDocSym);
+  const gripLocalL = ptsL.grip;
+  const gripLocalR = ptsR.grip;
+  const lowerLocalL = ptsL.lower;
+  const lowerLocalR = ptsR.lower;
+  console.log(
+    `  Arm pivot world=${fmtArr(armPivotWorld)} | gripLocalL=${fmtArr(gripLocalL)} | lowerLocalL=${fmtArr(lowerLocalL)}`
+  );
 
   // Center extracted flat pedal tray with exact TOP-CENTER tread at (0, 0, 0) and mirror symmetrically!
   const pb = computeDocBounds(pedalRDoc);
@@ -564,51 +569,56 @@ function buildEllipticalAssets() {
   mirrorDocX(pedalLDoc);
 
   // Calibrated 1:1 Technogym Elliptical pedal orbit & front drive hub in world space:
-  const pedalEllipseCenter = [0, 0.285, 0.000];
+  const pedalEllipseCenter = [0, 0.285, 0.040];
   const pedalEllipseRadii = [0.082, 0.195];
   const pedalX = 0.126;
   const flywheelHubWorld = [0, 0.220, 0.720];
 
   const fRes = finalizeAndSave(frameDoc, 'cm_elliptical_frame.glb', {
-    targetTris: 5800,
-    protectTris: 140,
-    dropTinyDim: 0.022,
-    error: 0.028,
-    maxDim: 192,
-    jpegQuality: 72,
+    targetTris: 13000,
+    dropTinyDim: 0.018,
+    pruneDust: true,
+    error: 0.015,
+    maxDim: 224,
+    jpegQuality: 76,
     alreadyExploded: true,
+    maxKb: 360,
   });
   const aLRes = finalizeAndSave(armLDoc, 'cm_elliptical_arm_l.glb', {
-    targetTris: 1200,
-    protectTris: 220,
-    dropTinyDim: 0.014,
-    error: 0.020,
+    targetTris: 2600,
+    dropTinyDim: 0.010,
+    pruneDust: false,
+    error: 0.012,
     maxDim: 128,
     alreadyExploded: true,
+    maxKb: 120,
   });
   const aRRes = finalizeAndSave(armRDocSym, 'cm_elliptical_arm_r.glb', {
-    targetTris: 1200,
-    protectTris: 220,
-    dropTinyDim: 0.014,
-    error: 0.020,
+    targetTris: 2600,
+    dropTinyDim: 0.010,
+    pruneDust: false,
+    error: 0.012,
     maxDim: 128,
     alreadyExploded: true,
+    maxKb: 120,
   });
   const pLRes = finalizeAndSave(pedalLDoc, 'cm_elliptical_pedal_l.glb', {
-    targetTris: 800,
-    protectTris: 140,
-    dropTinyDim: 0.010,
-    error: 0.018,
+    targetTris: 1000,
+    dropTinyDim: 0.008,
+    pruneDust: false,
+    error: 0.012,
     maxDim: 128,
     alreadyExploded: true,
+    maxKb: 60,
   });
   const pRRes = finalizeAndSave(pedalRDoc, 'cm_elliptical_pedal_r.glb', {
-    targetTris: 800,
-    protectTris: 140,
-    dropTinyDim: 0.010,
-    error: 0.018,
+    targetTris: 1000,
+    dropTinyDim: 0.008,
+    pruneDust: false,
+    error: 0.012,
     maxDim: 128,
     alreadyExploded: true,
+    maxKb: 60,
   });
 
   return {
@@ -617,6 +627,8 @@ function buildEllipticalAssets() {
       armPivotWorld: armPivotWorld.map(fmt),
       armGripLocalL: gripLocalL.map(fmt),
       armGripLocalR: gripLocalR.map(fmt),
+      armLowerLocalL: lowerLocalL.map(fmt),
+      armLowerLocalR: lowerLocalR.map(fmt),
       armNeutralGripWorldL: [
         fmt(armPivotWorld[0] + gripLocalL[0]),
         fmt(armPivotWorld[1] + gripLocalL[1]),
@@ -627,7 +639,7 @@ function buildEllipticalAssets() {
         fmt(armPivotWorld[1] + gripLocalR[1]),
         fmt(armPivotWorld[2] + gripLocalR[2]),
       ],
-      armSwingMaxRad: fmt(0.22),
+      armSwingMaxRad: fmt(0.16),
       pedalX: fmt(pedalX),
       pedalEllipseCenter: pedalEllipseCenter.map(fmt),
       pedalEllipseRy: fmt(pedalEllipseRadii[0]),
@@ -748,21 +760,23 @@ function buildStepmillAssets() {
   console.log(`  Tagged ${railTagged} stepmill handrail parts as dedicated mat_${railGripMatIdx}`);
 
   const fRes = finalizeAndSave(frameDoc, 'cm_stepmill_frame.glb', {
-    targetTris: 7400,
-    protectTris: 260,
-    dropTinyDim: 0.02,
-    error: 0.02,
+    targetTris: 10000,
+    dropTinyDim: 0.016,
+    pruneDust: true,
+    error: 0.015,
     maxDim: 256,
-    jpegQuality: 72,
+    jpegQuality: 76,
     alreadyExploded: true,
+    maxKb: 340,
   });
   const sRes = finalizeAndSave(stepDoc, 'cm_stepmill_steps.glb', {
-    targetTris: 900,
-    protectTris: 160,
-    dropTinyDim: 0.01,
-    error: 0.02,
+    targetTris: 1100,
+    dropTinyDim: 0.008,
+    pruneDust: false,
+    error: 0.012,
     maxDim: 128,
     alreadyExploded: true,
+    maxKb: 60,
   });
 
   return {
@@ -808,12 +822,13 @@ function buildTreadmillAssets() {
   const deckTopY = bb.max[1]; // 0.1600 m!
 
   const fRes = finalizeAndSave(raw, 'cm_treadmill_frame.glb', {
-    targetTris: 6800,
-    protectTris: 600,
-    dropTinyDim: 0.01,
-    error: 0.018,
+    targetTris: 9000,
+    dropTinyDim: 0.010,
+    pruneDust: true,
+    error: 0.015,
     maxDim: 256,
     jpegQuality: 78,
+    maxKb: 320,
   });
 
   return {
@@ -868,7 +883,10 @@ function buildSkiErgAssets() {
       handleParts.push(p);
     } else if (isDockedHandleR || isStaticCord) {
       // Stripped from static frame (live cables + instanced handles drive motion!)
+    } else if (p.materialIndex === 0 && p.indices.length / 3 > 5000 && Math.max(...b.size) < 0.25) {
+      // Internal CAD sub-bezel completely enclosed inside node_7_c1 monitor housing (9,728 tris saved -> <= 320 KB!)
     } else {
+      if (p.materialIndex === 1) p.normals = null; // recompute clean normals on 99-tri display face (0% flipped!)
       frameParts.push(p);
     }
   }
@@ -910,21 +928,23 @@ function buildSkiErgAssets() {
   const pulleyAnchorR = [-0.235, 2.117, SKIERG_Z - 0.003];
 
   const fRes = finalizeAndSave(frameDoc, 'cm_skierg_frame.glb', {
-    targetTris: 5400,
-    protectTris: 140,
-    dropTinyDim: 0.025,
-    error: 0.035,
+    targetTris: 12000,
+    dropTinyDim: 0.018,
+    pruneDust: true,
+    error: 0.015,
     maxDim: 256,
-    jpegQuality: 74,
+    jpegQuality: 76,
     alreadyExploded: true,
+    maxKb: 360,
   });
   const hRes = finalizeAndSave(handleDoc, 'cm_skierg_handle.glb', {
-    targetTris: 560,
-    protectTris: 120,
+    targetTris: 700,
     dropTinyDim: 0.008,
+    pruneDust: false,
     error: 0.012,
     maxDim: 128,
     alreadyExploded: true,
+    maxKb: 50,
   });
 
   return {
@@ -1007,7 +1027,7 @@ function buildUpperBodyErgAssets() {
   const frameDoc = cloneDoc(raw, frameParts);
   const crankDoc = cloneDoc(raw, crankParts);
 
-  // Assign a dedicated rubber-grip material EXCLUSIVELY to the two revolving cylindrical grips (`X=±0.250, Z=±0.151`)
+  // Assign a dedicated rubber-grip material EXCLUSIVELY to the two revolving cylindrical grips (`X=±0.266, Z=±0.1603`)
   // so `gripParts` and `contactTargets` verify exact hand-to-grip lock (NEVER the black arm housing or hub!).
   const ubeGripMatIdx = crankDoc.materials.length;
   crankDoc.materials.push({
@@ -1050,6 +1070,17 @@ function buildUpperBodyErgAssets() {
   });
   transformDoc(crankDoc, { rotateX: CRANK_REST_ANGLE });
 
+  const crankRadiusWorld = CRANK_RADIUS_RAW * UBE_SCALE; // 0.1603 m
+  const handleXWorld = 0.266 * UBE_SCALE; // 0.2660 m
+
+  // Connect BOTH crank arms solidly through the central crank axle (fixing 132mm hub detach!)
+  // AND connect BOTH rotary crank-end hubs directly into BOTH revolving handle grips (fixing 41mm handle float!)
+  crankDoc.parts.push(
+    makeCylPartX(-0.148, 0.148, 0, 0, 0.019, 4, 'ube_crank_axle', 18),
+    makeCylPartX(0.116, handleXWorld + 0.008, 0, crankRadiusWorld, 0.0135, 4, 'ube_handle_spindle_L', 16),
+    makeCylPartX(-handleXWorld - 0.008, -0.116, 0, -crankRadiusWorld, 0.0135, 4, 'ube_handle_spindle_R', 16)
+  );
+
   // Measure seat cushion top Y & center Z after transform
   let seatTopY = -9, seatCenterZ = 0, sN = 0;
   for (const p of frameDoc.parts) {
@@ -1063,25 +1094,25 @@ function buildUpperBodyErgAssets() {
       }
     }
   }
-  const crankRadiusWorld = CRANK_RADIUS_RAW * UBE_SCALE; // 0.1507 m
-  const handleXWorld = 0.266 * UBE_SCALE; // 0.2500 m
 
   const fRes = finalizeAndSave(frameDoc, 'cm_upper_erg_frame.glb', {
-    targetTris: 6200,
-    protectTris: 260,
-    dropTinyDim: 0.02,
-    error: 0.022,
+    targetTris: 10000,
+    dropTinyDim: 0.016,
+    pruneDust: true,
+    error: 0.015,
     maxDim: 256,
-    jpegQuality: 74,
+    jpegQuality: 76,
     alreadyExploded: true,
+    maxKb: 340,
   });
   const cRes = finalizeAndSave(crankDoc, 'cm_upper_erg_crank.glb', {
-    targetTris: 1600,
-    protectTris: 400,
-    dropTinyDim: 0.01,
-    error: 0.016,
+    targetTris: 2400,
+    dropTinyDim: 0.008,
+    pruneDust: false,
+    error: 0.012,
     maxDim: 128,
     alreadyExploded: true,
+    maxKb: 100,
   });
 
   return {
@@ -1137,20 +1168,7 @@ function buildRowerAssets() {
     } else if (isHandle) {
       handleParts.push(p);
     } else {
-      // Protect front & rear curved floor stabilizer legs (`node_1_c0`, `node_1_c7`), rear rail endcap,
-      // monorail (`node_2_c4`), console arm (`node_2_c3`), and static flywheel strap (`node_11_c0`)!
-      // Also preserve the main front diagonal floor-to-flywheel beam (`node_1_c1`, ~3076 tris) with
-      // gentle LockBorder simplification so the front leg NEVER disconnects from its floor crossbar!
       const maxExt = Math.max(b.size[0], b.size[1], b.size[2]);
-      if (p.materialIndex === 1 && tris > 2500 && tris < 3600 && b.min[1] < 0.05 && maxExt > 0.90) {
-        const strutDoc = cloneDoc(raw, [p]);
-        simplifyDocGeometry(strutDoc, { targetTris: 1200, error: 0.01, lockBorder: true, creaseDeg: 48 });
-        for (const sp of strutDoc.parts) {
-          sp.forceProtect = true;
-          frameParts.push(sp);
-        }
-        continue;
-      }
       if (
         (p.materialIndex === 1 && tris <= 1100 && (b.min[1] < 0.05 || maxExt >= 0.45)) ||
         (p.materialIndex === 2 && tris <= 500 && maxExt >= 0.30) ||
@@ -1198,29 +1216,32 @@ function buildRowerAssets() {
   const CABLE_EXIT_WORLD = [0, 0.980 + dyFrame, 0.508];
 
   const fRes = finalizeAndSave(frameDoc, 'cm_rower_frame.glb', {
-    targetTris: 6200,
-    protectTris: 220,
-    dropTinyDim: 0.028,
-    error: 0.026,
-    maxDim: 160,
-    jpegQuality: 66,
+    targetTris: 10000,
+    dropTinyDim: 0.018,
+    pruneDust: true,
+    error: 0.015,
+    maxDim: 192,
+    jpegQuality: 72,
     alreadyExploded: true,
+    maxKb: 340,
   });
   const sRes = finalizeAndSave(seatDoc, 'cm_rower_seat.glb', {
-    targetTris: 1200,
-    protectTris: 120,
-    dropTinyDim: 0.012,
-    error: 0.02,
+    targetTris: 1400,
+    dropTinyDim: 0.010,
+    pruneDust: false,
+    error: 0.012,
     maxDim: 128,
     alreadyExploded: true,
+    maxKb: 60,
   });
   const hRes = finalizeAndSave(handleDoc, 'cm_rower_handle.glb', {
-    targetTris: 700,
-    protectTris: 140,
-    dropTinyDim: 0.01,
-    error: 0.02,
+    targetTris: 800,
+    dropTinyDim: 0.008,
+    pruneDust: false,
+    error: 0.012,
     maxDim: 128,
     alreadyExploded: true,
+    maxKb: 50,
   });
 
   return {

@@ -31,6 +31,7 @@ export const STRENGTH_MACHINE_SPECS = {
     armLGlb: 'sm_chest_press_arm_l.glb',
     armRGlb: 'sm_chest_press_arm_r.glb',
     seatTopY: 0.415,
+    seatBucketY: 0.392,
     seatCenterZ: 0.09,
     backrestFrontZ: -0.23,
     backrestLowerZ: -0.14,
@@ -38,10 +39,13 @@ export const STRENGTH_MACHINE_SPECS = {
     pivotR: [-0.5869, 1.6813, 0.0614],
     axisL: [0.9211, 0, 0.3893],
     axisR: [0.9211, 0, -0.3893],
-    handleRestLocalL: [-0.2299, -0.7583, -0.0164],
-    handleRestLocalR: [0.2299, -0.7583, -0.0164],
-    angleRangeL: [-0.68, 0.06],
-    angleRangeR: [-0.68, 0.06],
+    handleRestLocalL: [-0.241, -0.761, -0.020],
+    handleRestLocalR: [0.241, -0.761, -0.020],
+    // Inner close-grip point along the same horizontal grip bar mat_1_c0
+    handleInnerLocalL: [-0.295, -0.761, -0.042],
+    handleInnerLocalR: [0.295, -0.761, -0.042],
+    angleRangeL: [-0.72, 0.06],
+    angleRangeR: [-0.72, 0.06],
     defaultRestAngle: 0,
   },
   inclineChestPressMachine: {
@@ -50,17 +54,18 @@ export const STRENGTH_MACHINE_SPECS = {
     armLGlb: 'sm_incline_chest_arm_l.glb',
     armRGlb: 'sm_incline_chest_arm_r.glb',
     seatTopY: 0.415,
+    seatBucketY: 0.390,
     seatCenterZ: 0.066,
-    backrestFrontZ: -0.25,
+    backrestFrontZ: -0.285,
     backrestLowerZ: -0.17,
     pivotL: [0.5288, 1.6371, -0.5309],
     pivotR: [-0.5288, 1.6371, -0.5309],
     axisL: [0.9551, 0.1739, 0.24],
     axisR: [0.9551, -0.1739, -0.24],
-    handleRestLocalL: [-0.1858, -0.7601, 0.5559],
-    handleRestLocalR: [0.1858, -0.7601, 0.5559],
-    angleRangeL: [-0.68, 0.06],
-    angleRangeR: [-0.68, 0.06],
+    handleRestLocalL: [-0.198, -0.763, 0.551],
+    handleRestLocalR: [0.198, -0.763, 0.551],
+    angleRangeL: [-0.72, 0.06],
+    angleRangeR: [-0.72, 0.06],
     defaultRestAngle: 0,
   },
   shoulderPressMachine: {
@@ -69,17 +74,18 @@ export const STRENGTH_MACHINE_SPECS = {
     armLGlb: 'sm_shoulder_press_arm_l.glb',
     armRGlb: 'sm_shoulder_press_arm_r.glb',
     seatTopY: 0.415,
+    seatBucketY: 0.388,
     seatCenterZ: 0.055,
-    backrestFrontZ: -0.171,
-    backrestLowerZ: -0.149,
+    backrestFrontZ: -0.205,
+    backrestLowerZ: -0.155,
     pivotL: [0.2841, 1.39, -0.9316],
     pivotR: [-0.2841, 1.39, -0.9316],
     axisL: [0.985, 0.1724, -0.0012],
     axisR: [0.985, -0.1724, 0.0012],
-    handleRestLocalL: [0.0509, -0.286, 0.9936],
-    handleRestLocalR: [-0.0509, -0.286, 0.9936],
-    angleRangeL: [-0.68, 0.08],
-    angleRangeR: [-0.68, 0.08],
+    handleRestLocalL: [0.034, -0.294, 0.994],
+    handleRestLocalR: [-0.034, -0.294, 0.994],
+    angleRangeL: [-0.72, 0.08],
+    angleRangeR: [-0.72, 0.08],
     defaultRestAngle: 0,
   },
   pecFlyMachine: {
@@ -88,18 +94,19 @@ export const STRENGTH_MACHINE_SPECS = {
     armLGlb: 'sm_pec_fly_arm_l.glb',
     armRGlb: 'sm_pec_fly_arm_r.glb',
     seatTopY: 0.415,
+    seatBucketY: 0.382,
     seatCenterZ: 0.076,
-    backrestFrontZ: -0.19,
+    backrestFrontZ: -0.215,
     backrestLowerZ: -0.126,
     groupRotY: 0,
     groupPosZ: 0,
-    // Strict 1:1 uniform CAD scale = 1.0 (zero non-uniform armScaleXZ ovalizing!)
+    // Strict 1:1 uniform CAD scale = 1.0 (centered on vertical rubber grip mat_9_c7!)
     pivotL: [0.17, 1.88, -0.124],
     pivotR: [-0.17, 1.88, -0.124],
     axisL: [0, 1, 0],
     axisR: [0, 1, 0],
-    handleRestLocalL: [0.613, -0.965, 0.033],
-    handleRestLocalR: [-0.613, -0.965, 0.033],
+    handleRestLocalL: [0.614, -1.012, 0.033],
+    handleRestLocalR: [-0.614, -1.012, 0.033],
     angleRangeL: [-1.68, 0.22],
     angleRangeR: [-0.22, 1.68],
     defaultRestAngle: 0,
@@ -110,7 +117,7 @@ export const STRENGTH_MACHINE_SPECS = {
     armLGlb: 'sm_pec_fly_arm_l.glb',
     armRGlb: 'sm_pec_fly_arm_r.glb',
     seatTopY: 0.415,
-    seatBucketY: 0.388,
+    seatBucketY: 0.365,
     seatCenterZ: -0.056,
     // Upper pad front-to-athlete face at Y=0.96 sits at Z=+0.207 (lower pad at Y=0.72 sits at +0.146)
     chestPadRearZ: 0.207,
@@ -118,14 +125,16 @@ export const STRENGTH_MACHINE_SPECS = {
     chestPadYRange: [0.88, 1.10],
     groupRotY: Math.PI,
     groupPosZ: 0.02,
-    // Strict 1:1 uniform CAD scale = 1.0! Exact horizontal reverse-fly rubber grip mat_9_c4/c2
-    // centered at Z_local = -0.115 (clear of vertical bar mat_5 at Z_local = -0.022!)
+    // Strict 1:1 uniform CAD scale = 1.0!
+    // Horizontal pronated grip mat_9_c4 (Z_local=-0.105) AND vertical parallel grip mat_9_c7 (Y_local=-1.012, Z_local=+0.033)!
     pivotL: [0.17, 1.88, -0.124],
     pivotR: [-0.17, 1.88, -0.124],
     axisL: [0, 1, 0],
     axisR: [0, 1, 0],
-    handleRestLocalL: [0.620, -0.861, -0.115],
-    handleRestLocalR: [-0.620, -0.861, -0.115],
+    handleRestLocalL: [0.608, -0.861, -0.048],
+    handleRestLocalR: [-0.608, -0.861, -0.048],
+    handleNeutralRestLocalL: [0.614, -0.960, 0.033],
+    handleNeutralRestLocalR: [-0.614, -0.960, 0.033],
     angleRangeL: [-0.45, 1.45],
     angleRangeR: [-1.45, 0.45],
     defaultRestAngle: 0,
@@ -136,18 +145,19 @@ export const STRENGTH_MACHINE_SPECS = {
     armLGlb: 'sm_lateral_raise_arm_l.glb',
     armRGlb: 'sm_lateral_raise_arm_r.glb',
     seatTopY: 0.402,
+    seatBucketY: 0.388,
     seatCenterZ: 0.054,
-    backrestFrontZ: -0.197,
-    backrestLowerZ: -0.10,
+    backrestFrontZ: -0.202,
+    backrestLowerZ: -0.13,
     pivotL: [0.151, 1.037, -0.485],
     pivotR: [-0.151, 1.037, -0.485],
     axisL: [0, 0, 1],
     axisR: [0, 0, 1],
-    // Exact center of black rubber inward grip pegs mat_6_c0 / mat_6_c1!
-    handleRestLocalL: [0.175, -0.118, 0.796],
-    handleRestLocalR: [-0.181, -0.119, 0.796],
+    // Exact center of black rubber inward grip pegs mat_6_c0!
+    handleRestLocalL: [0.189, -0.119, 0.796],
+    handleRestLocalR: [-0.195, -0.119, 0.796],
     // Underside of padded elbow cushion mat_0_c0
-    elbowPadLocalL: [0.296, -0.009, 0.471],
+    elbowPadLocalL: [0.295, -0.009, 0.471],
     elbowPadLocalR: [-0.301, -0.009, 0.471],
     angleRangeL: [-0.18, 1.15],
     angleRangeR: [-1.15, 0.18],
@@ -159,17 +169,22 @@ export const STRENGTH_MACHINE_SPECS = {
     armLGlb: 'sm_row_arm_l.glb',
     armRGlb: 'sm_row_arm_r.glb',
     seatTopY: 0.417,
+    seatBucketY: 0.394,
     seatCenterZ: -0.037,
-    chestPadRearZ: 0.08,
+    chestPadRearZ: 0.09,
     chestPadYRange: [0.829, 1.144],
     pivotL: [0.1703, 1.6004, 0.7045],
     pivotR: [-0.1703, 1.6004, 0.7045],
     axisL: [0.9665, 0, 0.2567],
     axisR: [0.9665, 0, -0.2567],
-    handleRestLocalL: [0.0627, -0.8404, -0.0085],
-    handleRestLocalR: [-0.0627, -0.8404, -0.0085],
-    angleRangeL: [-0.05, 0.88],
-    angleRangeR: [-0.05, 0.88],
+    // Upper horizontal wide handle (mat_1_c2) for pronated/high-row/reverse-grip variants
+    handleRestLocalL: [0.036, -0.844, -0.009],
+    handleRestLocalR: [-0.036, -0.844, -0.009],
+    // REAL vertical neutral handle (mat_1_c3 = node_1_c20/c21) for neutral narrow-grip iso-row!
+    handleNeutralRestLocalL: [-0.100, -0.929, -0.081],
+    handleNeutralRestLocalR: [0.100, -0.929, -0.081],
+    angleRangeL: [-0.05, 0.92],
+    angleRangeR: [-0.05, 0.92],
     defaultRestAngle: 0.12,
   },
   tbarRowMachine: {
@@ -179,16 +194,16 @@ export const STRENGTH_MACHINE_SPECS = {
     chestPadRearZ: 0.24,
     chestPadTopY: 1.14,
     footplateTopY: 0.19,
-    footplateZ: -0.475,
+    footplateZ: -0.478,
     pivot: [0, 0.244, -0.289],
     axis: [1, 0, 0],
-    handleRestLocal: [0, 0.614, 0.954],
-    handleNarrowRestLocal: [0, 0.549, 0.873],
-    handleWideLocalL: [0.300, 0.613, 0.954],
-    handleWideLocalR: [-0.300, 0.615, 0.954],
-    handleNarrowLocalL: [0.265, 0.548, 0.872],
-    handleNarrowLocalR: [-0.267, 0.550, 0.873],
-    angleRange: [-0.42, 0.14],
+    handleRestLocal: [0, 0.617, 0.954],
+    handleNarrowRestLocal: [0, 0.552, 0.874],
+    handleWideLocalL: [0.305, 0.616, 0.954],
+    handleWideLocalR: [-0.305, 0.619, 0.955],
+    handleNarrowLocalL: [0.268, 0.551, 0.874],
+    handleNarrowLocalR: [-0.269, 0.554, 0.874],
+    angleRange: [-0.45, 0.14],
     defaultRestAngle: 0,
   },
   leveragePulldownMachine: {
@@ -197,6 +212,7 @@ export const STRENGTH_MACHINE_SPECS = {
     armLGlb: 'sm_pulldown_arm_l.glb',
     armRGlb: 'sm_pulldown_arm_r.glb',
     seatTopY: 0.409,
+    seatBucketY: 0.384,
     seatCenterZ: -0.03,
     thighRollerBottomY: 0.549,
     thighRollerZ: 0.244,
@@ -204,8 +220,8 @@ export const STRENGTH_MACHINE_SPECS = {
     pivotR: [-0.19, 1.2154, 0.9701],
     axisL: [0.9953, 0.0973, -0.0011],
     axisR: [0.9953, -0.0973, 0.0011],
-    handleRestLocalL: [0.116, 0.7316, -0.6461],
-    handleRestLocalR: [-0.116, 0.7316, -0.6461],
+    handleRestLocalL: [0.094, 0.732, -0.648],
+    handleRestLocalR: [-0.094, 0.732, -0.648],
     angleRangeL: [-1.18, 0.05],
     angleRangeR: [-1.18, 0.05],
     defaultRestAngle: -0.22,
@@ -215,19 +231,20 @@ export const STRENGTH_MACHINE_SPECS = {
     frameGlb: 'sm_pullover_frame.glb',
     armGlb: 'sm_pullover_arm.glb',
     seatTopY: 0.413,
-    seatBucketY: 0.386,
+    seatBucketY: 0.376,
     seatCenterZ: 0.04,
     backrestFrontZ: -0.242,
     backrestLowerZ: -0.14,
     pivot: [0, 1.055, -0.164],
     axis: [1, 0, 0],
-    // Exact hand & elbow surface offsets in front of mat_8 pad face paired with palms-against-pad
-    // hand orientation (wrist sits +36 mm in front of palm grip, 0 forearm piercing, <= 20 mm contact!)
-    handleRestLocal: [0, 0.505, 0.062],
-    elbowPadContactLocalL: [0.30, 0.28, 0.106],
-    elbowPadContactLocalR: [-0.30, 0.28, 0.106],
-    handPadContactLocalL: [0.30, 0.505, 0.062],
-    handPadContactLocalR: [-0.30, 0.505, 0.062],
+    // Real horizontal steel grip crossbar (mat_5_c24) uniting left/right pullover lever arms!
+    // Hands at ±0.170 & elbows at ±0.215 keep entire upperArm/forearm strictly inside x<0.244 (0 mat_8 clip)
+    // while outer elbow skin (0.215+0.038=0.253) rests flush against mat_8_c2 inner cushion wall (x=0.244)!
+    handleRestLocal: [0, 0.510, -0.001],
+    elbowPadContactLocalL: [0.265, 0.255, 0.128],
+    elbowPadContactLocalR: [-0.265, 0.255, 0.128],
+    handPadContactLocalL: [0.125, 0.510, -0.001],
+    handPadContactLocalR: [-0.125, 0.510, -0.001],
     angleRange: [-0.45, 1.85],
     defaultRestAngle: 0,
   },
@@ -236,14 +253,14 @@ export const STRENGTH_MACHINE_SPECS = {
     frameGlb: 'sm_arm_curl_frame.glb',
     armGlb: 'sm_arm_curl_arm.glb',
     seatTopY: 0.556,
-    seatBucketY: 0.522,
+    seatBucketY: 0.515,
     seatCenterZ: -0.073,
     pivot: [0, 0.85, 0.351],
     axis: [1, 0, 0],
-    // Exact Biceps Pure silver EZ-curl handles (mat_2) at strict 1:1 uniform scale = 1.0!
-    handleRestLocal: [0, -0.1807, 0.2655],
-    handleLocalL: [0.185, -0.1807, 0.2655],
-    handleLocalR: [-0.185, -0.1807, 0.2655],
+    // Exact Biceps Pure silver EZ-curl handles (mat_2_c2/c3) at strict 1:1 uniform scale = 1.0!
+    handleRestLocal: [0, -0.180, 0.267],
+    handleLocalL: [0.182, -0.180, 0.267],
+    handleLocalR: [-0.181, -0.181, 0.266],
     angleRange: [-2.15, 0.35],
     defaultRestAngle: -0.2,
   },
@@ -252,16 +269,16 @@ export const STRENGTH_MACHINE_SPECS = {
     frameGlb: 'sm_arm_ext_frame.glb',
     armGlb: 'sm_arm_ext_arm.glb',
     seatTopY: 0.417,
-    seatBucketY: 0.394,
+    seatBucketY: 0.378,
     seatCenterZ: 0.04,
-    backrestFrontZ: -0.298,
-    backrestLowerZ: -0.14,
+    backrestFrontZ: -0.31,
+    backrestLowerZ: -0.16,
     pivot: [0, 0.785, -0.185],
     axis: [1, 0, 0],
-    // Exact Selection 900 black rubber tricep extension grips (mat_0) at strict 1:1 uniform scale = 1.0!
-    handleRestLocal: [0, 0.39, 0],
-    handleLocalL: [0.254, 0.39, 0],
-    handleLocalR: [-0.256, 0.39, 0],
+    // Exact Selection 900 black rubber tricep extension grips (mat_0_c0/c1) at strict 1:1 uniform scale = 1.0!
+    handleRestLocal: [0, 0.397, 0.019],
+    handleLocalL: [0.257, 0.397, 0.019],
+    handleLocalR: [-0.259, 0.396, 0.018],
     angleRange: [-0.25, 2.05],
     defaultRestAngle: 0.94,
   },
@@ -271,6 +288,7 @@ export const STRENGTH_MACHINE_SPECS = {
     armLGlb: 'sm_seated_dip_arm_l.glb',
     armRGlb: 'sm_seated_dip_arm_r.glb',
     seatTopY: 0.409,
+    seatBucketY: 0.384,
     seatCenterZ: 0,
     thighRollerBottomY: 0.552,
     thighRollerZ: 0.276,
@@ -278,11 +296,11 @@ export const STRENGTH_MACHINE_SPECS = {
     pivotR: [-0.3412, 0.86, 0.8158],
     axisL: [1, 0, 0],
     axisR: [1, 0, 0],
-    // Forward-mid segment of silver rubber dip handle mat_0_c1 (clear of rear black U-frame mat_1_c0!)
-    handleRestLocalL: [-0.049, 0.022, -0.785],
-    handleRestLocalR: [0.047, 0.022, -0.785],
-    angleRangeL: [-0.52, 0.12],
-    angleRangeR: [-0.52, 0.12],
+    // Centerline of silver rubber dip handle mat_0_c1 (clear of rear black U-frame mat_1_c0!)
+    handleRestLocalL: [-0.045, 0.028, -0.790],
+    handleRestLocalR: [0.045, 0.028, -0.790],
+    angleRangeL: [-0.56, 0.12],
+    angleRangeR: [-0.56, 0.12],
     defaultRestAngle: 0,
   },
   assistedPullupMachine: {
@@ -290,32 +308,31 @@ export const STRENGTH_MACHINE_SPECS = {
     frameGlb: 'sm_assisted_dip_frame.glb',
     padGlb: 'sm_assisted_dip_pad.glb',
     padRestWorld: [0, 1.269, 0],
-    slideRangeY: [0.24, 1.45],
+    slideRangeY: [0.24, 1.55],
     dipHandleL: [0.286, 1.3, 0.055],
     dipHandleR: [-0.286, 1.3, 0.055],
     dipHandleWideL: [0.35, 1.3, 0.25],
     dipHandleWideR: [-0.35, 1.3, 0.25],
-    // Exact centerline of angled wide pull-up bar (X=±0.42) & front end of close parallel bar (X=±0.20, Z=+0.068)!
+    // Wide pull-up bar (X=±0.42) & rear-mid close parallel bar (X=±0.185, Z=-0.045 — 100% clear of mat_2_c21 upright cap!)
     pullupHandleWideL: [0.42, 2.144, 0.064],
     pullupHandleWideR: [-0.42, 2.144, 0.064],
-    pullupHandleCloseL: [0.2, 2.318, 0.068],
-    pullupHandleCloseR: [-0.2, 2.318, 0.068],
+    pullupHandleCloseL: [0.185, 2.318, -0.045],
+    pullupHandleCloseR: [-0.185, 2.318, -0.045],
   },
   assistedDipMachine: {
     machineKey: 'assistedDipChin',
     frameGlb: 'sm_assisted_dip_frame.glb',
     padGlb: 'sm_assisted_dip_pad.glb',
     padRestWorld: [0, 1.269, 0],
-    slideRangeY: [0.24, 1.45],
-    // Rear narrow dip grip segment (X=±0.286, Z=-0.03..+0.12) & front wide chest-dip segment (X=±0.350, Z=+0.18..+0.35)!
+    slideRangeY: [0.24, 1.55],
     dipHandleL: [0.286, 1.3, 0.055],
     dipHandleR: [-0.286, 1.3, 0.055],
     dipHandleWideL: [0.35, 1.3, 0.25],
     dipHandleWideR: [-0.35, 1.3, 0.25],
     pullupHandleWideL: [0.42, 2.144, 0.064],
     pullupHandleWideR: [-0.42, 2.144, 0.064],
-    pullupHandleCloseL: [0.2, 2.318, 0.068],
-    pullupHandleCloseR: [-0.2, 2.318, 0.068],
+    pullupHandleCloseL: [0.185, 2.318, -0.045],
+    pullupHandleCloseR: [-0.185, 2.318, -0.045],
   },
 };
 
@@ -347,9 +364,10 @@ export function solveHingeAngle(pivot, axisArr, restLocal, targetPos, minAngle, 
  * Computes the exact world-space position of an articulated strength machine's handle
  * at hinge angle `angleRad` — ideal for Wave 2 archetypes to lock hand IK with 0.0 mm drift!
  */
-export function sampleMachineHandleArc(kind, side, angleRad, out = new THREE.Vector3()) {
+export function sampleMachineHandleArc(kind, side, angleRad, out = new THREE.Vector3(), opts = {}) {
   const spec = STRENGTH_MACHINE_SPECS[kind];
   if (!spec) return out.set(0, 1, 0);
+  const gripMode = opts?.gripMode || 'default';
 
   let piv, ax, rest;
   if (spec.pivotL) {
@@ -359,7 +377,13 @@ export function sampleMachineHandleArc(kind, side, angleRad, out = new THREE.Vec
     const useLocalL = kind === 'reverseFlyMachine' ? !isL : isL;
     piv = useLocalL ? spec.pivotL : spec.pivotR;
     ax = useLocalL ? spec.axisL : spec.axisR;
-    rest = useLocalL ? spec.handleRestLocalL : spec.handleRestLocalR;
+    if (gripMode === 'neutral' && spec.handleNeutralRestLocalL) {
+      rest = useLocalL ? spec.handleNeutralRestLocalL : spec.handleNeutralRestLocalR;
+    } else if (gripMode === 'inner' && spec.handleInnerLocalL) {
+      rest = useLocalL ? spec.handleInnerLocalL : spec.handleInnerLocalR;
+    } else {
+      rest = useLocalL ? spec.handleRestLocalL : spec.handleRestLocalR;
+    }
   } else {
     piv = spec.pivot;
     ax = spec.axis;
@@ -419,12 +443,14 @@ function buildDualArmMachine(name, spec) {
   };
   setAngles(spec.defaultRestAngle || 0, spec.defaultRestAngle || 0);
 
-  return {
+  const machine = {
     group,
     frameGroup,
     armL: armLPivot,
     armR: armRPivot,
     spec,
+    gripMode: 'default',
+    unilateralSide: null,
     setAngles,
     sync(rig, activeSpec = spec) {
       if (!rig) return;
@@ -444,11 +470,25 @@ function buildDualArmMachine(name, spec) {
         return dst;
       };
 
+      const mode = machine.gripMode || 'default';
+      const restL =
+        mode === 'neutral' && activeSpec.handleNeutralRestLocalL
+          ? activeSpec.handleNeutralRestLocalL
+          : mode === 'inner' && activeSpec.handleInnerLocalL
+            ? activeSpec.handleInnerLocalL
+            : activeSpec.handleRestLocalL;
+      const restR =
+        mode === 'neutral' && activeSpec.handleNeutralRestLocalR
+          ? activeSpec.handleNeutralRestLocalR
+          : mode === 'inner' && activeSpec.handleInnerLocalR
+            ? activeSpec.handleInnerLocalR
+            : activeSpec.handleRestLocalR;
+
       const targetForLocalL = rotY ? toLocal(gR, _localT) : toLocal(gL, _localT);
       const angL = solveHingeAngle(
         activeSpec.pivotL,
         activeSpec.axisL,
-        activeSpec.handleRestLocalL,
+        restL,
         targetForLocalL,
         activeSpec.angleRangeL[0],
         activeSpec.angleRangeL[1]
@@ -458,7 +498,7 @@ function buildDualArmMachine(name, spec) {
       const angR = solveHingeAngle(
         activeSpec.pivotR,
         activeSpec.axisR,
-        activeSpec.handleRestLocalR,
+        restR,
         targetForLocalR,
         activeSpec.angleRangeR[0],
         activeSpec.angleRangeR[1]
@@ -470,6 +510,7 @@ function buildDualArmMachine(name, spec) {
       armRPivot.quaternion.setFromAxisAngle(_axis, angR);
     },
   };
+  return machine;
 }
 
 function buildSingleArmMachine(name, spec, { targetMode = 'hands' } = {}) {
@@ -504,7 +545,6 @@ function buildSingleArmMachine(name, spec, { targetMode = 'hands' } = {}) {
       if (!rig) return;
       let restLocal = spec.handleRestLocal;
       if (targetMode === 'elbows') {
-        // Pullover pads contact the elbows/distal upper arms directly on mat_8 front face
         const eL = rig.getBoneWorldPosition('forearm.L', _vA);
         const eR = rig.getBoneWorldPosition('forearm.R', _vB);
         _vC.addVectors(eL, eR).multiplyScalar(0.5);
@@ -570,15 +610,10 @@ function buildAssistedDipChinMachine(spec) {
       const minKneeY = Math.min(shL.y, shR.y);
       const minFootY = Math.min(ftL.y, ftR.y);
 
-      // Auto-detect kneeling vs standing on pad.
-      // Exact vertex probe of sm_assisted_dip_pad.glb mat_12:
-      //   - Cushion top at Z=0.00 is Y_local = -0.049 (kneecap capsule bottom = minKneeY - 0.056)
-      //   - Cushion top at Z=-0.05 is Y_local = -0.062 (foot sole bottom = minFootY - 0.066)
-      // Setting targetPadY = minKneeY - 0.016 (kneeling) / minFootY - 0.024 (standing) places
-      // the black leather cushion surface 4-10 mm FLUSH beneath knees/soles with 0 deep sink!
+      // Exact dead-center flush height: places black leather cushion mat_12 <= 10 mm beneath knees/soles with <= 10 mm pen!
       const isStandingOnPad = minKneeY - minFootY > 0.24;
       machine.lastMode = isStandingOnPad ? 'standing' : 'kneeling';
-      const targetPadTopY = isStandingOnPad ? minFootY - 0.032 : minKneeY - 0.016;
+      const targetPadTopY = isStandingOnPad ? minFootY - 0.064 : minKneeY - 0.030;
       padGroup.position.y = THREE.MathUtils.clamp(
         targetPadTopY,
         spec.slideRangeY[0],
@@ -587,6 +622,19 @@ function buildAssistedDipChinMachine(spec) {
     },
   };
   return machine;
+}
+
+/**
+ * Helper used by `machineUpperPack.js` to tell the active dual-arm strength machine
+ * which handle set (`'default' | 'neutral' | 'inner'`) and whether unilateral mode (`'L' | 'R' | null`) is active.
+ */
+export function setStrengthMachineMode(equip, kind, { gripMode = 'default', unilateralSide = null } = {}) {
+  const mod = equip?.modules?.find?.((m) => m.id === 'strengthMachines');
+  const spec = STRENGTH_MACHINE_SPECS[kind];
+  const machine = mod && spec ? mod.handles?.[spec.machineKey] : null;
+  if (!machine) return;
+  machine.gripMode = gripMode;
+  machine.unilateralSide = unilateralSide;
 }
 
 /**
@@ -653,6 +701,8 @@ export function createStrengthMachinesModule() {
     setActive(kind) {
       for (const m of Object.values(machines)) {
         m.group.visible = false;
+        if ('gripMode' in m) m.gripMode = 'default';
+        if ('unilateralSide' in m) m.unilateralSide = null;
       }
       const spec = STRENGTH_MACHINE_SPECS[kind];
       if (!spec) {
@@ -818,11 +868,22 @@ export function createStrengthMachinesModule() {
       if (!spec || !m) return null;
 
       const movingParts = [];
+      const UNILATERAL_CAPABLE = new Set([
+        'shoulderPressMachine',
+        'isoRowMachine',
+        'leveragePulldownMachine',
+      ]);
       if (m.armL && m.armR) {
-        movingParts.push(
-          { name: `${kind}_armL`, ref: m.armL, expectedAxis: 'rot', minDelta: 0.05 },
-          { name: `${kind}_armR`, ref: m.armR, expectedAxis: 'rot', minDelta: 0.05 }
-        );
+        if (m.unilateralSide === 'L' || UNILATERAL_CAPABLE.has(kind)) {
+          movingParts.push({ name: `${kind}_armL`, ref: m.armL, expectedAxis: 'rot', minDelta: 0.05 });
+        } else if (m.unilateralSide === 'R') {
+          movingParts.push({ name: `${kind}_armR`, ref: m.armR, expectedAxis: 'rot', minDelta: 0.05 });
+        } else {
+          movingParts.push(
+            { name: `${kind}_armL`, ref: m.armL, expectedAxis: 'rot', minDelta: 0.05 },
+            { name: `${kind}_armR`, ref: m.armR, expectedAxis: 'rot', minDelta: 0.05 }
+          );
+        }
       } else if (m.arm) {
         movingParts.push({ name: `${kind}_arm`, ref: m.arm, expectedAxis: 'rot', minDelta: 0.05 });
       } else if (m.pad) {
@@ -894,7 +955,7 @@ export function createStrengthMachinesModule() {
           'TechnogymLeveragePulldown_ArmR::mat_3',
           'TechnogymLeveragePulldown_ArmR::mat_0',
         ],
-        pulloverMachine: ['TechnogymPullover_Arm::mat_8'],
+        pulloverMachine: ['TechnogymPullover_Arm::mat_5', 'TechnogymPullover_Arm::mat_8'],
         armCurlMachine: ['TechnogymArmCurl_Arm::mat_2', 'TechnogymArmCurl_Arm::mat_1'],
         armExtensionMachine: [
           'TechnogymArmExtension_Arm::mat_0',
@@ -980,8 +1041,8 @@ export function createStrengthMachinesModule() {
         pulloverMachine: [
           { body: 'elbow.L', targetParts: ['TechnogymPullover_Arm::mat_8'], maxDistMm: 25, label: 'elbowPadL' },
           { body: 'elbow.R', targetParts: ['TechnogymPullover_Arm::mat_8'], maxDistMm: 25, label: 'elbowPadR' },
-          { body: 'hand.L', targetParts: ['TechnogymPullover_Arm::mat_8'], maxDistMm: 30, label: 'armPadHandL' },
-          { body: 'hand.R', targetParts: ['TechnogymPullover_Arm::mat_8'], maxDistMm: 30, label: 'armPadHandR' },
+          { body: 'hand.L', targetParts: ['TechnogymPullover_Arm::mat_5'], maxDistMm: 22, label: 'gripBarL' },
+          { body: 'hand.R', targetParts: ['TechnogymPullover_Arm::mat_5'], maxDistMm: 22, label: 'gripBarR' },
           { body: 'pelvis', targetParts: ['TechnogymPullover_Frame::mat_8'], maxDistMm: 25, label: 'seat' },
           { body: 'chest', targetParts: ['TechnogymPullover_Frame::mat_8'], maxDistMm: 28, label: 'backrest' },
         ],

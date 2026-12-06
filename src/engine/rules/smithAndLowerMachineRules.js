@@ -58,7 +58,7 @@ export const SMITH_AND_LOWER_MACHINE_RULES = [
           equipmentKind: 'smithBenchIncline',
           params: {
             ...baseParams,
-            variant: 'bench_incline',
+            variant: isTri ? 'incline_tricep' : 'bench_incline',
             gripWidth: isTri ? 0.72 : ctx.gripWidth,
           },
           cameraOverride: SMITH_BENCH_CAM,
@@ -85,7 +85,7 @@ export const SMITH_AND_LOWER_MACHINE_RULES = [
         };
       }
 
-      // E. Smith Hip Raise (waist / abs)
+      // E. Smith Hip Raise (waist / abs — supine leg & hip raise on flat Smith bench)
       if (/\bhip raise\b/.test(n)) {
         return {
           archetypeKey: 'smith_exercise',
@@ -113,12 +113,16 @@ export const SMITH_AND_LOWER_MACHINE_RULES = [
         };
       }
 
-      // H. Smith Calf Raises & Toe Raises (standing, reverse, seated-on-smith, one-leg)
+      // H. Smith Calf Raises & Toe Raises (standing, reverse dorsiflexion, seated-on-smith, one-leg)
       if (/\b(calf|toe raise)\b/.test(n)) {
         return {
           archetypeKey: 'smith_exercise',
           equipmentKind: 'smithMachine',
-          params: { ...baseParams, variant: 'calf_raise' },
+          params: {
+            ...baseParams,
+            variant: 'calf_raise',
+            reverseCalf: /\b(reverse calf|toe raise)\b/.test(n),
+          },
         };
       }
 
@@ -131,12 +135,16 @@ export const SMITH_AND_LOWER_MACHINE_RULES = [
         };
       }
 
-      // J. Smith Front Squat
+      // J. Smith Front Squat (Olympic clean grip!)
       if (/\bfront squat\b/.test(n)) {
         return {
           archetypeKey: 'smith_exercise',
           equipmentKind: 'smithMachine',
-          params: { ...baseParams, variant: 'front_squat' },
+          params: {
+            ...baseParams,
+            variant: 'front_squat',
+            cleanGrip: /\bclean\b/.test(n),
+          },
         };
       }
 
@@ -189,8 +197,16 @@ export const SMITH_AND_LOWER_MACHINE_RULES = [
         };
       }
 
-      // P. Smith Wrist Curl (seated or standing behind back)
+      // P. Smith Wrist Curl (SEATED on real bench inside Smith machine vs standing behind back!)
       if (/\bwrist curl\b/.test(n)) {
+        if (ctx.seated) {
+          return {
+            archetypeKey: 'smith_exercise',
+            equipmentKind: 'smithBenchFlat',
+            params: { ...baseParams, variant: 'seated_wrist_curl' },
+            cameraOverride: SMITH_BENCH_CAM,
+          };
+        }
         return {
           archetypeKey: 'smith_exercise',
           equipmentKind: 'smithMachine',
@@ -235,7 +251,6 @@ export const SMITH_AND_LOWER_MACHINE_RULES = [
 
   // ==========================================================================
   // 2. SLED MACHINE — HACK SQUAT & ANGLED SLED CALF RAISES (Priority 90)
-  //    (45° leg press & calf-press-on-leg-press remain on `legPressMachine`!)
   // ==========================================================================
   {
     priority: 90,
@@ -268,6 +283,7 @@ export const SMITH_AND_LOWER_MACHINE_RULES = [
         params: {
           singleLeg: ctx.singleLeg || /\bone leg\b/.test(ctx.name),
           wide: /\bwide\b/.test(ctx.name),
+          calfPress: /\bcalf\b/.test(ctx.name),
         },
       };
     },
@@ -278,7 +294,6 @@ export const SMITH_AND_LOWER_MACHINE_RULES = [
   // ==========================================================================
 
   // 3a. Seated & Kneeling Leverage Leg Curl -> `seatedLegCurlMachine`
-  //     (Prone `lever lying leg curl` stays on existing `legCurlMachine`!)
   {
     priority: 88,
     test: (ctx) =>
@@ -337,7 +352,6 @@ export const SMITH_AND_LOWER_MACHINE_RULES = [
   },
 
   // 3e. Seated / Rotary / Press Leverage Calf Raise -> `seatedCalfMachine`
-  //     (Keep `on leg press machine` on `legPressMachine`!)
   {
     priority: 86,
     test: (ctx) =>
@@ -380,7 +394,21 @@ export const SMITH_AND_LOWER_MACHINE_RULES = [
     },
   },
 
-  // 3h. Leverage Deadlift, Shrug, Gripless Shrug & Seated Good Morning -> `leverageDeadliftMachine`
+  // 3h-seated. Lever Seated Good Morning (`3759`) -> real seated bench + barbell hinge (`benchFlatBarbell`)!
+  {
+    priority: 87,
+    test: (ctx) => ctx.isLeverage && ctx.seated && /\bgood morning\b/.test(ctx.name),
+    compile() {
+      return {
+        archetypeKey: 'barbell_seated_gm_v2',
+        equipmentKind: 'benchFlatBarbell',
+        params: { variant: 'seated_good_morning' },
+        modifiers: ['seated-good-morning'],
+      };
+    },
+  },
+
+  // 3h. Leverage Deadlift, Shrug, Gripless Shrug & Standing Good Morning -> `leverageDeadliftMachine`
   {
     priority: 86,
     test: (ctx) =>
@@ -411,7 +439,147 @@ export const SMITH_AND_LOWER_MACHINE_RULES = [
         params: {
           singleLeg: ctx.singleLeg || /\bone leg\b/.test(ctx.name),
           alternating: ctx.alternating,
+          calfPress: /\bcalf\b/.test(ctx.name),
         },
+      };
+    },
+  },
+
+  // ==========================================================================
+  // 4. TARGETED DIP TOWER, PULL-UP RIG & SQUAT RACK PRECISION RULES (Priority 84)
+  // ==========================================================================
+
+  // 4a. Elbow Dips (`3287`) -> distinct forearm/elbow-supported dip on `dipTower`
+  {
+    priority: 84,
+    test: (ctx) => ctx.isBodyweight && /\belbow dip/.test(ctx.name),
+    compile() {
+      return {
+        archetypeKey: 'dip',
+        equipmentKind: 'dipTower',
+        params: { elbowDip: true },
+        modifiers: ['elbow-dip'],
+      };
+    },
+  },
+
+  // 4b. Narrow Parallel Chin-Up (`0253`) & Biceps Narrow Pull-Up (`0139`) -> exact real neutral handles / narrow X-bar!
+  {
+    priority: 84,
+    test: (ctx) =>
+      (ctx.isBodyweight || ctx.isWeighted) &&
+      (/\bnarrow parallel\b/.test(ctx.name) ||
+        /\bbiceps narrow pull-?ups?\b/.test(ctx.name) ||
+        /\bclose[\s-]+grip\s+chin-?ups?\b/.test(ctx.name)),
+    compile(ctx) {
+      const isParallel = /\b(parallel|neutral)\b/.test(ctx.name);
+      return {
+        archetypeKey: 'pullup_narrow_v2',
+        equipmentKind: 'pullupRig',
+        params: {
+          parallel: isParallel,
+          pronation: isParallel ? 'neutral' : 'supinated',
+          gripWidth: 0.72,
+        },
+        modifiers: [isParallel ? 'narrow-parallel-pullup' : 'narrow-biceps-pullup'],
+      };
+    },
+  },
+
+  // 4c. Back Lever (`3297`) -> horizontal prone gymnastics back lever suspended under `pullupRig`!
+  {
+    priority: 84,
+    test: (ctx) => ctx.isBodyweight && /\bback lever\b/.test(ctx.name),
+    compile() {
+      return {
+        archetypeKey: 'back_lever_v2',
+        equipmentKind: 'pullupRig',
+        params: {},
+        modifiers: ['back-lever'],
+      };
+    },
+  },
+
+  // 4c2. Front Lever (`3296`, `3295`) -> true straight-arm horizontal supine gymnastics front lever under `pullupRig`!
+  {
+    priority: 84,
+    test: (ctx) => ctx.isBodyweight && /\bfront lever\b/.test(ctx.name),
+    compile() {
+      return {
+        archetypeKey: 'front_lever_v2',
+        equipmentKind: 'pullupRig',
+        params: {},
+        modifiers: ['front-lever'],
+      };
+    },
+  },
+
+  // 4d. Barbell Seated Twist (`0094`) -> seated on real flat bench (`benchFlatBarbell`) with full ±42° trunk twist!
+  {
+    priority: 84,
+    test: (ctx) => ctx.isBar && !ctx.isSmith && ctx.seated && /\btwist\b/.test(ctx.name),
+    compile() {
+      return {
+        archetypeKey: 'barbell_seated_gm_v2',
+        equipmentKind: 'benchFlatBarbell',
+        params: { variant: 'seated_twist' },
+        modifiers: ['barbell-seated-twist'],
+      };
+    },
+  },
+
+  // 4e. Barbell Seated Good Morning (`0090`) -> seated on real flat bench (`benchFlatBarbell`)
+  {
+    priority: 84,
+    test: (ctx) => ctx.isBar && !ctx.isSmith && ctx.seated && /\bgood morning\b/.test(ctx.name),
+    compile() {
+      return {
+        archetypeKey: 'barbell_seated_gm_v2',
+        equipmentKind: 'benchFlatBarbell',
+        params: { variant: 'seated_good_morning' },
+        modifiers: ['barbell-seated-good-morning'],
+      };
+    },
+  },
+
+  // 4f. Barbell Standing Good Morning (`0044`, `0115`) -> `squatRack` with clean neutral wrists & zero hip pinch!
+  {
+    priority: 84,
+    test: (ctx) => ctx.isBar && !ctx.isSmith && !ctx.seated && /\bgood morning\b/.test(ctx.name),
+    compile() {
+      return {
+        archetypeKey: 'squat_rack_extra_v2',
+        equipmentKind: 'squatRack',
+        params: { variant: 'good_morning' },
+        modifiers: ['barbell-good-morning'],
+      };
+    },
+  },
+
+  // 4g. Barbell Floor / Standing Calf Raise (`1370`, `1372`, `0108`, `0111`) -> `squatRack` with 0mm grip lock!
+  {
+    priority: 84,
+    test: (ctx) => ctx.isBar && !ctx.isSmith && !ctx.seated && /\bcalf raise\b/.test(ctx.name),
+    compile(ctx) {
+      return {
+        archetypeKey: 'squat_rack_extra_v2',
+        equipmentKind: 'squatRack',
+        params: { variant: 'calf_raise', singleLeg: ctx.singleLeg },
+        modifiers: ['barbell-calf-raise'],
+      };
+    },
+  },
+
+  // 4h. Barbell Side Bent V. 2 (`0096`) -> dynamic cosine-phase lateral barbell side bend on `squatRack`!
+  {
+    priority: 84,
+    test: (ctx) => ctx.isBar && !ctx.isSmith && /\bside\s*ben[dt]\b/.test(ctx.name),
+    compile() {
+      return {
+        archetypeKey: 'squat_rack_extra_v2',
+        equipmentKind: 'squatRack',
+        params: { variant: 'side_bend' },
+        modifiers: ['barbell-side-bend'],
       };
     },
   },

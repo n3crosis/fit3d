@@ -145,6 +145,205 @@ const DATASET_PAGE_SIZE = 100;
 // ---------------------------------------------------------------------------
 // 3. Camera Transitions & Presets
 // ---------------------------------------------------------------------------
+let autoFramePendingForExId = null;
+
+const _afBox = new THREE.Box3();
+const _afAvatarBox = new THREE.Box3();
+const _afEquipBox = new THREE.Box3();
+const _afMeshBox = new THREE.Box3();
+const _afPt = new THREE.Vector3();
+const _afDir = new THREE.Vector3();
+const _afForward = new THREE.Vector3();
+const _afRight = new THREE.Vector3();
+const _afUp = new THREE.Vector3();
+const _afWorldUp = new THREE.Vector3(0, 1, 0);
+const _afTarget = new THREE.Vector3();
+const _afBasePos = new THREE.Vector3();
+const _afBaseTarget = new THREE.Vector3();
+const _afCorner = new THREE.Vector3();
+const _afRel = new THREE.Vector3();
+
+const _AF_BONES = [
+  'head', 'neck', 'spine_03', 'spine_02', 'spine_01', 'pelvis',
+  'upperarm.L', 'upperarm.R', 'forearm.L', 'forearm.R', 'hand.L', 'hand.R',
+  'thigh.L', 'thigh.R', 'shin.L', 'shin.R', 'foot.L', 'foot.R', 'toes.L', 'toes.R',
+];
+
+const _PLATE_PROP_KINDS = new Set([
+  'freeBarbell', 'squatRack', 'deadliftPlatform', 'benchPress', 'benchFlatBarbell',
+  'benchInclinePress', 'benchDeclinePress', 'floorMatBarbell',
+  'smithMachine', 'smithBenchFlat', 'smithBenchIncline', 'smithBenchDecline',
+  'ezBar', 'ezBarBench', 'ezBarIncline', 'ezBarDecline', 'stabilityBallEzBar',
+  'preacherBenchBarbell', 'preacherBenchEzBar', 'utilityBenchBarbell', 'utilityBenchEzBar',
+  'trapBar', 'weightPlate', 'weightPlateMat',
+]);
+
+/**
+ * Computes an unobstructed, full-body + primary-equipment auto-framed camera across
+ * rep phases [0.00, 0.25, 0.50] so heads, overhead barbell plates, feet, and equipment
+ * never crop at viewport edges (preserving calibrated viewing azimuths except armCurlMachine).
+ */
+function computeAutoFramedCamera(spec) {
+  if (!spec || !spec.camera) {
+    return { pos: [1.85, 1.42, 2.55], target: [0, 0.92, 0] };
+  }
+  const origPos = spec._rawCamera?.pos || spec.camera.pos;
+  const origTarget = spec._rawCamera?.target || spec.camera.target;
+  const kind = spec.equipmentKind || 'none';
+
+  _afBasePos.set(origPos[0], origPos[1], origPos[2]);
+  _afBaseTarget.set(origTarget[0], origTarget[1], origTarget[2]);
+
+  // armCurlMachine: verified 0-occlusion front-3/4 corridor clearing restored arched upright mat_0 & preacher pad mat_5.
+  if (kind === 'armCurlMachine') {
+    _afBasePos.set(2.85, 1.38, 0.55);
+    _afBaseTarget.set(0, 0.88, 0.12);
+  }
+
+  _afDir.subVectors(_afBasePos, _afBaseTarget);
+  const origDist = Math.max(1.2, _afDir.length());
+  _afDir.divideScalar(origDist);
+
+  if (!rig) {
+    return {
+      pos: [_afBasePos.x, _afBasePos.y, _afBasePos.z],
+      target: [_afBaseTarget.x, _afBaseTarget.y, _afBaseTarget.z],
+    };
+  }
+
+  _afAvatarBox.makeEmpty();
+  _afEquipBox.makeEmpty();
+
+  const hasBigPlates = _PLATE_PROP_KINDS.has(kind);
+  const handPadY = hasBigPlates ? 0.26 : 0.13;
+  const handPadXZ = hasBigPlates ? 0.22 : 0.12;
+
+  for (const ph of [0.0, 0.25, 0.5]) {
+    spec.evaluate(rig, equipment, ph);
+    scene.updateMatrixWorld(true);
+    equipment.syncDynamicProps(rig, kind);
+    scene.updateMatrixWorld(true);
+
+    for (const bn of _AF_BONES) {
+      if (!rig.bones.has(bn)) continue;
+      rig.getBoneWorldPosition(bn, _afPt);
+      if (bn === 'head') {
+        _afAvatarBox.expandByPoint(_afCorner.set(_afPt.x - 0.13, _afPt.y - 0.08, _afPt.z - 0.13));
+        _afAvatarBox.expandByPoint(_afCorner.set(_afPt.x + 0.13, _afPt.y + 0.19, _afPt.z + 0.13));
+      } else if (bn.startsWith('hand.')) {
+        _afAvatarBox.expandByPoint(_afCorner.set(_afPt.x - handPadXZ, _afPt.y - handPadY, _afPt.z - handPadXZ));
+        _afAvatarBox.expandByPoint(_afCorner.set(_afPt.x + handPadXZ, _afPt.y + handPadY, _afPt.z + handPadXZ));
+      } else if (bn.startsWith('foot.') || bn.startsWith('toes.')) {
+        _afAvatarBox.expandByPoint(_afCorner.set(_afPt.x - 0.10, Math.min(_afPt.y - 0.06, 0.0), _afPt.z - 0.12));
+        _afAvatarBox.expandByPoint(_afCorner.set(_afPt.x + 0.10, _afPt.y + 0.08, _afPt.z + 0.12));
+      } else {
+        _afAvatarBox.expandByPoint(_afCorner.set(_afPt.x - 0.14, _afPt.y - 0.10, _afPt.z - 0.14));
+        _afAvatarBox.expandByPoint(_afCorner.set(_afPt.x + 0.14, _afPt.y + 0.10, _afPt.z + 0.14));
+      }
+    }
+
+    // Union visible equipment mesh bounds (clamped near the athlete so massive towers don't shrink the body)
+    if (kind !== 'none') {
+      equipment.root.traverse((obj) => {
+        if (!obj.visible || !obj.isMesh || !obj.geometry) return;
+        let p = obj.parent;
+        while (p && p !== equipment.root) {
+          if (!p.visible) return;
+          p = p.parent;
+        }
+        if (!obj.geometry.boundingBox) obj.geometry.computeBoundingBox();
+        if (!obj.geometry.boundingBox || obj.geometry.boundingBox.isEmpty()) return;
+        _afMeshBox.copy(obj.geometry.boundingBox).applyMatrix4(obj.matrixWorld);
+        _afEquipBox.union(_afMeshBox);
+      });
+    }
+  }
+
+  if (_afAvatarBox.isEmpty()) {
+    return {
+      pos: [_afBasePos.x, _afBasePos.y, _afBasePos.z],
+      target: [_afBaseTarget.x, _afBaseTarget.y, _afBaseTarget.z],
+    };
+  }
+
+  // Clamp equipment framing envelope around the athlete so tall rigs/towers stay well-framed without shrinking avatar
+  _afBox.copy(_afAvatarBox);
+  if (!_afEquipBox.isEmpty()) {
+    const eqMinX = Math.max(_afEquipBox.min.x, _afAvatarBox.min.x - 0.85);
+    const eqMaxX = Math.min(_afEquipBox.max.x, _afAvatarBox.max.x + 0.85);
+    const eqMinY = Math.max(0.0, Math.max(_afEquipBox.min.y, _afAvatarBox.min.y - 0.12));
+    const eqMaxY = Math.min(_afEquipBox.max.y, _afAvatarBox.max.y + 0.32);
+    const eqMinZ = Math.max(_afEquipBox.min.z, _afAvatarBox.min.z - 0.85);
+    const eqMaxZ = Math.min(_afEquipBox.max.z, _afAvatarBox.max.z + 0.85);
+    if (eqMinX <= eqMaxX && eqMinY <= eqMaxY && eqMinZ <= eqMaxZ) {
+      _afBox.expandByPoint(_afCorner.set(eqMinX, eqMinY, eqMinZ));
+      _afBox.expandByPoint(_afCorner.set(eqMaxX, eqMaxY, eqMaxZ));
+    }
+  }
+
+  const avatarCenter = _afAvatarBox.getCenter(new THREE.Vector3());
+  const fitCenter = _afBox.getCenter(new THREE.Vector3());
+
+  // Re-center vertically onto full head-to-toe + overhead-reach span; keep horizontal shift subtle to preserve occlusion clearance
+  const desiredY = avatarCenter.y * 0.65 + fitCenter.y * 0.35;
+  _afTarget.set(
+    THREE.MathUtils.lerp(_afBaseTarget.x, fitCenter.x, 0.30),
+    THREE.MathUtils.lerp(_afBaseTarget.y, desiredY, 0.78),
+    THREE.MathUtils.lerp(_afBaseTarget.z, fitCenter.z, 0.30)
+  );
+
+  // Build camera orthonormal frame along _afDir (camera -> target is _afForward = -_afDir)
+  _afForward.copy(_afDir).negate();
+  _afRight.crossVectors(_afForward, _afWorldUp);
+  if (_afRight.lengthSq() < 1e-6) _afRight.set(1, 0, 0);
+  else _afRight.normalize();
+  _afUp.crossVectors(_afRight, _afForward).normalize();
+
+  const fovRad = THREE.MathUtils.degToRad(camera.fov || 36);
+  const tanHalfV = Math.tan(fovRad * 0.5);
+  // Fit inside min(liveAspect, 640/460) so both 4:3 QA frames & wide desktop viewports have zero crop!
+  const refAspect = Math.max(0.9, Math.min(camera.aspect || 1.39, 1.39));
+  const tanHalfH = tanHalfV * refAspect;
+
+  const requiredDistForBox = (box, fillV, fillH) => {
+    let req = 0;
+    const xs = [box.min.x, box.max.x];
+    const ys = [box.min.y, box.max.y];
+    const zs = [box.min.z, box.max.z];
+    for (let ix = 0; ix < 2; ix++) {
+      for (let iy = 0; iy < 2; iy++) {
+        for (let iz = 0; iz < 2; iz++) {
+          _afRel.set(xs[ix] - _afTarget.x, ys[iy] - _afTarget.y, zs[iz] - _afTarget.z);
+          const rx = Math.abs(_afRel.dot(_afRight));
+          const ry = Math.abs(_afRel.dot(_afUp));
+          const rz = _afRel.dot(_afDir);
+          const dv = rz + ry / (tanHalfV * fillV);
+          const dh = rz + rx / (tanHalfH * fillH);
+          if (dv > req) req = dv;
+          if (dh > req) req = dh;
+        }
+      }
+    }
+    return req;
+  };
+
+  const dAvatar = requiredDistForBox(_afAvatarBox, 0.86, 0.88);
+  const dFull = requiredDistForBox(_afBox, 0.90, 0.90);
+  const finalDist = THREE.MathUtils.clamp(Math.max(origDist, dAvatar, dFull), 1.8, 5.8);
+
+  const pos = [
+    Number((_afTarget.x + _afDir.x * finalDist).toFixed(3)),
+    Number((_afTarget.y + _afDir.y * finalDist).toFixed(3)),
+    Number((_afTarget.z + _afDir.z * finalDist).toFixed(3)),
+  ];
+  const target = [
+    Number(_afTarget.x.toFixed(3)),
+    Number(_afTarget.y.toFixed(3)),
+    Number(_afTarget.z.toFixed(3)),
+  ];
+  return { pos, target };
+}
+
 function transitionCamera(posArr, targetArr, immediate = false) {
   const toPos = new THREE.Vector3(...posArr);
   const toTarget = new THREE.Vector3(...targetArr);
@@ -163,6 +362,9 @@ function transitionCamera(posArr, targetArr, immediate = false) {
 function applyCameraPreset(preset) {
   const anim = state.activeExerciseSpec;
   const center = anim ? new THREE.Vector3(...anim.camera.target) : new THREE.Vector3(0, 0.92, 0);
+  const baseDist = anim
+    ? Math.max(2.65, new THREE.Vector3(...anim.camera.pos).distanceTo(center))
+    : 2.65;
 
   if (preset === 'hero') {
     if (anim) {
@@ -171,16 +373,17 @@ function applyCameraPreset(preset) {
       transitionCamera([1.45, 1.38, 2.25], [0, 0.92, 0]);
     }
   } else if (preset === 'front') {
-    transitionCamera([0, center.y + 0.12, 2.65], [center.x, center.y, center.z]);
+    transitionCamera([center.x, center.y + 0.12, center.z + baseDist], [center.x, center.y, center.z]);
   } else if (preset === 'side') {
-    transitionCamera([2.65, center.y + 0.1, center.z], [center.x, center.y, center.z]);
+    transitionCamera([center.x + baseDist, center.y + 0.1, center.z], [center.x, center.y, center.z]);
   } else if (preset === 'back') {
-    transitionCamera([0, center.y + 0.15, -2.65], [center.x, center.y, center.z]);
+    transitionCamera([center.x, center.y + 0.15, center.z - baseDist], [center.x, center.y, center.z]);
   }
 }
 
 controls.addEventListener('start', () => {
   state.cameraLerpTarget = null;
+  autoFramePendingForExId = null;
 });
 controls.addEventListener('change', () => {
   if (!inAnimate) requestRender(false);
@@ -270,13 +473,27 @@ function selectExerciseById(exId, immediateCam = false) {
   const ex = state.exerciseById.get(exId) || state.exercises[0];
   if (!ex) return;
 
-  const spec = compileExerciseAnimation(ex);
+  const rawSpec = compileExerciseAnimation(ex);
+  const spec = {
+    ...rawSpec,
+    _rawCamera: rawSpec.camera
+      ? { pos: [...rawSpec.camera.pos], target: [...rawSpec.camera.target] }
+      : { pos: [1.85, 1.42, 2.55], target: [0, 0.92, 0] },
+  };
   state.selectedExerciseId = ex.id;
   state.activeExerciseSpec = spec;
+  autoFramePendingForExId = ex.id;
 
   equipment.setActive(spec.equipmentKind);
+  spec.camera = computeAutoFramedCamera(spec);
   equipment.whenReady(spec.equipmentKind).then(() => {
     if (state.selectedExerciseId === ex.id) {
+      if (autoFramePendingForExId === ex.id) {
+        spec.camera = computeAutoFramedCamera(spec);
+        transitionCamera(spec.camera.pos, spec.camera.target, immediateCam);
+        autoFramePendingForExId = null;
+      }
+      evaluateCurrentFrame();
       requestRender(false);
     }
   });
@@ -760,12 +977,23 @@ function evaluateCurrentFrame() {
   const evalRes = spec.evaluate(rig, equipment, state.cycle01) || {};
   scene.updateMatrixWorld(true);
 
+  // Sync moving equipment before HalfPhysicsSolver so barProjection, handProps,
+  // and moving-pad colliders see the current frame's transforms (zero 1-frame lag).
+  equipment.syncDynamicProps(rig, spec.equipmentKind);
+  scene.updateMatrixWorld(true);
+
   const physRes = physics.resolveAndAudit(rig, equipment, spec.equipmentKind, {
     enforce: state.physicsEnabled,
     audit: state.showBounds,
   });
   state.lastPhysicsResult = physRes;
-  equipment.syncDynamicProps(rig, spec.equipmentKind);
+
+  // If HalfPhysicsSolver projected pelvis/bar/anchors, re-sync dynamic props so
+  // live cables, bars, and articulated levers track the final projected pose.
+  if (physRes.corrections > 0) {
+    equipment.syncDynamicProps(rig, spec.equipmentKind);
+    scene.updateMatrixWorld(true);
+  }
 
   const pulse = typeof evalRes.pulse === 'number' ? evalRes.pulse : 0.6;
   const load = typeof physRes.load01 === 'number' ? physRes.load01 : 0.6;
@@ -979,6 +1207,7 @@ async function init() {
     if (params.has('cam')) {
       const nums = params.get('cam').split(',').map(Number);
       if (nums.length === 6 && nums.every((n) => !Number.isNaN(n))) {
+        autoFramePendingForExId = null;
         transitionCamera(nums.slice(0, 3), nums.slice(3, 6), true);
       }
     }
@@ -1020,6 +1249,15 @@ async function init() {
         syncPhaseSliderUI(phase, true);
         selectExerciseById(id, true);
         await equipment.whenReady(state.activeExerciseSpec?.equipmentKind);
+        if (state.activeExerciseSpec && autoFramePendingForExId === state.selectedExerciseId) {
+          state.activeExerciseSpec.camera = computeAutoFramedCamera(state.activeExerciseSpec);
+          transitionCamera(
+            state.activeExerciseSpec.camera.pos,
+            state.activeExerciseSpec.camera.target,
+            true
+          );
+          autoFramePendingForExId = null;
+        }
         evaluateCurrentFrame();
         renderer.render(scene, camera);
         return state.activeExerciseSpec;
@@ -1057,6 +1295,7 @@ async function init() {
         renderer.render(scene, camera);
       },
       setCamera: (pos, target) => {
+        autoFramePendingForExId = null;
         transitionCamera(pos, target, true);
         renderer.render(scene, camera);
       },

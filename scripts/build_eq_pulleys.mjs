@@ -14,21 +14,19 @@
  */
 
 import path from 'path';
-import { MeshoptSimplifier } from 'meshoptimizer';
 import {
   loadGlbDoc,
   cloneDoc,
   explodeDocComponents,
   filterDocTriangles,
-  mergePartsByMaterial,
   transformDoc,
-  simplifyDocGeometry,
-  compressDocImages,
+  finalizeGlbDoc,
+  recomputeDocNormals,
+  ensureGeometryIntegrity,
   saveGlbDoc,
   computeBounds,
+  computeDocBounds,
 } from './glb_toolkit.mjs';
-
-await MeshoptSimplifier.ready;
 
 const RAW_DIR =
   '/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/5bb05488-3e6b-438d-aa45-c30c83dd90c9/scratch/drive_raw';
@@ -37,330 +35,27 @@ const OUT_DIR = path.resolve(path.dirname(new URL(import.meta.url).pathname), '.
 const fmtArr = (a) => '[' + a.map((n) => n.toFixed(4)).join(', ') + ']';
 
 function printSummary(label, res, extra = '') {
+  const integ = res.integrity
+    ? ` | invFix=${res.integrity.invertedShellsFixed || 0} flipFix=${res.integrity.flippedPartsFixed || 0} ds=${res.integrity.doubleSidedMarked || 0}`
+    : '';
   console.log(
-    `[OK] ${label.padEnd(26)} | ${String(res.kb).padStart(4)} KB | ${String(res.tris).padStart(6)} tris | parts=${res.parts} imgs=${res.images}` +
+    `[OK] ${label.padEnd(26)} | ${String(res.kb).padStart(4)} KB | ${String(res.tris).padStart(6)} tris | parts=${res.parts} imgs=${res.images}${integ}` +
       `\n     min=${fmtArr(res.bounds.min)} max=${fmtArr(res.bounds.max)} size=${fmtArr(res.bounds.size)}` +
       (extra ? `\n     ${extra}` : '')
   );
 }
 
-function materialUsesTextures(mat) {
-  if (!mat) return false;
-  return Boolean(
-    mat.pbrMetallicRoughness?.baseColorTexture ||
-      mat.pbrMetallicRoughness?.metallicRoughnessTexture ||
-      mat.normalTexture ||
-      mat.occlusionTexture ||
-      mat.emissiveTexture
-  );
-}
-
 /**
- * Simplifies a single tiny dense component (e.g. 48k-tri 3cm bolt/washer) cleanly below 80 tris
- * using MeshoptSimplifier so microscopic CAD fasteners don't steal triangle budget from structural beams!
+ * Grounds a finalized doc cleanly to `groundY = 0` without re-baking rotations/normals.
  */
-function simplifyTinyPart(part, targetTris, hasTex) {
-  if (!hasTex) part.uvs = null;
-  const origV = part.positions.length / 3;
-  const weldMap = new Map();
-  const remap = new Uint32Array(origV);
-  const kept = [];
-  for (let i = 0; i < origV; i++) {
-    const key = `${Math.round(part.positions[i * 3] * 2500)},${Math.round(part.positions[i * 3 + 1] * 2500)},${Math.round(part.positions[i * 3 + 2] * 2500)}`;
-    let nv = weldMap.get(key);
-    if (nv === undefined) {
-      nv = kept.length;
-      weldMap.set(key, nv);
-      kept.push(i);
-    }
-    remap[i] = nv;
-  }
-  const wvCount = kept.length;
-  const wPos = new Float32Array(wvCount * 3);
-  const wNorm = part.normals ? new Float32Array(wvCount * 3) : null;
-  const wUv = part.uvs ? new Float32Array(wvCount * 2) : null;
-  for (let n = 0; n < wvCount; n++) {
-    const o = kept[n];
-    wPos[n * 3] = part.positions[o * 3];
-    wPos[n * 3 + 1] = part.positions[o * 3 + 1];
-    wPos[n * 3 + 2] = part.positions[o * 3 + 2];
-    if (wNorm) {
-      wNorm[n * 3] = part.normals[o * 3];
-      wNorm[n * 3 + 1] = part.normals[o * 3 + 1];
-      wNorm[n * 3 + 2] = part.normals[o * 3 + 2];
-    }
-    if (wUv) {
-      wUv[n * 2] = part.uvs[o * 2];
-      wUv[n * 2 + 1] = part.uvs[o * 2 + 1];
-    }
-  }
-  const cleanIdx = [];
-  for (let i = 0; i < part.indices.length; i += 3) {
-    const a = remap[part.indices[i]];
-    const b = remap[part.indices[i + 1]];
-    const c = remap[part.indices[i + 2]];
-    if (a !== b && b !== c && c !== a) cleanIdx.push(a, b, c);
-  }
-  if (!cleanIdx.length) return;
-  const wIdx = new Uint32Array(cleanIdx);
-  const b = part.bounds;
-  const maxDim = Math.max(b.size[0], b.size[1], b.size[2], 1e-4);
-  const normPos = new Float32Array(wvCount * 3);
-  for (let i = 0; i < wvCount; i++) {
-    normPos[i * 3] = (wPos[i * 3] - b.center[0]) / maxDim;
-    normPos[i * 3 + 1] = (wPos[i * 3 + 1] - b.center[1]) / maxDim;
-    normPos[i * 3 + 2] = (wPos[i * 3 + 2] - b.center[2]) / maxDim;
-  }
-  const tgtIdx = Math.max(36, Math.min(wIdx.length, Math.round(targetTris) * 3));
-  let [simplified] = MeshoptSimplifier.simplify(wIdx, normPos, 3, tgtIdx, 0.08, []);
-  if (simplified.length > tgtIdx * 1.8) {
-    [simplified] = MeshoptSimplifier.simplify(wIdx, normPos, 3, tgtIdx, 0.25, []);
-  }
-  if (!hasTex && simplified.length > tgtIdx * 2.0) {
-    const [sloppy] = MeshoptSimplifier.simplifySloppy(wIdx, normPos, 3, null, tgtIdx, 0.15);
-    if (sloppy.length >= 24) simplified = sloppy;
-  }
-  if (!simplified.length) return;
-  const oldToNew = new Int32Array(wvCount).fill(-1);
-  const newToOld = [];
-  const outIdx = new Uint32Array(simplified.length);
-  for (let i = 0; i < simplified.length; i++) {
-    const ov = simplified[i];
-    let nv = oldToNew[ov];
-    if (nv === -1) {
-      nv = newToOld.length;
-      oldToNew[ov] = nv;
-      newToOld.push(ov);
-    }
-    outIdx[i] = nv;
-  }
-  const nvCount = newToOld.length;
-  const cPos = new Float32Array(nvCount * 3);
-  const cNorm = wNorm ? new Float32Array(nvCount * 3) : null;
-  const cUv = wUv ? new Float32Array(nvCount * 2) : null;
-  for (let n = 0; n < nvCount; n++) {
-    const o = newToOld[n];
-    cPos[n * 3] = wPos[o * 3];
-    cPos[n * 3 + 1] = wPos[o * 3 + 1];
-    cPos[n * 3 + 2] = wPos[o * 3 + 2];
-    if (cNorm) {
-      cNorm[n * 3] = wNorm[o * 3];
-      cNorm[n * 3 + 1] = wNorm[o * 3 + 1];
-      cNorm[n * 3 + 2] = wNorm[o * 3 + 2];
-    }
-    if (cUv) {
-      cUv[n * 2] = wUv[o * 2];
-      cUv[n * 2 + 1] = wUv[o * 2 + 1];
-    }
-  }
-  part.positions = cPos;
-  part.normals = cNorm;
-  part.uvs = cUv;
-  part.indices = outIdx;
-  part.bounds = computeBounds(cPos);
-}
-
-function simplifyWithLockedEnds(part, origPos, origNorm, origUv, origIdx, origBounds, targetTris, hasTex) {
-  const origV = origPos.length / 3;
-  const weldMap = new Map();
-  const remap = new Uint32Array(origV);
-  const kept = [];
-  for (let i = 0; i < origV; i++) {
-    const key = `${Math.round(origPos[i * 3] * 5000)},${Math.round(origPos[i * 3 + 1] * 5000)},${Math.round(origPos[i * 3 + 2] * 5000)}`;
-    let nv = weldMap.get(key);
-    if (nv === undefined) {
-      nv = kept.length;
-      weldMap.set(key, nv);
-      kept.push(i);
-    }
-    remap[i] = nv;
-  }
-  const wv = kept.length;
-  const wPos = new Float32Array(wv * 3);
-  const wNorm = origNorm ? new Float32Array(wv * 3) : null;
-  const wUv = hasTex && origUv ? new Float32Array(wv * 2) : null;
-  const maxD = Math.max(origBounds.size[0], origBounds.size[1], origBounds.size[2], 1e-4);
-  const normPos = new Float32Array(wv * 3);
-  const vLock = new Uint8Array(wv);
-  for (let n = 0; n < wv; n++) {
-    const o = kept[n];
-    for (let k = 0; k < 3; k++) {
-      const val = origPos[o * 3 + k];
-      wPos[n * 3 + k] = val;
-      normPos[n * 3 + k] = (val - origBounds.center[k]) / maxD;
-      if (origBounds.size[k] > 0.15 && (val - origBounds.min[k] < 0.004 || origBounds.max[k] - val < 0.004)) {
-        vLock[n] = 1;
-      }
-    }
-    if (wNorm) {
-      wNorm[n * 3] = origNorm[o * 3];
-      wNorm[n * 3 + 1] = origNorm[o * 3 + 1];
-      wNorm[n * 3 + 2] = origNorm[o * 3 + 2];
-    }
-    if (wUv) {
-      wUv[n * 2] = origUv[o * 2];
-      wUv[n * 2 + 1] = origUv[o * 2 + 1];
-    }
-  }
-  const cleanIdx = [];
-  for (let i = 0; i < origIdx.length; i += 3) {
-    const a = remap[origIdx[i]], b = remap[origIdx[i + 1]], c = remap[origIdx[i + 2]];
-    if (a !== b && b !== c && c !== a) cleanIdx.push(a, b, c);
-  }
-  if (!cleanIdx.length) return;
-  const wIdx = new Uint32Array(cleanIdx);
-  const tgtIdx = Math.max(96, Math.min(wIdx.length, Math.round(targetTris) * 3));
-  const [simp] = MeshoptSimplifier.simplifyWithAttributes(
-    wIdx,
-    normPos,
-    3,
-    new Float32Array(0),
-    0,
-    [],
-    vLock,
-    tgtIdx,
-    0.06,
-    []
-  );
-  if (!simp.length) return;
-  const oldToNew = new Int32Array(wv).fill(-1);
-  const newToOld = [];
-  const outIdx = new Uint32Array(simp.length);
-  for (let i = 0; i < simp.length; i++) {
-    const ov = simp[i];
-    let nv = oldToNew[ov];
-    if (nv === -1) {
-      nv = newToOld.length;
-      oldToNew[ov] = nv;
-      newToOld.push(ov);
-    }
-    outIdx[i] = nv;
-  }
-  const nvCount = newToOld.length;
-  const cPos = new Float32Array(nvCount * 3);
-  const cNorm = wNorm ? new Float32Array(nvCount * 3) : null;
-  const cUv = wUv ? new Float32Array(nvCount * 2) : null;
-  for (let n = 0; n < nvCount; n++) {
-    const o = newToOld[n];
-    cPos[n * 3] = wPos[o * 3];
-    cPos[n * 3 + 1] = wPos[o * 3 + 1];
-    cPos[n * 3 + 2] = wPos[o * 3 + 2];
-    if (cNorm) {
-      cNorm[n * 3] = wNorm[o * 3];
-      cNorm[n * 3 + 1] = wNorm[o * 3 + 1];
-      cNorm[n * 3 + 2] = wNorm[o * 3 + 2];
-    }
-    if (cUv) {
-      cUv[n * 2] = wUv[o * 2];
-      cUv[n * 2 + 1] = wUv[o * 2 + 1];
-    }
-  }
-  part.positions = cPos;
-  part.normals = cNorm;
-  part.uvs = cUv;
-  part.indices = outIdx;
-  part.bounds = computeBounds(cPos);
-}
-
-/**
- * Component-aware CAD simplification:
- * Simplifies EACH connected component BEFORE `mergePartsByMaterial`, allocating triangles by
- * physical visual size (diagonal) so structural tubes, stanchions, and booms NEVER collapse
- * while ultra-dense small CAD fasteners/weight-bricks simplify cleanly to hit tight KB budgets!
- */
-function simplifyComponentsSmart(doc, { targetTris = 8000, error = 0.03, creaseDeg = 42 } = {}) {
-  // First strip unused UVs on untextured materials across all parts
-  for (const part of doc.parts) {
-    if (!materialUsesTextures(doc.materials[part.materialIndex])) {
-      part.uvs = null;
-    }
-  }
-
-  // Compute physical importance weight per component (diagonal^1.25 * origTris^0.35 capped)
-  const items = doc.parts.map((part) => {
-    const origTris = part.indices.length / 3;
-    const s = part.bounds.size;
-    const diag = Math.hypot(s[0], s[1], s[2]);
-    const sizeWeight = Math.pow(Math.max(diag, 0.02), 1.25);
-    const polyWeight = Math.pow(Math.min(origTris, 4000), 0.35);
-    return { part, origTris, diag, weight: sizeWeight * polyWeight };
-  });
-
-  // Iteratively allocate budgets so low-poly components don't waste surplus budget
-  const fixed = new Array(items.length).fill(false);
-  const budgets = new Array(items.length).fill(0);
-  let remainingTris = targetTris;
-
-  for (let pass = 0; pass < 4; pass++) {
-    let sumW = 0;
-    for (let i = 0; i < items.length; i++) {
-      if (!fixed[i]) sumW += items[i].weight;
-    }
-    if (sumW <= 0) break;
-    let changed = false;
-    for (let i = 0; i < items.length; i++) {
-      if (fixed[i]) continue;
-      const rawAlloc = (items[i].weight / sumW) * remainingTris;
-      const minFloor = items[i].diag > 0.35 ? 48 : items[i].diag > 0.12 ? 28 : 16;
-      const desired = Math.max(minFloor, Math.round(rawAlloc));
-      if (items[i].origTris <= desired) {
-        budgets[i] = items[i].origTris;
-        remainingTris -= budgets[i];
-        fixed[i] = true;
-        changed = true;
-      } else {
-        budgets[i] = desired;
-      }
-    }
-    if (!changed) break;
-  }
-
-  for (let i = 0; i < items.length; i++) {
-    const { part, origTris } = items[i];
-    const budget = budgets[i];
-    if (origTris <= budget) continue;
-    const hasTex = materialUsesTextures(doc.materials[part.materialIndex]);
-
-    // Snapshot original geometry in case an open-ended curved tube shrinks under standard simplification
-    const origPos = new Float32Array(part.positions);
-    const origNorm = part.normals ? new Float32Array(part.normals) : null;
-    const origUv = part.uvs ? new Float32Array(part.uvs) : null;
-    const origIdx = new Uint32Array(part.indices);
-    const origBounds = {
-      min: [...part.bounds.min],
-      max: [...part.bounds.max],
-      size: [...part.bounds.size],
-      center: [...part.bounds.center],
-    };
-
-    if (budget < 85) {
-      simplifyTinyPart(part, budget, hasTex);
-    } else {
-      const miniDoc = {
-        parts: [part],
-        materials: doc.materials,
-        textures: doc.textures,
-        samplers: doc.samplers,
-        images: doc.images,
-      };
-      simplifyDocGeometry(miniDoc, {
-        targetTris: budget,
-        error,
-        creaseDeg,
-        stripUnusedUvs: true,
-      });
-    }
-
-    // Check if any structural tube (>25cm) collapsed by >8%; if so, re-simplify with locked ends!
-    let shrank = false;
-    for (let k = 0; k < 3; k++) {
-      if (origBounds.size[k] > 0.25 && part.bounds.size[k] < origBounds.size[k] * 0.92) {
-        shrank = true;
-        break;
-      }
-    }
-    if (shrank) {
-      simplifyWithLockedEnds(part, origPos, origNorm, origUv, origIdx, origBounds, Math.max(budget, 220), hasTex);
+function ensureGroundedY(doc, targetY = 0) {
+  const b = computeDocBounds(doc);
+  const dy = targetY - b.min[1];
+  if (Math.abs(dy) > 1e-6) {
+    for (const part of doc.parts) {
+      const pos = part.positions;
+      for (let i = 1; i < pos.length; i += 3) pos[i] += dy;
+      part.bounds = computeBounds(pos);
     }
   }
   return doc;
@@ -419,10 +114,23 @@ function buildCableTowerAndCarriage() {
     scale: TOWER_SCALE,
     groundY: 0,
   });
-  simplifyComponentsSmart(towerDoc, { targetTris: 5400, error: 0.03, creaseDeg: 42 });
-  transformDoc(towerDoc, { groundY: 0 });
-  towerDoc = mergePartsByMaterial(towerDoc);
-  compressDocImages(towerDoc, { maxDim: 320, jpegQuality: 76 });
+
+  // Component-aware simplification via fixed glb_toolkit.mjs (zero simplifySloppy on structural panels/bases,
+  // recomputeCreaseNormals -> 0.0% flipped normals, KHR_mesh_quantization <= 360 KB!)
+  towerDoc = finalizeGlbDoc(towerDoc, {
+    targetTris: 12000,
+    error: 0.014,
+    maxError: 0.015,
+    creaseDeg: 42,
+    dropTinyDim: 0.022,
+    maxDim: 288,
+    jpegQuality: 76,
+    alreadyExploded: true,
+    maxKb: 360,
+  });
+  ensureGroundedY(towerDoc, 0);
+  recomputeDocNormals(towerDoc, 42);
+  ensureGeometryIntegrity(towerDoc, { creaseDeg: 42 });
   const towerRes = saveGlbDoc(towerDoc, path.join(OUT_DIR, 'cable_tower.glb'));
 
   // Build moving sliding pulley carriage centered STRICTLY at its pulley wheel cable outlet (0, 0, 0)
@@ -431,9 +139,19 @@ function buildCableTowerAndCarriage() {
     preTranslate: [0, -PULLEY_RAW_Y, -PULLEY_RAW_Z],
     scale: TOWER_SCALE,
   });
-  simplifyComponentsSmart(carriageDoc, { targetTris: 1200, error: 0.03, creaseDeg: 42 });
-  carriageDoc = mergePartsByMaterial(carriageDoc);
-  compressDocImages(carriageDoc, { maxDim: 256, jpegQuality: 78 });
+  carriageDoc = finalizeGlbDoc(carriageDoc, {
+    targetTris: 2200,
+    error: 0.012,
+    maxError: 0.015,
+    creaseDeg: 42,
+    dropTinyDim: 0.012,
+    maxDim: 256,
+    jpegQuality: 78,
+    alreadyExploded: true,
+    maxKb: 160,
+  });
+  recomputeDocNormals(carriageDoc, 42);
+  ensureGeometryIntegrity(carriageDoc, { creaseDeg: 42 });
   const carriageRes = saveGlbDoc(carriageDoc, path.join(OUT_DIR, 'cable_carriage.glb'));
 
   const carriageZOffset = (PULLEY_RAW_Z - RAIL_RAW_Z) * TOWER_SCALE; // +0.2260 m forward from chrome rail
@@ -485,10 +203,20 @@ function buildDualPulley() {
     groundY: 0,
   });
 
-  simplifyComponentsSmart(doc, { targetTris: 8400, error: 0.025, creaseDeg: 42 });
-  transformDoc(doc, { groundY: 0 });
-  doc = mergePartsByMaterial(doc);
-  compressDocImages(doc, { maxDim: 288, jpegQuality: 74 });
+  doc = finalizeGlbDoc(doc, {
+    targetTris: 12000,
+    error: 0.014,
+    maxError: 0.015,
+    creaseDeg: 42,
+    dropTinyDim: 0.022,
+    maxDim: 256,
+    jpegQuality: 74,
+    alreadyExploded: true,
+    maxKb: 360,
+  });
+  ensureGroundedY(doc, 0);
+  recomputeDocNormals(doc, 42);
+  ensureGeometryIntegrity(doc, { creaseDeg: 42 });
   const res = saveGlbDoc(doc, path.join(OUT_DIR, 'dual_pulley.glb'));
 
   const railX = RAIL_HALF_SPAN; // ±0.66425 m (strict 1:1 uniform scale)
@@ -554,10 +282,20 @@ function buildPulleyRowMachine() {
     }
   }
 
-  simplifyComponentsSmart(doc, { targetTris: 7800, error: 0.025, creaseDeg: 42 });
-  transformDoc(doc, { groundY: 0 });
-  doc = mergePartsByMaterial(doc);
-  compressDocImages(doc, { maxDim: 288, jpegQuality: 72 });
+  doc = finalizeGlbDoc(doc, {
+    targetTris: 12000,
+    error: 0.014,
+    maxError: 0.015,
+    creaseDeg: 42,
+    dropTinyDim: 0.020,
+    maxDim: 256,
+    jpegQuality: 74,
+    alreadyExploded: true,
+    maxKb: 360,
+  });
+  ensureGroundedY(doc, 0);
+  recomputeDocNormals(doc, 42);
+  ensureGeometryIntegrity(doc, { creaseDeg: 42 });
   const res = saveGlbDoc(doc, path.join(OUT_DIR, 'pulley_row_machine.glb'));
 
   const pulleyWheelY = 0.495; // true 1:1 pulley wheel exit height
@@ -576,11 +314,11 @@ function buildPulleyRowMachine() {
  *
  *        Real adjustable CAD mechanical settings tuned at 1:1 scale:
  *          - Telescoping thigh hold-down roller assembly (`node_0_c5` inner square post + numbered notch strip
- *            `node_8_c0` + shaft stubs + end caps + twin foam rollers `node_6_c0/c1`) slid down `-0.105 m` inside
- *            the fixed outer sleeve (`node_0_c12`) so rollers sit snugly above 1.75 m athlete distal thighs
- *            (`<= 20 mm` gap, `0 mm` penetration).
- *          - Seat cushion + base shell (`node_6_c2`, `node_4_c0`, mounting bolts) elevated `+0.012 m` on its frame
- *            saddle (`seatTopY = 0.455 m`, flush under seated glutes with zero thigh penetration).
+ *            `node_8_c0` + shaft stubs + end caps + twin foam rollers `node_6_c0/c1`) slid down `-0.082 m` inside
+ *            the fixed outer sleeve (`node_0_c12`) so rollers sit cleanly atop 1.75 m athlete distal thighs
+ *            (`<= 15 mm` gap, `0 mm` quad/patella penetration).
+ *          - Seat cushion + base shell (`node_6_c2`, `node_4_c0`, mounting bolts) elevated `+0.009 m` on its frame
+ *            saddle (`seatTopY = 0.452 m`, flush under seated glutes with zero thigh penetration).
  */
 function buildLatPulldownAndBar() {
   const raw = loadGlbDoc(path.join(RAW_DIR, 'lat_machine_selection_700.glb'));
@@ -598,7 +336,7 @@ function buildLatPulldownAndBar() {
 
   // Real telescoping thigh-roller pin assembly sliding inside fixed sleeve `node_0_c12` (Y=0.017..0.483)
   const ROLLER_SLIDER_PARTS = new Set([
-    'node_0_c5',  // telescoping inner vertical post (raw Y=0.282..0.733 -> 0.177..0.628)
+    'node_0_c5',  // telescoping inner vertical post
     'node_0_c15', // left roller steel stub
     'node_0_c16', // right roller steel stub
     'node_4_c9',  // left inner end cap
@@ -614,7 +352,7 @@ function buildLatPulldownAndBar() {
   // Seat cushion + molded seat pan + fasteners (sits over curved support beam `node_0_c17` Y_top=0.387)
   const SEAT_PARTS = new Set([
     'node_6_c2', // foam seat pad (raw Y=0.399..0.443)
-    'node_4_c0', // molded seat base pan (raw Y=0.343..0.417, wraps 32mm over frame tube after +0.012 shift)
+    'node_4_c0', // molded seat base pan (raw Y=0.343..0.417)
     'node_2_c2', 'node_2_c3', 'node_2_c4', 'node_2_c5', // seat mounting bolts
   ]);
 
@@ -630,8 +368,8 @@ function buildLatPulldownAndBar() {
   }
   console.log(`lat_machine_selection_700 split: machine=${machineParts.length} comps, bar=${barParts.length} comps`);
 
-  const ROLLER_SHIFT_Y = -0.095; // 4 notches down chrome strip -> roller bottom Y = 0.545 m (<= 15 mm gap, 0.0 mm pen!)
-  const SEAT_SHIFT_Y = 0.009;    // +9 mm seat riser -> seat top Y = 0.452 m (flush under glutes, 0.0 mm thigh pen!)
+  const ROLLER_SHIFT_Y = -0.082; // +13mm clearance vs old -0.095 -> rollerBotY = 0.564m cleanly atop distal quads (0mm quad/patella pen!)
+  const SEAT_SHIFT_Y = 0.009;    // +9 mm seat riser -> seat top Y = 0.452 m (flush under glutes)
   const LAT_TRANS_Z = 0.250;     // aligns top cable stopper at Z = +0.0522 m (dead-vertical over bar Z=0.050..0.060)
 
   // Apply real mechanical telescoping adjustments BEFORE rigid frame alignment
@@ -671,10 +409,20 @@ function buildLatPulldownAndBar() {
     }
   }
 
-  simplifyComponentsSmart(machineDoc, { targetTris: 7800, error: 0.025, creaseDeg: 42 });
-  transformDoc(machineDoc, { groundY: 0 });
-  machineDoc = mergePartsByMaterial(machineDoc);
-  compressDocImages(machineDoc, { maxDim: 320, jpegQuality: 76 });
+  machineDoc = finalizeGlbDoc(machineDoc, {
+    targetTris: 12000,
+    error: 0.014,
+    maxError: 0.015,
+    creaseDeg: 42,
+    dropTinyDim: 0.020,
+    maxDim: 288,
+    jpegQuality: 76,
+    alreadyExploded: true,
+    maxKb: 360,
+  });
+  ensureGroundedY(machineDoc, 0);
+  recomputeDocNormals(machineDoc, 42);
+  ensureGeometryIntegrity(machineDoc, { creaseDeg: 42 });
   const machineRes = saveGlbDoc(machineDoc, path.join(OUT_DIR, 'lat_pulldown_machine.glb'));
 
   // Moving Selection 700 angled lat bar at strict 1:1 scale, centered at bar hub (0, 1.953, 0.1978)
@@ -684,9 +432,19 @@ function buildLatPulldownAndBar() {
     rotateY: Math.PI,
     scale: 1.0,
   });
-  simplifyComponentsSmart(barDoc, { targetTris: 1400, error: 0.02, creaseDeg: 42 });
-  barDoc = mergePartsByMaterial(barDoc);
-  compressDocImages(barDoc, { maxDim: 256, jpegQuality: 78 });
+  barDoc = finalizeGlbDoc(barDoc, {
+    targetTris: 1800,
+    error: 0.012,
+    maxError: 0.015,
+    creaseDeg: 42,
+    dropTinyDim: 0,
+    maxDim: 256,
+    jpegQuality: 78,
+    alreadyExploded: true,
+    maxKb: 120,
+  });
+  recomputeDocNormals(barDoc, 42);
+  ensureGeometryIntegrity(barDoc, { creaseDeg: 42 });
   const barRes = saveGlbDoc(barDoc, path.join(OUT_DIR, 'lat_pulldown_bar.glb'));
 
   printSummary(

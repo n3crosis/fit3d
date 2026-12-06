@@ -29,6 +29,10 @@ export function buildBenchRig(barbell) {
 
   const declineGroup = new THREE.Group();
   declineGroup.name = 'TechnogymPureDeclineBench';
+  // Match bench_olympic_decline.glb on all 4 surfaces simultaneously within 1-6 mm:
+  //   floor Y=0.000, seat Y=0.501, knee roller Z=0.389/Y_top=0.690, ankle roller Z=0.719/Y_bot=0.546, backrest Y=0.341@Z=-0.40!
+  declineGroup.scale.set(1, 1, 0.942);
+  declineGroup.position.set(0, 0, 0.008);
   declineGroup.visible = false;
 
   const olympicFlatGroup = new THREE.Group();

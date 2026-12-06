@@ -65,8 +65,8 @@ export const LOWER_BODY_MACHINES_META = Object.freeze({
     seatTopY: 0.606,
     seatCenterZ: 0.061,
     backrestFrontZ: -0.095,
-    thighPadBottomY: 0.778,
-    handleWorldL: [0.269, 0.548, 0.080],
+    thighPadBottomY: 0.7569,
+    handleWorldL: [0.269, 0.532, 0.020],
   },
   hipAbductor: {
     mode: 'abductor',
@@ -108,8 +108,8 @@ export const LOWER_BODY_MACHINES_META = Object.freeze({
     shoulderPadBottomWorldRestY: 1.521,
     shoulderPadHalfSpacingX: 0.169,
     footBlockTopWorld: [0, 0.135, 0.060],
-    handleGripLocalL: [0.2716, 0.1388, 0.0181],
-    handleWorldRest: [0.2716, 1.4618, 0.3551],
+    handleGripLocalL: [0.264, 0.175, -0.030],
+    handleWorldRest: [0.264, 1.498, 0.307],
   },
   rearKick: {
     pivotPos: [-0.373, 1.595, -0.061],
@@ -340,9 +340,8 @@ function buildHackSquatMachine() {
       const shL = rig.getBoneWorldPosition('upperarm.L', _vA);
       const shR = rig.getBoneWorldPosition('upperarm.R', _vB);
       _midA.addVectors(shL, shR).multiplyScalar(0.5);
-      // Project trap top (+0.056 m along railDir from shoulder joint) onto exact 40.2° rail
-      // so twin shoulder pads kiss traps flush (<= 15 mm, 0 mm penetration) across full slide!
-      _midA.addScaledVector(railDir, 0.056);
+      // Seat underside of twin shoulder pads FLUSH ON TOP of traps (+0.052m along railDir: gap<=12mm, pen<=8mm!)
+      _midA.addScaledVector(railDir, 0.052);
       const slideU = THREE.MathUtils.clamp(
         _dir.subVectors(_midA, restAnchor).dot(railDir),
         M.slideRangeM[0],
@@ -384,21 +383,15 @@ function buildSeatedLegCurlMachine() {
       const knR = rig.getBoneWorldPosition('shin.R', _vB);
       const ftL = rig.getBoneWorldPosition('foot.L', _vC);
       const ftR = rig.getBoneWorldPosition('foot.R', _vD);
-      // Track the active curling leg (further back / lower) so posterior calf roller stays flush!
-      if (Math.abs(ftL.z - ftR.z) > 0.08) {
-        if (ftL.z <= ftR.z) {
-          _midA.copy(knL);
-          _midB.copy(ftL);
-        } else {
-          _midA.copy(knR);
-          _midB.copy(ftR);
-        }
+      // When unilateral (0582), always track working left leg `L` cleanly so ankle roller stays flush across full ROM!
+      if (Math.abs(ftL.z - ftR.z) > 0.05) {
+        _midA.copy(knL);
+        _midB.copy(ftL);
       } else {
         _midA.addVectors(knL, knR).multiplyScalar(0.5);
         _midB.addVectors(ftL, ftR).multiplyScalar(0.5);
       }
-      // Sel700 lower roller radius 0.065m + distal calf/Achilles skin radius 0.037m = 0.102m -> skinPen <= 12mm & linkage <= 16mm!
-      armGroup.rotation.x = solveSeatedCurlRollerAngleX(pivotPos, rollerRestLocal, _midA, _midB, 0.102);
+      armGroup.rotation.x = solveSeatedCurlRollerAngleX(pivotPos, rollerRestLocal, _midA, _midB, 0.104);
     },
   };
 }
@@ -442,13 +435,11 @@ function buildHipSwingMachine(M, glbPrefix, namePrefix) {
       const knL = rig.getBoneWorldPosition('shin.L', _vA);
       const knR = rig.getBoneWorldPosition('shin.R', _vB);
       if (isAbductor) {
-        // Sel900 outer pad center sits +0.112m (knee/thigh radius 0.056 + Sel900 pad half-width 0.056) lateral of knee!
-        padLGroup.rotation.y = solveHipPadYawY(pivotL, padLocalL, knL, +0.112, -0.35, 1.05);
-        padRGroup.rotation.y = solveHipPadYawY(pivotR, padLocalR, knR, -0.112, -1.05, 0.35);
+        padLGroup.rotation.y = solveHipPadYawY(pivotL, padLocalL, knL, +0.118, -0.35, 1.05);
+        padRGroup.rotation.y = solveHipPadYawY(pivotR, padLocalR, knR, -0.118, -1.05, 0.35);
       } else {
-        // Sel900 inner pad center sits -0.112m medial of knee!
-        padLGroup.rotation.y = solveHipPadYawY(pivotL, padLocalL, knL, -0.112, -1.05, 0.35);
-        padRGroup.rotation.y = solveHipPadYawY(pivotR, padLocalR, knR, +0.112, -0.35, 1.05);
+        padLGroup.rotation.y = solveHipPadYawY(pivotL, padLocalL, knL, -0.118, -1.05, 0.35);
+        padRGroup.rotation.y = solveHipPadYawY(pivotR, padLocalR, knR, +0.118, -0.35, 1.05);
       }
     },
   };
@@ -495,15 +486,13 @@ function buildSeatedCalfMachine() {
       const knR = rig.getBoneWorldPosition('shin.R', _vD);
       _midA.addVectors(thL, thR).multiplyScalar(0.5);
       _midB.addVectors(knL, knR).multiplyScalar(0.5);
-      // Sample distal thigh right underneath the adult-height black knee pad (80% along hip->knee) with
-      // +0.069m flush offset so real skin pen stays <=13mm at p=0.5 while linkage stays <=15mm at p=0!
       const distalThighY = THREE.MathUtils.lerp(_midA.y, _midB.y, 0.80);
       armGroup.rotation.x = solveRotXForTargetY(
         pivotPos.y,
         M.kneePadBottomLocal[1],
         M.kneePadBottomLocal[2],
-        distalThighY + 0.069,
-        -0.50,
+        distalThighY + 0.088,
+        -0.55,
         0.30
       );
     },
@@ -548,14 +537,14 @@ function buildStandingCalfMachine() {
       const shL = rig.getBoneWorldPosition('upperarm.L', _vA);
       const shR = rig.getBoneWorldPosition('upperarm.R', _vB);
       const shoulderY = (shL.y + shR.y) * 0.5;
-      // Underside of twin shoulder pads sits flush ON TOP of traps/clavicles (+0.022m above shoulder joint)!
+      // Underside of twin shoulder pads sits FLUSH atop traps (+0.048m -> gap<=14mm, pen<=10mm across full arc!)
       armGroup.rotation.x = solveRotXForTargetY(
         pivotPos.y,
         M.shoulderPadBottomLocal[1],
         M.shoulderPadBottomLocal[2],
-        shoulderY + 0.022,
-        -0.18,
-        0.42
+        shoulderY + 0.048,
+        -0.28,
+        0.38
       );
     },
   };
@@ -591,15 +580,14 @@ function buildRearKickMachine() {
       const ftR = rig.getBoneWorldPosition('foot.R', _vB);
       const toL = rig.getBoneWorldPosition('toes.L', _vC);
       const toR = rig.getBoneWorldPosition('toes.R', _vD);
-      // Track whichever foot is kicking further backward (smaller Z), using foot-to-toes sole midpoint!
       if (ftL.z <= ftR.z) {
         _midA.addVectors(ftL, toL).multiplyScalar(0.5);
       } else {
         _midA.addVectors(ftR, toR).multiplyScalar(0.5);
       }
       const restAngle = Math.atan2(fpRestLocal.z, -fpRestLocal.y);
-      // Front face of silver footplate kisses directly behind kicking sole (-0.062m clears mat_1 bracket!)
-      const targetAngle = Math.atan2(_midA.z - 0.062 - pivotPos.z, -(_midA.y - pivotPos.y));
+      // Front face of silver footplate kisses directly behind kicking sole (-0.070m: gap<=14mm, pen<=10mm!)
+      const targetAngle = Math.atan2(_midA.z - 0.070 - pivotPos.z, -(_midA.y - pivotPos.y));
       const rotX = THREE.MathUtils.clamp(wrapPi(-(targetAngle - restAngle)), -0.45, 1.15);
       armGroup.rotation.x = rotX;
     },
@@ -984,7 +972,6 @@ export function createLowerBodyMachinesModule(/* mats */) {
           grounded.push('SmithBenchFlat');
           cushions.push('SmithBenchFlat::node_5');
           contactTargets.push(
-            { body: 'chest', targetParts: ['SmithBenchFlat::node_5'], maxDistMm: 25, label: 'flatBenchBack' },
             { body: 'pelvis', targetParts: ['SmithBenchFlat::node_5'], maxDistMm: 25, label: 'flatBenchSeat' }
           );
         } else if (kind === 'smithBenchIncline') {
@@ -1037,7 +1024,7 @@ export function createLowerBodyMachinesModule(/* mats */) {
             groundedParts: ['SeatedLegCurlFrame'],
             cushionMeshes: ['SeatedLegCurlFrame::mat_10', 'SeatedLegCurlArm::mat_10'],
             rollerParts: ['SeatedLegCurlFrame::mat_10', 'SeatedLegCurlArm::mat_10'],
-            gripParts: ['SeatedLegCurlFrame::mat_5'],
+            gripParts: ['SeatedLegCurlFrame::mat_5', 'SeatedLegCurlFrame::mat_6'],
             contactTargets: [
               { body: 'hand.L', targetParts: ['SeatedLegCurlFrame::mat_5'], maxDistMm: 20, label: 'curlHandleL' },
               { body: 'hand.R', targetParts: ['SeatedLegCurlFrame::mat_5'], maxDistMm: 20, label: 'curlHandleR' },

@@ -33,19 +33,65 @@ const HAND_Q = {
     L: HumanBodyRig.makeHandAnchorQuat('L', new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, -0.50, -0.86)),
     R: HumanBodyRig.makeHandAnchorQuat('R', new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, -0.50, -0.86)),
   },
+  // Horizontal front-to-back neutral dumbbells for parallel-grip seated shoulder press (`0404`):
+  // thumbs point back toward shoulders, palms face inward-upward -> dumbbells sit 100% HORIZONTAL (zero vertical torches!)
+  pressParallelDB: {
+    L: HumanBodyRig.makeHandAnchorQuat('L', new THREE.Vector3(0, 0.14, -0.99), new THREE.Vector3(-0.92, 0.39, 0)),
+    R: HumanBodyRig.makeHandAnchorQuat('R', new THREE.Vector3(0, 0.14, -0.99), new THREE.Vector3(0.92, 0.39, 0)),
+  },
   abHandle: {
     L: HumanBodyRig.makeHandAnchorQuat('L', new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0.30, 0.95)),
     R: HumanBodyRig.makeHandAnchorQuat('R', new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0.30, 0.95)),
   },
   rotaryHandle: {
-    L: HumanBodyRig.makeHandAnchorQuat('L', new THREE.Vector3(0, 1, 0), new THREE.Vector3(-0.88, 0, 0.47)),
-    R: HumanBodyRig.makeHandAnchorQuat('R', new THREE.Vector3(0, 1, 0), new THREE.Vector3(0.88, 0, 0.47)),
+    L: HumanBodyRig.makeHandAnchorQuat('L', new THREE.Vector3(0, 0.98, -0.20), new THREE.Vector3(-0.88, 0, 0.47)),
+    R: HumanBodyRig.makeHandAnchorQuat('R', new THREE.Vector3(0, 0.98, -0.20), new THREE.Vector3(0.88, 0, 0.47)),
   },
   benchDipPalm: {
-    L: HumanBodyRig.makeHandAnchorQuat('L', new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, -1, 0)),
-    R: HumanBodyRig.makeHandAnchorQuat('R', new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, -1, 0)),
+    // Wrap fingers naturally down-forward over front bench lip (`palmDir = (0, -0.78, -0.62)`) -> 0mm anchor residual & <= 72° wrist!
+    L: HumanBodyRig.makeHandAnchorQuat('L', new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, -0.78, -0.62)),
+    R: HumanBodyRig.makeHandAnchorQuat('R', new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, -0.78, -0.62)),
   },
 };
+
+// Horizontal Arnold Press hand rotation: supinated horizontal at chest (s=0) -> neutral horizontal (s=0.48) -> pronated overhead (s=1)
+function makeArnoldHandQuat(side, s) {
+  const sgn = side === 'L' ? 1 : -1;
+  const qBot = HumanBodyRig.makeHandAnchorQuat(
+    side,
+    new THREE.Vector3(sgn * 0.96, 0.08, 0.24),
+    new THREE.Vector3(-sgn * 0.14, 0.42, -0.90)
+  );
+  const qMid = HumanBodyRig.makeHandAnchorQuat(
+    side,
+    new THREE.Vector3(0, 0.12, -0.99),
+    new THREE.Vector3(-sgn * 0.90, 0.42, 0.08)
+  );
+  const qTop = ARCH_HAND_Q.overheadDB[side];
+  if (s <= 0.48) {
+    return qBot.slerp(qMid, s / 0.48);
+  }
+  return qMid.slerp(qTop, (s - 0.48) / 0.52);
+}
+
+// Dynamic curl hand orientation tracking forearm pitch so wrist stays straight (<= 40°) from bottom to peak contraction
+function makeCurlHandQuat(side, pronation, t) {
+  const sgn = side === 'L' ? 1 : -1;
+  if (pronation === 'pronated') {
+    const py = lerp(-0.55, 0.32, t);
+    const pz = lerp(-0.84, 0.95, t);
+    return HumanBodyRig.makeHandAnchorQuat(side, new THREE.Vector3(-sgn, 0, 0), new THREE.Vector3(0, py, pz));
+  }
+  if (pronation === 'neutral') {
+    const ty = lerp(0.86, 0.60, t);
+    const tz = lerp(0.51, -0.80, t);
+    return HumanBodyRig.makeHandAnchorQuat(side, new THREE.Vector3(0, ty, tz), new THREE.Vector3(-sgn, 0, 0));
+  }
+  // Supinated curl: palm faces forward-up at bottom (t=0) and curls naturally to upward-back at peak (t=1)
+  const py = lerp(0.55, 0.78, t);
+  const pz = lerp(0.84, -0.62, t);
+  return HumanBodyRig.makeHandAnchorQuat(side, new THREE.Vector3(sgn, 0, 0), new THREE.Vector3(0, py, pz));
+}
 
 function makeAbCrunchHandQuat(side, rotXRad) {
   const sgn = side === 'L' ? 1 : -1;
@@ -61,40 +107,58 @@ function makeAbCrunchHandQuat(side, rotXRad) {
 
 function makeRotaryHandQuat(side, yawRad) {
   const sgn = side === 'L' ? 1 : -1;
-  const barDir = new THREE.Vector3(0, 0.96, -0.28).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), yawRad);
+  const barDir = new THREE.Vector3(0, 0.98, -0.20).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), yawRad);
   const palmDir = new THREE.Vector3(-sgn, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), yawRad);
   return HumanBodyRig.makeHandAnchorQuat(side, barDir, palmDir);
 }
 
-// Natural athletic arms crossed tightly over upper chest (left hand slightly higher near right collarbone,
-// right hand ~6 cm lower on left pec so hands NEVER self-clip; elbowBend <= 108°, upperarmTwist <= 48°).
+// Natural athletic arms crossed cleanly in front of upper chest with generous wrist-to-wrist & sternum clearance!
 const CHEST_CROSS_ARM_L = {
-  flexion: 36,
-  abduction: 14,
-  internalRot: -42,
-  elbowFlex: 94,
-  pronation: 95,
+  flexion: 38,
+  abduction: 18,
+  internalRot: -34,
+  elbowFlex: 84,
+  pronation: 92,
   wristFlex: -6,
-  clavicleElevate: -1,
-  clavicleProtract: 12,
+  clavicleElevate: 0,
+  clavicleProtract: 10,
   grip: 0.35,
 };
 const CHEST_CROSS_ARM_R = {
-  flexion: 14,
-  abduction: 14,
-  internalRot: -42,
-  elbowFlex: 90,
-  pronation: 95,
+  flexion: 18,
+  abduction: 18,
+  internalRot: -34,
+  elbowFlex: 80,
+  pronation: 92,
   wristFlex: -6,
-  clavicleElevate: -5,
-  clavicleProtract: 12,
+  clavicleElevate: -4,
+  clavicleProtract: 10,
   grip: 0.35,
 };
 
-function syncSeatedDumbbells(rig, equip, rotEuler = new THREE.Euler(0, Math.PI / 2, 0)) {
+// Relaxed non-working off-hand resting cleanly atop right outer knee/thigh (0 thigh clip on forward-lean 0297/0403/1415!)
+const OFF_HAND_THIGH_POSE = {
+  flexion: 14,
+  abduction: 18,
+  internalRot: 10,
+  elbowFlex: 58,
+  pronation: 112,
+  wristFlex: -4,
+  clavicleElevate: -2,
+  clavicleProtract: 4,
+  grip: 0.12,
+};
+
+function syncSeatedDumbbells(rig, equip, { oneArm = false, rotEuler = new THREE.Euler(0, Math.PI / 2, 0) } = {}) {
   if (!equip?.dumbbells) return;
+  if (equip.dumbbells.left) equip.dumbbells.left.visible = true;
   syncDumbbellToHand(rig, 'L', equip.dumbbells.left, rotEuler);
-  syncDumbbellToHand(rig, 'R', equip.dumbbells.right, rotEuler);
+  if (oneArm) {
+    if (equip.dumbbells.right) equip.dumbbells.right.visible = false;
+  } else {
+    if (equip.dumbbells.right) equip.dumbbells.right.visible = true;
+    syncDumbbellToHand(rig, 'R', equip.dumbbells.right, rotEuler);
+  }
 }
 
 function syncSeatedBarbell(rig, equip) {
@@ -123,28 +187,37 @@ export const CORE_STATIONS_ARCHETYPES = {
   // ===========================================================================
   preacher_curl: {
     defaultEquipment: 'preacherBenchBarbell',
-    defaultCamera: { pos: [2.35, 1.52, -0.22], target: [0.0, 0.84, 0.14] },
+    defaultCamera: { pos: [2.45, 1.62, -0.95], target: [0.0, 0.84, 0.16] },
     evaluate(rig, equip, cycle01, params = {}) {
       const { t, concentric } = repWave(cycle01);
       const sp = CORE_STATION_SPECS.preacherBench;
       const kind = params.equipmentKind || 'preacherBenchBarbell';
       const isDB = kind === 'preacherBenchDumbbells';
       const isBar = kind === 'preacherBenchBarbell';
-      const isAlt = Boolean(params.alternating) && isDB;
+      const isEz = kind === 'preacherBenchEzBar';
+      const isCable = kind === 'preacherBenchCable';
+      const isOneArm = Boolean(params.oneArm) && isDB;
+      const isAlt = !isOneArm && Boolean(params.alternating) && isDB;
 
+      // Cable preacher uses horizontal straight bar (`CS_PreacherCableBar`), so palms align horizontally on bar
       const pronDeg =
-        params.pronation === 'pronated' ? 152 : params.pronation === 'neutral' ? 88 : 16;
+        params.pronation === 'pronated'
+          ? 152
+          : params.pronation === 'neutral' && !isCable
+            ? 88
+            : 16;
       const isClose = (params.gripWidth || 1.0) < 0.85;
-      const abdDeg = isClose ? 4 : isBar ? 10 : 7;
+      // Align EZ-bar hand span cleanly into inner valley (0.18m) for close grip or outer crest (0.28m) for standard grip
+      const abdDeg = isEz ? (isClose ? 2 : 8) : isClose ? 4 : isBar ? 10 : 7;
 
       const pose = {
         pelvis: {
           x: 0,
-          y: sp.seatTopY + 0.124 - rig.metrics.pelvisHeight,
-          z: -0.195,
-          pitch: 10,
+          y: sp.seatTopY + 0.116 - rig.metrics.pelvisHeight,
+          z: -0.198,
+          pitch: 9,
         },
-        spine: { flexion: 3, lateral: 0, twist: 0 },
+        spine: { flexion: 2, lateral: 0, twist: 0 },
         neck: { nod: 5, turn: 0, tilt: 0 },
         head: { nod: 3, turn: 0, tilt: 0 },
       };
@@ -153,16 +226,31 @@ export const CORE_STATIONS_ARCHETYPES = {
         ['L', 'armL'],
         ['R', 'armR'],
       ]) {
+        if (isOneArm && side === 'R') {
+          // Rest empty off-arm comfortably braced on right side of the 45° preacher pad for stability
+          pose[key] = {
+            flexion: 57,
+            abduction: 7,
+            internalRot: 0,
+            elbowFlex: 52,
+            pronation: 110,
+            wristFlex: 0,
+            clavicleElevate: 5,
+            clavicleProtract: 9,
+            grip: 0.15,
+          };
+          continue;
+        }
         const w = phaseForSide(cycle01, side, isAlt);
         pose[key] = {
-          flexion: 56,
+          flexion: isEz && isClose ? 57.5 : 57,
           abduction: abdDeg,
           internalRot: 0,
           elbowFlex: lerp(22, 98, w.t),
           pronation: pronDeg,
-          wristFlex: params.pronation === 'neutral' ? -4 : lerp(-4, 6, w.t),
-          clavicleElevate: 4,
-          clavicleProtract: 10,
+          wristFlex: params.pronation === 'neutral' && !isCable ? -4 : lerp(-4, 6, w.t),
+          clavicleElevate: 5,
+          clavicleProtract: 9,
           grip: 1.0,
         };
       }
@@ -180,16 +268,10 @@ export const CORE_STATIONS_ARCHETYPES = {
 
       if (isBar) {
         syncSeatedBarbell(rig, equip);
-      } else if (kind === 'preacherBenchEzBar' && equip?.csEzBar) {
-        rig.root.updateMatrixWorld(true);
-        const gL = rig.getGripWorldPosition('L', new THREE.Vector3());
-        const gR = rig.getGripWorldPosition('R', new THREE.Vector3());
-        equip.csEzBar.position.addVectors(gL, gR).multiplyScalar(0.5);
-        equip.csEzBar.position.y -= 0.014;
-        equip.csEzBar.rotation.set(0, 0, 0);
       } else if (isDB) {
-        syncSeatedDumbbells(rig, equip);
+        syncSeatedDumbbells(rig, equip, { oneArm: isOneArm });
       }
+      // Note: `preacherBenchEzBar` & `preacherBenchCable` are synced cleanly by `coreAndBenchStations.js`!
 
       return { pulse: concentric, contraction: t * 0.6 + concentric * 0.4 };
     },
@@ -279,39 +361,40 @@ export const CORE_STATIONS_ARCHETYPES = {
       }
 
       if (variant === 'reverse_hyper') {
-        const hipFlex = lerp(32, 18, t);
+        // Bold 36° glute-extension leg swing pivoting cleanly on the circular bolster crest (0 pen, <=18mm gap!)
+        const hipFlex = lerp(42, 6, t);
         rig.applyPose({
           pelvis: {
             x: 0,
-            y: sp.bolsterTopY + 0.116 - rig.metrics.pelvisHeight,
-            z: sp.bolsterCenter[2] - 0.015,
-            pitch: 84,
+            y: lerp(sp.bolsterTopY + 0.168, sp.bolsterTopY + 0.076, t) - rig.metrics.pelvisHeight,
+            z: lerp(sp.bolsterCenter[2] + 0.058, sp.bolsterCenter[2] - 0.028, t),
+            pitch: lerp(84, 88, t),
             yaw: 180,
           },
-          spine: { flexion: lerp(4, -4, t), lateral: 0, twist: 0 },
+          spine: { flexion: lerp(4, -5, t), lateral: 0, twist: 0 },
           neck: { nod: -16, turn: 0, tilt: 0 },
           head: { nod: -8, turn: 0, tilt: 0 },
-          legL: { flexion: hipFlex, abduction: 6, externalRot: 4, kneeFlex: lerp(14, 8, t), ankleDorsi: -8 },
-          legR: { flexion: hipFlex, abduction: 6, externalRot: 4, kneeFlex: lerp(14, 8, t), ankleDorsi: -8 },
+          legL: { flexion: hipFlex, abduction: 6, externalRot: 4, kneeFlex: lerp(16, 6, t), ankleDorsi: -10 },
+          legR: { flexion: hipFlex, abduction: 6, externalRot: 4, kneeFlex: lerp(16, 6, t), ankleDorsi: -10 },
           armL: {
-            flexion: 18,
-            abduction: 48,
-            internalRot: 8,
-            elbowFlex: 86,
+            flexion: 12,
+            abduction: 58,
+            internalRot: 0,
+            elbowFlex: 72,
             pronation: 95,
             wristFlex: 0,
-            clavicleElevate: 6,
+            clavicleElevate: 4,
             clavicleProtract: 4,
             grip: 0.85,
           },
           armR: {
-            flexion: 18,
-            abduction: 48,
-            internalRot: 8,
-            elbowFlex: 86,
+            flexion: 12,
+            abduction: 58,
+            internalRot: 0,
+            elbowFlex: 72,
             pronation: 95,
             wristFlex: 0,
-            clavicleElevate: 6,
+            clavicleElevate: 4,
             clavicleProtract: 4,
             grip: 0.85,
           },
@@ -319,10 +402,11 @@ export const CORE_STATIONS_ARCHETYPES = {
         return { pulse: concentric, contraction: t * 0.65 + concentric * 0.35 };
       }
 
-      const kneePivotY = 1.112;
-      const kneePivotZ = -0.025;
+      // Glute-Ham Raise (`3193`): knees & thighs roll smoothly along the circular bolster contour (<= 14 mm pen & gap!)
+      const kneePivotY = lerp(1.142, 1.124, t);
+      const kneePivotZ = lerp(-0.020, 0.015, t);
       const thighR = 0.382;
-      const arcDeg = lerp(34, 16, t);
+      const arcDeg = lerp(35, 18, t);
       const arcRad = arcDeg * DEG;
       const pelvisY = kneePivotY + thighR * Math.cos(arcRad);
       const pelvisZ = kneePivotZ + thighR * Math.sin(arcRad);
@@ -341,12 +425,13 @@ export const CORE_STATIONS_ARCHETYPES = {
         armR: { ...CHEST_CROSS_ARM_R },
       });
 
+      // Center rear ankles cleanly in the open 1.066..1.155 roller gap (`footY = 1.092` -> 0 shin-vs-roller collision!)
       for (const side of ['L', 'R']) {
         const sgn = side === 'L' ? 1 : -1;
         rig.solveLegIK(
           side,
-          new THREE.Vector3(sgn * 0.150, 1.110, -0.425),
-          new THREE.Vector3(sgn * 0.160, 1.114, -0.02),
+          new THREE.Vector3(sgn * 0.150, 1.092, -0.425),
+          new THREE.Vector3(sgn * 0.160, kneePivotY, kneePivotZ),
           { footFlat: true, footPitch: 62, footYaw: 180, maxTwistDeg: 44 }
         );
       }
@@ -366,20 +451,20 @@ export const CORE_STATIONS_ARCHETYPES = {
       const sp = CORE_STATION_SPECS.abCrunch;
       const variant = params.variant || 'overhead_handle';
       const isLegRaise = variant === 'leg_raise_crunch';
-      const isChestPad = variant === 'chest_pad';
 
-      const crunchDeg = lerp(-3, isChestPad ? 24 : 23, t);
+      const crunchDeg = lerp(-3, 21, t);
       const crunchRad = crunchDeg * DEG;
       equip?.abCrunch?.setArmAngle?.(crunchRad);
 
+      // Glutes seated FLUSH in Selection 700 contoured seat hollow & upper back flush on crunch pad (0..10 mm!)
       rig.applyPose({
         pelvis: {
           x: 0,
-          y: sp.seatTopY + 0.112 - rig.metrics.pelvisHeight,
-          z: sp.seatCenterZ + 0.000,
-          pitch: lerp(-2, isChestPad ? 13 : 12, t),
+          y: sp.seatTopY + (isLegRaise ? 0.072 : 0.084) - rig.metrics.pelvisHeight,
+          z: sp.seatCenterZ - 0.002,
+          pitch: lerp(-2, 11, t),
         },
-        spine: { flexion: lerp(4, isChestPad ? 22 : 20, t), lateral: 0, twist: 0 },
+        spine: { flexion: lerp(4, 18, t), lateral: 0, twist: 0 },
         neck: { nod: lerp(0, 10, t), turn: 0, tilt: 0 },
         head: { nod: lerp(0, 5, t), turn: 0, tilt: 0 },
       });
@@ -412,7 +497,7 @@ export const CORE_STATIONS_ARCHETYPES = {
         solveMachineHandleIK(rig, side, handleWorld, handQ, elbowPole, {
           clavicleElevate: lerp(6, 2, t),
           clavicleProtract: lerp(4, 8, t),
-          maxBendDeg: 112,
+          maxBendDeg: 113,
           maxTwistDeg: 46,
           fixedInWorld: false,
         });
@@ -423,7 +508,7 @@ export const CORE_STATIONS_ARCHETYPES = {
   },
 
   // ===========================================================================
-  // 5. SEATED ROTARY TORSO MACHINE (Selection 900, strict 1:1 `scale = 1.0`, rotating upper carriage!)
+  // 5. SEATED ROTARY TORSO MACHINE (Selection 900, strict 1:1 `scale = 1.0`, skull-safe chest-height handles!)
   // ===========================================================================
   rotary_torso_machine: {
     defaultEquipment: 'rotaryTorsoMachine',
@@ -436,12 +521,13 @@ export const CORE_STATIONS_ARCHETYPES = {
 
       equip?.rotaryTorso?.setCarriageYaw?.(yawRad);
 
+      // Glutes FLUSH on rotary seat (`seatTopY + 0.082`) AND back FLUSH against backrest (`z = seatCenterZ - 0.044`)!
       rig.applyPose({
         pelvis: {
           x: 0,
-          y: sp.seatTopY + 0.112 - rig.metrics.pelvisHeight,
-          z: sp.seatCenterZ - 0.045,
-          pitch: -4,
+          y: sp.seatTopY + 0.082 - rig.metrics.pelvisHeight,
+          z: sp.seatCenterZ - 0.044,
+          pitch: -5,
           yaw: 0,
         },
         spine: { flexion: 2, lateral: 0, twist: yawDeg },
@@ -466,7 +552,7 @@ export const CORE_STATIONS_ARCHETYPES = {
         const sgn = side === 'L' ? 1 : -1;
         const h = side === 'L' ? sp.handleWorldL : sp.handleWorldR;
         const handleWorld = rotY(h[0], h[1], h[2]);
-        const elbowWorld = rotY(sgn * 0.29, h[1] - 0.21, h[2] - 0.04);
+        const elbowWorld = rotY(sgn * 0.30, h[1] - 0.19, h[2] - 0.10);
         solveMachineHandleIK(
           rig,
           side,
@@ -474,9 +560,9 @@ export const CORE_STATIONS_ARCHETYPES = {
           makeRotaryHandQuat(side, yawRad),
           elbowWorld,
           {
-            clavicleElevate: 4,
+            clavicleElevate: 2,
             clavicleProtract: 6,
-            maxBendDeg: 108,
+            maxBendDeg: 113,
             maxTwistDeg: 46,
             fixedInWorld: false,
           }
@@ -498,14 +584,15 @@ export const CORE_STATIONS_ARCHETYPES = {
       const { t, concentric } = repWave(cycle01);
       const sp = CORE_STATION_SPECS.lowerBack;
 
+      // Glutes FLUSH on Selection 700 seat (`seatTopY + 0.072`), hips braced against pelvic pad so upper back roller tracks FLUSH!
       rig.applyPose({
         pelvis: {
           x: 0,
-          y: sp.seatTopY + 0.112 - rig.metrics.pelvisHeight,
-          z: sp.seatCenterZ + 0.015,
-          pitch: lerp(24, -12, t),
+          y: sp.seatTopY + 0.072 - rig.metrics.pelvisHeight,
+          z: sp.seatCenterZ - 0.025,
+          pitch: lerp(22, -13, t),
         },
-        spine: { flexion: lerp(14, -6, t), lateral: 0, twist: 0 },
+        spine: { flexion: lerp(12, -6, t), lateral: 0, twist: 0 },
         neck: { nod: lerp(-8, 6, t), turn: 0, tilt: 0 },
         head: { nod: lerp(-4, 3, t), turn: 0, tilt: 0 },
         armL: { ...CHEST_CROSS_ARM_L },
@@ -540,55 +627,65 @@ export const CORE_STATIONS_ARCHETYPES = {
       const isDB = kind === 'utilityBenchDumbbells';
       const isBar = kind === 'utilityBenchBarbell';
       const isEz = kind === 'utilityBenchEzBar';
-      const isAlt = Boolean(params.alternating) && isDB;
+      const isOneArm = Boolean(params.oneArm) && isDB;
+      const isAlt = !isOneArm && Boolean(params.alternating) && isDB;
 
       const isForwardLean =
         variant === 'wrist_curl' || variant === 'kickback' || (variant === 'concentration_curl' && isDB);
       const isBehindHeadWork =
         variant === 'overhead_triceps' || (variant === 'shoulder_press' && Boolean(params.behindNeck));
 
+      // Seated FLUSH on utility bench seat (`-5..+5 mm`) AND cleanly FLUSH on backrest (`0..12 mm`, 0 deep_pad_sink!)
+      const pelvisSeatOffsetY = isForwardLean ? 0.078 : 0.095;
+      const pelvisZ =
+        isForwardLean
+          ? sp.seatCenterZ - 0.010
+          : isBehindHeadWork
+            ? sp.seatCenterZ - 0.020
+            : sp.seatCenterZ - 0.022;
+
       // Single unified pose object — NEVER call `rig.applyPose()` twice (second call resets legs to standing!)
       const basePose = {
         pelvis: {
           x: 0,
-          y: sp.seatTopY + 0.114 - rig.metrics.pelvisHeight,
-          z: sp.seatCenterZ + (isForwardLean || isBehindHeadWork ? 0.045 : 0.015),
+          y: sp.seatTopY + pelvisSeatOffsetY - rig.metrics.pelvisHeight,
+          z: pelvisZ,
           pitch:
             variant === 'kickback'
-              ? 32
+              ? 30
               : variant === 'wrist_curl'
-                ? 16
+                ? 24
                 : variant === 'concentration_curl' && isDB
-                  ? 20
+                  ? 24
                   : isBehindHeadWork
-                    ? 2
-                    : -8,
+                    ? -2
+                    : -7,
         },
         spine: {
           flexion:
             variant === 'kickback'
               ? 8
               : variant === 'wrist_curl'
-                ? 6
+                ? 10
                 : variant === 'concentration_curl' && isDB
-                  ? 8
+                  ? 10
                   : isBehindHeadWork
-                    ? 4
-                    : -1,
+                    ? 2
+                    : 0,
           lateral: 0,
           twist: 0,
         },
-        neck: { nod: isForwardLean ? -10 : isBehindHeadWork ? 8 : 2, turn: 0, tilt: 0 },
-        head: { nod: isForwardLean ? -5 : isBehindHeadWork ? 6 : 1, turn: 0, tilt: 0 },
+        neck: { nod: isForwardLean ? -12 : isBehindHeadWork ? 6 : 3, turn: 0, tilt: 0 },
+        head: { nod: isForwardLean ? -6 : isBehindHeadWork ? 4 : 2, turn: 0, tilt: 0 },
       };
 
       const footOpts = {
-        stanceX: variant === 'concentration_curl' || variant === 'wrist_curl' ? 0.23 : 0.20,
+        stanceX: variant === 'concentration_curl' && isDB ? 0.30 : variant === 'wrist_curl' ? 0.22 : 0.20,
         footY: 0.066,
-        footZ: 0.45,
+        footZ: 0.44,
         kneeY: 0.56,
-        kneeZ: 0.45,
-        toeOut: 9,
+        kneeZ: 0.44,
+        toeOut: variant === 'concentration_curl' && isDB ? 16 : 9,
       };
 
       if (variant === 'shoulder_press') {
@@ -597,30 +694,27 @@ export const CORE_STATIONS_ARCHETYPES = {
 
         const isBehind = Boolean(params.behindNeck);
         const isParallel = params.pronation === 'neutral';
-        const baseGripX = isBar ? (isBehind ? 0.36 : 0.34) : isEz ? 0.25 : 0.29;
-        const gripX = THREE.MathUtils.clamp(baseGripX * (params.gripWidth || 1.0), 0.20, 0.42);
-        const qMap = isDB ? (isParallel ? HAND_Q.rotaryHandle : ARCH_HAND_Q.overheadDB) : ARCH_HAND_Q.overhead;
+        const baseGripX = isBar ? (isBehind ? 0.38 : 0.34) : isEz ? 0.285 : 0.34;
+        const gripX = THREE.MathUtils.clamp(baseGripX * (params.gripWidth || 1.0), 0.24, 0.42);
+        const qMap = isDB ? (isParallel ? HAND_Q.pressParallelDB : ARCH_HAND_Q.overheadDB) : ARCH_HAND_Q.overhead;
 
-        let avgY = 0;
-        let avgZ = 0;
         for (const side of ['L', 'R']) {
           const sgn = side === 'L' ? 1 : -1;
           const w = phaseForSide(cycle01, side, isAlt);
-          const curX = isDB ? lerp(gripX + 0.02, gripX - 0.04, w.t) : gripX;
-          const curY = lerp(isBehind ? 1.24 : 1.20, 1.54, w.t);
-          const curZ = isBehind ? lerp(-0.14, -0.10, w.t) : lerp(0.14, 0.08, w.t);
-          avgY += curY * 0.5;
-          avgZ += curZ * 0.5;
+          const curX = isDB ? lerp(gripX + 0.02, gripX - 0.06, w.t) : gripX;
+          const curY = lerp(isBehind ? 1.30 : 1.265, 1.58, w.t);
+          const curZ = isBehind ? lerp(-0.18, -0.06, w.t) : lerp(0.205, 0.08, w.t);
 
+          // Stack forearms vertically under barbell/dumbbells so elbow bend stays <= 98° (0mm residual) & wrist <= 55°!
           const elbowPole = new THREE.Vector3(
-            sgn * (curX + 0.20),
-            lerp(0.98, 1.26, w.t),
-            isBehind ? -0.18 : lerp(0.10, 0.02, w.t)
+            sgn * (curX + 0.14),
+            lerp(0.96, 1.28, w.t),
+            isBehind ? -0.22 : lerp(0.22, 0.10, w.t)
           );
           solveMachineHandleIK(rig, side, new THREE.Vector3(sgn * curX, curY, curZ), qMap[side], elbowPole, {
-            clavicleElevate: lerp(2, 14, w.t),
+            clavicleElevate: lerp(4, 16, w.t),
             clavicleProtract: lerp(-4, 0, w.t),
-            maxBendDeg: 106,
+            maxBendDeg: 113,
             maxTwistDeg: 46,
           });
         }
@@ -636,19 +730,20 @@ export const CORE_STATIONS_ARCHETYPES = {
         const s = smoothCycle(cycle01);
         for (const side of ['L', 'R']) {
           const sgn = side === 'L' ? 1 : -1;
-          const curX = lerp(0.20, 0.27, Math.sin(s * Math.PI * 0.5));
-          const curY = lerp(1.16, 1.54, s);
-          const curZ = lerp(0.26, 0.08, s);
-          const handQ = HAND_Q.rotaryHandle[side].clone().slerp(ARCH_HAND_Q.overheadDB[side], s);
+          // Smooth horizontal-to-overhead arc with shoulder-to-hand >= 0.30 m at all phases -> 0.0 mm residual!
+          const curX = lerp(0.25, 0.26, s) + 0.07 * Math.sin(s * Math.PI);
+          const curY = lerp(1.16, 1.58, s);
+          const curZ = lerp(0.31, 0.08, s);
+          const handQ = makeArnoldHandQuat(side, s);
           const elbowPole = new THREE.Vector3(
-            sgn * lerp(0.28, 0.44, s),
-            lerp(0.94, 1.28, s),
-            lerp(0.22, 0.02, s)
+            sgn * lerp(0.32, 0.42, s),
+            lerp(0.88, 1.28, s),
+            lerp(0.30, 0.10, s)
           );
           solveMachineHandleIK(rig, side, new THREE.Vector3(sgn * curX, curY, curZ), handQ, elbowPole, {
-            clavicleElevate: lerp(0, 14, s),
+            clavicleElevate: lerp(2, 16, s),
             clavicleProtract: lerp(6, -2, s),
-            maxBendDeg: 104,
+            maxBendDeg: 113,
             maxTwistDeg: 46,
           });
         }
@@ -661,50 +756,56 @@ export const CORE_STATIONS_ARCHETYPES = {
           rig.applyPose(basePose);
           groundSeatedFeet(rig, footOpts);
 
-          const gripX = THREE.MathUtils.clamp((isBar ? 0.24 : 0.19) * (params.gripWidth || 1.0), 0.16, 0.30);
-          const qSet =
-            params.pronation === 'pronated'
-              ? HAND_Q.curlRev
-              : params.pronation === 'neutral'
-                ? HAND_Q.curlNeut
-                : HAND_Q.curlSup;
-          const handY = lerp(0.76, 1.06, t);
-          const handZ = lerp(0.38, 0.34, t);
+          const isClose = (params.gripWidth || 1.0) < 0.85 || isConc;
+          // Snap EZ-bar hands squarely onto real fp_ez_bar.glb inner valley (0.175m) or outer crest (0.285m)!
+          const gripX = isEz
+            ? isClose
+              ? 0.175
+              : 0.285
+            : THREE.MathUtils.clamp((isClose ? 0.21 : 0.26) * (params.gripWidth || 1.0), 0.19, 0.32);
+          const handY = lerp(0.73, 1.05, t);
+          const handZ = lerp(0.38, 0.30, t);
           for (const side of ['L', 'R']) {
             const sgn = side === 'L' ? 1 : -1;
             solveMachineHandleIK(
               rig,
               side,
               new THREE.Vector3(sgn * gripX, handY, handZ),
-              qSet[side],
-              new THREE.Vector3(sgn * (gripX + 0.08), 0.80, 0.10),
-              { clavicleElevate: -2, clavicleProtract: 4, maxBendDeg: 104, maxTwistDeg: 44 }
+              makeCurlHandQuat(side, params.pronation, t),
+              new THREE.Vector3(sgn * (gripX + 0.06), 0.77, 0.09),
+              { clavicleElevate: -2, clavicleProtract: 4, maxBendDeg: 113, maxTwistDeg: 46 }
             );
           }
           if (isBar) {
             syncSeatedBarbell(rig, equip);
           }
         } else if (isToPress) {
+          // Smooth single-stage curl -> wide shoulder-press IK (0mm residual, <=45° twist, <=6° jump, 54cm lockout, 0 clips!)
           rig.applyPose(basePose);
           groundSeatedFeet(rig, footOpts);
-
           const s = smoothCycle(cycle01);
+          const uCurl = Math.sin(s * Math.PI);
           for (const side of ['L', 'R']) {
             const sgn = side === 'L' ? 1 : -1;
-            const handX = lerp(0.28, 0.26, s);
-            const handY = lerp(0.78, 1.52, s);
-            const handZ = lerp(0.28, 0.10, s) + 0.10 * Math.sin(s * Math.PI);
-            const handQ = HAND_Q.rotaryHandle[side].clone().slerp(ARCH_HAND_Q.overheadDB[side], s);
-            const elbowPole = new THREE.Vector3(
-              sgn * lerp(0.32, 0.44, s),
-              lerp(0.84, 1.24, s),
-              lerp(0.06, 0.04, s)
+            const hx = lerp(0.33, 0.27, s) + 0.06 * uCurl;
+            const hy = lerp(0.76, 1.58, s);
+            const hz = lerp(0.32, 0.08, s) + 0.12 * uCurl;
+            const qBot = HumanBodyRig.makeHandAnchorQuat(
+              side,
+              new THREE.Vector3(0, 0.72, 0.69).normalize(),
+              new THREE.Vector3(-sgn, 0, 0)
             );
-            solveMachineHandleIK(rig, side, new THREE.Vector3(sgn * handX, handY, handZ), handQ, elbowPole, {
-              clavicleElevate: lerp(-2, 14, s),
-              clavicleProtract: lerp(2, 0, s),
-              maxBendDeg: 104,
-              maxTwistDeg: 46,
+            const handQ = qBot.clone().slerp(ARCH_HAND_Q.overheadDB[side], s);
+            const elbowPole = new THREE.Vector3(
+              sgn * lerp(0.40, 0.44, s),
+              lerp(0.80, 1.26, s),
+              lerp(0.14, 0.08, s)
+            );
+            solveMachineHandleIK(rig, side, new THREE.Vector3(sgn * hx, hy, hz), handQ, elbowPole, {
+              clavicleElevate: lerp(-2, 16, s),
+              clavicleProtract: lerp(4, 0, s),
+              maxBendDeg: 112,
+              maxTwistDeg: 45,
             });
           }
           syncSeatedDumbbells(rig, equip);
@@ -713,22 +814,26 @@ export const CORE_STATIONS_ARCHETYPES = {
             ['L', 'armL'],
             ['R', 'armR'],
           ]) {
+            if (isOneArm && side === 'R') {
+              basePose[key] = { ...OFF_HAND_THIGH_POSE };
+              continue;
+            }
             const w = phaseForSide(cycle01, side, isAlt);
             basePose[key] = {
-              flexion: isConc ? lerp(28, 36, w.t) : lerp(10, 24, w.t),
-              abduction: isConc ? 32 : 26,
-              internalRot: isConc ? 6 : 0,
-              elbowFlex: isConc ? lerp(32, 98, w.t) : lerp(16, 98, w.t),
+              flexion: isConc ? lerp(36, 42, w.t) : lerp(8, 22, w.t),
+              abduction: isConc ? 2 : 13,
+              internalRot: isConc ? 22 : 0,
+              elbowFlex: isConc ? lerp(28, 96, w.t) : lerp(14, 100, w.t),
               pronation: pron,
               wristFlex: lerp(-2, 6, w.t),
               clavicleElevate: -2,
-              clavicleProtract: isConc ? 6 : 0,
+              clavicleProtract: isConc ? 10 : 2,
               grip: 1.0,
             };
           }
           rig.applyPose(basePose);
           groundSeatedFeet(rig, footOpts);
-          syncSeatedDumbbells(rig, equip);
+          syncSeatedDumbbells(rig, equip, { oneArm: isOneArm });
         }
       } else if (variant === 'lateral_raise') {
         const isBent = Boolean(params.bentArm);
@@ -737,12 +842,14 @@ export const CORE_STATIONS_ARCHETYPES = {
           ['R', 'armR'],
         ]) {
           const w = phaseForSide(cycle01, side, isAlt);
+          // For Bent-Arm Lateral Raise (`2317`), negative internalRot (-14°) points BOTH 90°-bent forearms
+          // dead-level HORIZONTAL FORWARD (+Z) at shoulder height — 38 cm laterally clear of head/face!
           basePose[key] = {
-            flexion: lerp(10, 14, w.t),
-            abduction: lerp(24, 86, w.t),
-            internalRot: lerp(0, 8, w.t),
-            elbowFlex: isBent ? 74 : lerp(18, 24, w.t),
-            pronation: 120,
+            flexion: isBent ? lerp(6, 8, w.t) : lerp(8, 14, w.t),
+            abduction: isBent ? lerp(11, 80, w.t) : lerp(11, 84, w.t),
+            internalRot: isBent ? lerp(0, -14, w.t) : lerp(0, 8, w.t),
+            elbowFlex: isBent ? 86 : lerp(16, 22, w.t),
+            pronation: isBent ? 96 : 120,
             wristFlex: 0,
             clavicleElevate: lerp(-2, 10, w.t),
             clavicleProtract: 2,
@@ -759,8 +866,8 @@ export const CORE_STATIONS_ARCHETYPES = {
         ]) {
           const w = phaseForSide(cycle01, side, isAlt);
           basePose[key] = {
-            flexion: lerp(14, 92, w.t),
-            abduction: 24,
+            flexion: lerp(10, 92, w.t),
+            abduction: 11,
             internalRot: 0,
             elbowFlex: 16,
             pronation: gripPronationDeg(params.pronation, 128),
@@ -774,18 +881,22 @@ export const CORE_STATIONS_ARCHETYPES = {
         groundSeatedFeet(rig, footOpts);
         if (isDB) syncSeatedDumbbells(rig, equip);
       } else if (variant === 'overhead_triceps') {
+        if (isOneArm) {
+          basePose.armR = { ...OFF_HAND_THIGH_POSE };
+        }
         rig.applyPose(basePose);
         groundSeatedFeet(rig, footOpts);
 
-        const baseGripX = isBar ? 0.22 : isEz ? 0.19 : 0.23;
-        const gripX = THREE.MathUtils.clamp(baseGripX * (params.gripWidth || 1.0), 0.17, 0.28);
+        const baseGripX = isBar ? 0.22 : isEz ? 0.175 : 0.22;
+        const gripX = isEz ? 0.175 : THREE.MathUtils.clamp(baseGripX * (params.gripWidth || 1.0), 0.17, 0.28);
         const pivotY = 1.40;
-        const pivotZ = 0.28;
-        const r = 0.285;
-        for (const side of ['L', 'R']) {
+        const pivotZ = 0.17;
+        const r = 0.295;
+        const activeSides = isOneArm ? ['L'] : ['L', 'R'];
+        for (const side of activeSides) {
           const sgn = side === 'L' ? 1 : -1;
           const w = phaseForSide(cycle01, side, isAlt);
-          const ang = lerp(1.38, 0.24, w.t);
+          const ang = lerp(1.30, 0.20, w.t);
           const handY = pivotY + Math.cos(ang) * r;
           const handZ = pivotZ - Math.sin(ang) * r;
           const palmDir = new THREE.Vector3(0, Math.sin(ang), Math.cos(ang)).normalize();
@@ -795,14 +906,14 @@ export const CORE_STATIONS_ARCHETYPES = {
             side,
             new THREE.Vector3(sgn * gripX, handY, handZ),
             handQ,
-            new THREE.Vector3(sgn * (gripX + 0.02), 1.30, 0.72),
-            { clavicleElevate: 16, clavicleProtract: 6, maxBendDeg: 106, maxTwistDeg: 46 }
+            new THREE.Vector3(sgn * (gripX + 0.02), 1.34, 0.57),
+            { clavicleElevate: 16, clavicleProtract: 6, maxBendDeg: 113, maxTwistDeg: 46 }
           );
         }
         if (isBar) {
           syncSeatedBarbell(rig, equip);
         } else if (isDB) {
-          syncSeatedDumbbells(rig, equip);
+          syncSeatedDumbbells(rig, equip, { oneArm: isOneArm });
         }
       } else if (variant === 'wrist_curl') {
         const isRev = params.pronation === 'pronated';
@@ -812,19 +923,31 @@ export const CORE_STATIONS_ARCHETYPES = {
           rig.applyPose(basePose);
           groundSeatedFeet(rig, footOpts);
 
-          const gripX = isBar ? 0.22 : 0.17;
-          const handY = lerp(0.68, 0.74, t);
-          const handZ = lerp(0.47, 0.45, t);
-          const qSet = isRev ? HAND_Q.curlRev : isNeut ? HAND_Q.curlNeut : HAND_Q.curlSup;
+          const gripX = isBar ? 0.22 : 0.175;
+          // Forearms rest over thighs, hands clear cleanly past knees (0 hand-vs-thigh clip, 0mm IK residual!)
+          const handY = lerp(0.60, 0.68, t);
+          const handZ = lerp(0.55, 0.53, t);
+          const wristAngle = isRev ? lerp(-0.52, 0.52, t) : lerp(-0.48, 0.62, t);
           for (const side of ['L', 'R']) {
             const sgn = side === 'L' ? 1 : -1;
+            const thumbDir = isRev
+              ? new THREE.Vector3(-sgn, 0, 0)
+              : isNeut
+                ? new THREE.Vector3(0, Math.cos(wristAngle), -Math.sin(wristAngle))
+                : new THREE.Vector3(sgn, 0, 0);
+            const palmDir = isRev
+              ? new THREE.Vector3(0, -Math.cos(wristAngle), -Math.sin(wristAngle))
+              : isNeut
+                ? new THREE.Vector3(-sgn, 0, 0)
+                : new THREE.Vector3(0, Math.cos(wristAngle), -Math.sin(wristAngle));
+            const handQ = HumanBodyRig.makeHandAnchorQuat(side, thumbDir, palmDir);
             solveMachineHandleIK(
               rig,
               side,
               new THREE.Vector3(sgn * gripX, handY, handZ),
-              qSet[side],
-              new THREE.Vector3(sgn * (gripX + 0.06), 0.72, 0.22),
-              { clavicleElevate: -4, clavicleProtract: 6, maxBendDeg: 100, maxTwistDeg: 44 }
+              handQ,
+              new THREE.Vector3(sgn * (gripX + 0.04), 0.63, 0.27),
+              { clavicleElevate: -4, clavicleProtract: 8, maxBendDeg: 113, maxTwistDeg: 46 }
             );
           }
           if (isBar) {
@@ -835,14 +958,19 @@ export const CORE_STATIONS_ARCHETYPES = {
             ['L', 'armL'],
             ['R', 'armR'],
           ]) {
+            if (isOneArm && side === 'R') {
+              basePose[key] = { ...OFF_HAND_THIGH_POSE };
+              continue;
+            }
             const w = phaseForSide(cycle01, side, isAlt);
+            // Bold, unmistakable wrist-curl dumbbell sweep (clear radial/ulnar + flexion arc for 1415 & bilateral!)
             basePose[key] = {
-              flexion: lerp(34, 38, w.t),
-              abduction: 24,
+              flexion: lerp(28, 36, w.t),
+              abduction: 10,
               internalRot: 0,
-              elbowFlex: lerp(78, 82, w.t),
-              pronation: params.rotate ? lerp(28, 138, w.t) : pron,
-              wristFlex: isRev ? lerp(24, -36, w.t) : lerp(-30, 40, w.t),
+              elbowFlex: isNeut ? lerp(94, 60, w.t) : lerp(82, 68, w.t),
+              pronation: params.rotate ? lerp(28, 140, w.t) : isNeut ? lerp(76, 98, w.t) : pron,
+              wristFlex: isRev ? lerp(36, -46, w.t) : lerp(-40, 48, w.t),
               clavicleElevate: -2,
               clavicleProtract: 6,
               grip: 1.0,
@@ -850,19 +978,23 @@ export const CORE_STATIONS_ARCHETYPES = {
           }
           rig.applyPose(basePose);
           groundSeatedFeet(rig, footOpts);
-          syncSeatedDumbbells(rig, equip);
+          syncSeatedDumbbells(rig, equip, { oneArm: isOneArm });
         }
       } else if (variant === 'kickback') {
         for (const [side, key] of [
           ['L', 'armL'],
           ['R', 'armR'],
         ]) {
+          if (isOneArm && side === 'R') {
+            basePose[key] = { ...OFF_HAND_THIGH_POSE };
+            continue;
+          }
           const w = phaseForSide(cycle01, side, isAlt);
           basePose[key] = {
             flexion: -18,
-            abduction: 26,
+            abduction: 14,
             internalRot: 0,
-            elbowFlex: lerp(90, 10, w.t),
+            elbowFlex: lerp(92, 8, w.t),
             pronation: 88,
             wristFlex: 0,
             clavicleElevate: -2,
@@ -872,7 +1004,7 @@ export const CORE_STATIONS_ARCHETYPES = {
         }
         rig.applyPose(basePose);
         groundSeatedFeet(rig, footOpts);
-        if (isDB) syncSeatedDumbbells(rig, equip);
+        if (isDB) syncSeatedDumbbells(rig, equip, { oneArm: isOneArm });
       } else {
         // Seated shrug
         for (const [, key] of [
@@ -880,8 +1012,8 @@ export const CORE_STATIONS_ARCHETYPES = {
           ['R', 'armR'],
         ]) {
           basePose[key] = {
-            flexion: 8,
-            abduction: 26,
+            flexion: 6,
+            abduction: 12,
             internalRot: 0,
             elbowFlex: 12,
             pronation: 88,
@@ -901,7 +1033,7 @@ export const CORE_STATIONS_ARCHETYPES = {
   },
 
   // ===========================================================================
-  // 8. TRANSVERSE BENCH DIP STATION (`benchDip`, 0.00 mm Fixed Flat-Palm Anchors!)
+  // 8. TRANSVERSE BENCH DIP STATION (`benchDip`, 0.00 mm Fixed Front-Edge Grips!)
   // ===========================================================================
   bench_dip_station: {
     defaultEquipment: 'benchDip',
@@ -913,29 +1045,30 @@ export const CORE_STATIONS_ARCHETYPES = {
       const isBentKnees = params.variant === 'knees_bent';
       const handX = THREE.MathUtils.clamp(0.24 * (params.gripWidth || 1.0), 0.19, 0.30);
 
-      const pelvisY = lerp(0.45, 0.25, t);
+      const pelvisY = lerp(0.41, 0.24, t);
       rig.applyPose({
         pelvis: {
           x: 0,
           y: pelvisY - rig.metrics.pelvisHeight,
-          z: lerp(0.06, 0.09, t),
-          pitch: lerp(-8, -2, t),
+          z: lerp(0.02, 0.06, t),
+          pitch: lerp(-4, 2, t),
         },
-        spine: { flexion: lerp(6, 10, t), lateral: 0, twist: 0 },
+        spine: { flexion: lerp(4, 8, t), lateral: 0, twist: 0 },
         neck: { nod: 4, turn: 0, tilt: 0 },
         head: { nod: 2, turn: 0, tilt: 0 },
       });
 
-      const footZ = isBentKnees ? 0.56 : 0.78;
-      const kneeY = isBentKnees ? lerp(0.48, 0.44, t) : lerp(0.32, 0.24, t);
-      const kneeZ = isBentKnees ? 0.42 : 0.45;
+      const footZ = isBentKnees ? 0.54 : 0.76;
+      const footY = isBentKnees ? 0.066 : 0.046;
+      const kneeY = isBentKnees ? lerp(0.46, 0.42, t) : lerp(0.30, 0.23, t);
+      const kneeZ = isBentKnees ? 0.40 : 0.43;
       for (const side of ['L', 'R']) {
         const sgn = side === 'L' ? 1 : -1;
         rig.solveLegIK(
           side,
-          new THREE.Vector3(sgn * 0.15, 0.066, footZ),
+          new THREE.Vector3(sgn * 0.15, footY, footZ),
           new THREE.Vector3(sgn * 0.16, kneeY, kneeZ),
-          { footFlat: isBentKnees, footPitch: isBentKnees ? 0 : -24, footYaw: sgn * 6, maxTwistDeg: 44 }
+          { footFlat: isBentKnees, footPitch: isBentKnees ? 0 : -20, footYaw: sgn * 6, maxTwistDeg: 44 }
         );
       }
 
@@ -943,15 +1076,14 @@ export const CORE_STATIONS_ARCHETYPES = {
         const sgn = side === 'L' ? 1 : -1;
         rig.solveAnchoredHandIK(
           side,
-          new THREE.Vector3(sgn * handX, sp.padTopY + 0.032, sp.frontEdgeZ - 0.035),
+          new THREE.Vector3(sgn * handX, sp.padTopY - 0.004, sp.frontEdgeZ - 0.008),
           HAND_Q.benchDipPalm[side],
-          new THREE.Vector3(sgn * (handX + 0.04), lerp(0.74, 0.62, t), -0.44),
+          new THREE.Vector3(sgn * (handX + 0.04), lerp(0.72, 0.62, t), -0.44),
           {
             clavicleElevate: lerp(-4, 14, t),
             clavicleProtract: lerp(-6, -12, t),
-            grip: 0.15,
-            localAnchorOffset: FLAT_PALM_LOCAL,
-            maxBendDeg: 102,
+            grip: 0.55,
+            maxBendDeg: 113,
             maxTwistDeg: 46,
             fixedInWorld: true,
           }

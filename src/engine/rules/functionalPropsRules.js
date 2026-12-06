@@ -83,18 +83,36 @@ export const FUNCTIONAL_PROPS_RULES = [
     priority: 80,
     test: (ctx) => ctx.isBosu,
     compile: (ctx) => {
-      if (/\bpush[- ]?up\b/.test(ctx.name)) {
+      const n = ctx.name;
+      if (/\bpush[- ]?up\b/.test(n)) {
         return {
           archetypeKey: 'bosu_exercise',
           equipmentKind: 'bosuBall',
           params: { variant: 'pushup' },
         };
       }
-      if (/\b(crunch|v sit|curl|twist|side bend)\b/.test(ctx.name)) {
+      if (/\bv[- ]?sit\b/.test(n) && /\bcurl\b/.test(n)) {
+        return {
+          archetypeKey: 'bosu_exercise',
+          equipmentKind: ctx.isDB ? 'bosuBallDumbbells' : 'bosuBall',
+          params: { variant: 'vsit_curl' },
+          cameraOverride: { pos: [2.25, 1.18, 2.55], target: [0.0, 0.56, 0.06] },
+        };
+      }
+      if (/\bside bend\b/.test(n)) {
+        return {
+          archetypeKey: 'bosu_exercise',
+          equipmentKind: 'bosuBall',
+          params: { variant: 'side_bend' },
+          cameraOverride: { pos: [2.35, 1.24, 2.75], target: [0.0, 0.62, 0.06] },
+        };
+      }
+      if (/\b(crunch|v sit|curl|twist)\b/.test(n)) {
         return {
           archetypeKey: 'bosu_exercise',
           equipmentKind: ctx.isDB ? 'bosuBallDumbbells' : 'bosuBall',
           params: { variant: 'crunch' },
+          cameraOverride: { pos: [2.25, 1.18, 2.55], target: [0.0, 0.56, 0.06] },
         };
       }
       return {
@@ -110,7 +128,6 @@ export const FUNCTIONAL_PROPS_RULES = [
     priority: 79,
     test: (ctx) => ctx.isMedBall,
     compile: (ctx) => {
-      // Special dataset quirk: `0847 weighted seated bicep curl (on stability ball)` has raw equipment = medicine ball
       if (/\bbicep curl\b/.test(ctx.name) && /\bstability ball\b/.test(ctx.name)) {
         return {
           archetypeKey: 'stability_ball_exercise',
@@ -130,7 +147,7 @@ export const FUNCTIONAL_PROPS_RULES = [
           archetypeKey: 'medicine_ball_exercise',
           equipmentKind: 'medicineBall',
           params: { variant: 'russian_twist' },
-          cameraOverride: { pos: [2.55, 1.92, 0.35], target: [0.0, 0.42, 0.04] },
+          cameraOverride: { pos: [2.35, 1.38, 1.75], target: [0.0, 0.36, 0.06] },
         };
       }
       if (/\b(chest pass|chest push|chest throw)\b/.test(ctx.name)) {
@@ -172,6 +189,7 @@ export const FUNCTIONAL_PROPS_RULES = [
           archetypeKey: 'rope_exercise',
           equipmentKind: 'jumpRope',
           params: { variant: 'jump_rope' },
+          cameraOverride: { pos: [2.25, 1.48, 3.15], target: [0.0, 1.04, 0.04] },
         };
       }
       if (/\brope climb\b/.test(ctx.name)) {
@@ -189,6 +207,18 @@ export const FUNCTIONAL_PROPS_RULES = [
     },
   },
 
+  // 7b. EZ-Bar Prone Incline Anti-Gravity Press (`0445`, priority 78 — flush on +30° incline bench, 0mm seat hover!)
+  {
+    priority: 78,
+    test: (ctx) => ctx.isEzBar && /\banti[- ]?gravity\b/.test(ctx.name),
+    compile: () => ({
+      archetypeKey: 'ez_bar_triceps',
+      equipmentKind: 'ezBarIncline',
+      params: { variant: 'incline_anti_gravity' },
+      cameraOverride: { pos: [2.25, 1.56, 2.38], target: [0.0, 0.86, 0.04] },
+    }),
+  },
+
   // 8. Elastic Resistance Bands (`band` & `resistance band`, priority 77)
   {
     priority: 77,
@@ -198,13 +228,40 @@ export const FUNCTIONAL_PROPS_RULES = [
       if (/\b(pull[- ]?apart|reverse fly)\b/.test(n)) {
         return { archetypeKey: 'band_exercise', equipmentKind: 'bandTwoHand', params: { variant: 'pull_apart' } };
       }
-      if (/\b(abduction|adduction|hip internal|hip extension|leg extension|hip lift|hip thrust|kickback|straight leg raise)\b/.test(n)) {
+      if (/\bpull[- ]?up\b/.test(n)) {
+        return {
+          archetypeKey: 'band_exercise',
+          equipmentKind: 'bandAnchorHigh',
+          params: { variant: 'assisted_pullup' },
+          cameraOverride: { pos: [2.45, 1.56, 3.15], target: [0.0, 1.26, 0.14] },
+        };
+      }
+      if (/\b(v-?up|sit-?up|jack knife|bicycle)\b/.test(n)) {
+        return {
+          archetypeKey: 'band_exercise',
+          equipmentKind: 'bandTwoHand',
+          params: { variant: 'band_vup' },
+          cameraOverride: { pos: [2.15, 1.18, 2.15], target: [0.0, 0.36, 0.04] },
+        };
+      }
+      if (/\b(bent[- ]?over.*hip extension|hip extension|kickback)\b/.test(n) && ctx.bodyPart !== 'upper arms') {
+        return { archetypeKey: 'band_exercise', equipmentKind: 'bandAnkleLoop', params: { variant: 'bent_over_hip_ext' } };
+      }
+      if (/\b(abduction|adduction|hip internal|leg extension|hip lift|hip thrust|straight leg raise)\b/.test(n)) {
         return { archetypeKey: 'band_exercise', equipmentKind: 'bandAnkleLoop', params: { variant: 'ankle_kick' } };
       }
-      if (/\b(pulldown|pull[- ]?up|triceps|pushdown)\b/.test(n)) {
+      if (/\b(pulldown|triceps|pushdown)\b/.test(n)) {
         return { archetypeKey: 'band_exercise', equipmentKind: 'bandAnchorHigh', params: { variant: 'pulldown' } };
       }
-      if (/\b(crunch|twist|pallof|v-?up|sit-?up|bicycle|jack knife)\b/.test(n) && !/\b(chest press|seated row|overhead press)\b/.test(n)) {
+      if (/\bpallof\b/.test(n)) {
+        return {
+          archetypeKey: 'band_exercise',
+          equipmentKind: 'bandAnchorMid',
+          params: { variant: 'pallof_press' },
+          cameraOverride: { pos: [2.25, 1.48, 2.75], target: [0.22, 1.06, 0.24] },
+        };
+      }
+      if (/\b(crunch|twist)\b/.test(n) && !/\b(chest press|seated row|overhead press)\b/.test(n)) {
         return { archetypeKey: 'band_exercise', equipmentKind: 'bandAnchorHigh', params: { variant: 'core_crunch' } };
       }
       if (/\b(row|rear delt)\b/.test(n)) {
@@ -219,10 +276,21 @@ export const FUNCTIONAL_PROPS_RULES = [
       if (/\b(lateral raise|front raise|y-?raise|shrug)\b/.test(n)) {
         return { archetypeKey: 'band_exercise', equipmentKind: 'bandUnderFoot', params: { variant: 'lateral_raise' } };
       }
-      if (/\b(squat|deadlift|pull through|calf|step-?up|lunge)\b/.test(n)) {
+      if (/\b(split squat|lunge)\b/.test(n)) {
+        return {
+          archetypeKey: 'band_exercise',
+          equipmentKind: 'bandUnderFoot',
+          params: { variant: 'split_squat', oneArm: /\b(one[- ]?arm|single[- ]?arm)\b/.test(n) },
+        };
+      }
+      if (/\b(squat|deadlift|pull through|calf|step-?up)\b/.test(n)) {
         return { archetypeKey: 'band_exercise', equipmentKind: 'bandUnderFoot', params: { variant: 'squat_hinge' } };
       }
-      return { archetypeKey: 'band_exercise', equipmentKind: 'bandUnderFoot', params: { variant: 'curl' } };
+      return {
+        archetypeKey: 'band_exercise',
+        equipmentKind: 'bandUnderFoot',
+        params: { variant: 'curl', alternating: ctx.alternating },
+      };
     },
   },
 
@@ -234,26 +302,96 @@ export const FUNCTIONAL_PROPS_RULES = [
       (ctx.isStabilityBall && !ctx.isCable && !/\bpreacher\b/.test(ctx.name)),
     compile: (ctx) => {
       const n = ctx.name;
-      if (/\b(pike|pull-?in)\b/.test(n)) {
-        return { archetypeKey: 'stability_ball_exercise', equipmentKind: 'stabilityBall', params: { variant: 'pike_rollout' } };
+      if (/\bwall\b/.test(n) && /\bcalf\b/.test(n)) {
+        return {
+          archetypeKey: 'stability_ball_exercise',
+          equipmentKind: ctx.isDB ? 'stabilityBallDumbbells' : 'stabilityBall',
+          params: { variant: 'wall_calf_raise' },
+          cameraOverride: { pos: [2.25, 1.38, 2.75], target: [0.0, 0.94, -0.06] },
+        };
       }
-      if (/\b(push-?up|dip)\b/.test(n)) {
+      if (/\bprone\b/.test(n) && /\bleg raise\b/.test(n)) {
+        return {
+          archetypeKey: 'stability_ball_exercise',
+          equipmentKind: 'stabilityBall',
+          params: { variant: 'prone_leg_raise' },
+          cameraOverride: { pos: [2.25, 1.15, 2.25], target: [0.0, 0.56, -0.06] },
+        };
+      }
+      if (/\b(pike|pull-?in)\b/.test(n)) {
+        return {
+          archetypeKey: 'stability_ball_exercise',
+          equipmentKind: 'stabilityBall',
+          params: { variant: 'pike_rollout', withPushup: /\bpush[- ]?up\b/.test(n) },
+        };
+      }
+      if (/\bdip\b/.test(n)) {
+        return {
+          archetypeKey: 'stability_ball_exercise',
+          equipmentKind: 'stabilityBall',
+          params: { variant: 'dip' },
+          cameraOverride: { pos: [2.25, 1.18, 2.38], target: [0.0, 0.56, 0.14] },
+        };
+      }
+      if (/\bpush[- ]?up\b/.test(n)) {
         return { archetypeKey: 'stability_ball_exercise', equipmentKind: 'stabilityBall', params: { variant: 'pushup' } };
       }
       if (/\b(hamstring curl|leg raise|glute|bridge|diagonal kick|reverse hyper)\b/.test(n)) {
-        return { archetypeKey: 'stability_ball_exercise', equipmentKind: 'stabilityBall', params: { variant: 'glute_bridge' } };
+        return {
+          archetypeKey: 'stability_ball_exercise',
+          equipmentKind: 'stabilityBall',
+          params: {
+            variant: 'glute_bridge',
+            singleLeg: /\b(one[- ]?leg|single[- ]?leg|diagonal kick)\b/.test(n),
+          },
+        };
       }
       if (/\b(back extension|hyperextension|arm ups|prone|hug|lat stretch)\b/.test(n)) {
         return { archetypeKey: 'stability_ball_exercise', equipmentKind: 'stabilityBall', params: { variant: 'back_extension' } };
+      }
+      if ((ctx.isDB || ctx.isEzBar) && /\b(french press|triceps? extension|skull|overhead.*tricep)\b/.test(n)) {
+        return {
+          archetypeKey: 'stability_ball_exercise',
+          equipmentKind: ctx.isEzBar ? 'stabilityBallEzBar' : 'stabilityBallDumbbells',
+          params: { variant: 'french_press' },
+          cameraOverride: { pos: [2.42, 1.48, 2.86], target: [0.0, 1.06, 0.02] },
+        };
       }
       if ((ctx.isDB || ctx.isEzBar) && /\bcurl\b/.test(n)) {
         return {
           archetypeKey: 'stability_ball_exercise',
           equipmentKind: ctx.isEzBar ? 'stabilityBallEzBar' : 'stabilityBallDumbbells',
-          params: { variant: 'seated_curl' },
+          params: {
+            variant: 'seated_curl',
+            alternating: ctx.alternating,
+            legRaised: /\bleg raised\b/.test(n),
+          },
         };
       }
-      if ((ctx.isDB || ctx.isEzBar) && /\b(press|fly|pullover|extension|raise|triceps|kickback|row|shrug)\b/.test(n)) {
+      if ((ctx.isDB || ctx.isEzBar) && /\bfly\b/.test(n)) {
+        return {
+          archetypeKey: 'stability_ball_exercise',
+          equipmentKind: ctx.isEzBar ? 'stabilityBallEzBar' : 'stabilityBallDumbbells',
+          params: { variant: 'supine_fly' },
+          cameraOverride: { pos: [2.25, 1.38, 2.55], target: [0.0, 0.72, 0.06] },
+        };
+      }
+      if ((ctx.isDB || ctx.isEzBar) && /\bpullover\b/.test(n)) {
+        return {
+          archetypeKey: 'stability_ball_exercise',
+          equipmentKind: ctx.isEzBar ? 'stabilityBallEzBar' : 'stabilityBallDumbbells',
+          params: { variant: 'supine_pullover' },
+        };
+      }
+      if ((ctx.isDB || ctx.isEzBar) && /\bpress\b/.test(n) && !/\b(shoulder|military|arnold)\b/.test(n)) {
+        return {
+          archetypeKey: 'stability_ball_exercise',
+          equipmentKind: ctx.isEzBar ? 'stabilityBallEzBar' : 'stabilityBallDumbbells',
+          params: { variant: 'supine_press' },
+          cameraOverride: { pos: [2.25, 1.38, 2.55], target: [0.0, 0.72, 0.06] },
+        };
+      }
+      if ((ctx.isDB || ctx.isEzBar) && /\b(press|extension|raise|triceps|kickback|row|shrug)\b/.test(n)) {
         return {
           archetypeKey: 'stability_ball_exercise',
           equipmentKind: ctx.isEzBar ? 'stabilityBallEzBar' : 'stabilityBallDumbbells',
@@ -270,7 +408,21 @@ export const FUNCTIONAL_PROPS_RULES = [
     test: (ctx) => ctx.isEzBar && !/\bpreacher\b/.test(ctx.name),
     compile: (ctx) => {
       const n = ctx.name;
-      if (/\b(bench press|jm bench|face press|anti gravity)\b/.test(n)) {
+      if (/\banti gravity\b/.test(n)) {
+        return {
+          archetypeKey: 'ez_bar_triceps',
+          equipmentKind: 'ezBarIncline',
+          params: { variant: 'incline_anti_gravity' },
+        };
+      }
+      if (ctx.decline && /\bface press\b/.test(n)) {
+        return {
+          archetypeKey: 'ez_bar_triceps',
+          equipmentKind: 'ezBarDecline',
+          params: { variant: 'decline_face_press' },
+        };
+      }
+      if (/\b(bench press|jm bench|face press)\b/.test(n)) {
         const eqKind = ctx.decline ? 'ezBarDecline' : ctx.incline ? 'ezBarIncline' : 'ezBarBench';
         return {
           archetypeKey: 'bench_press',
@@ -316,6 +468,59 @@ export const FUNCTIONAL_PROPS_RULES = [
     },
   },
 
+  // 10b. Specialized Kettlebell Movements (priority 75 — precedes generic KB rules at 64 & legacy clean_and_press!)
+  {
+    priority: 75,
+    test: (ctx) =>
+      ctx.eq === 'kettlebell' &&
+      (/\b(renegade row|hang clean|two arm clean|clean from the hang|arnold press|lunge pass through|seesaw press)\b/.test(ctx.name) ||
+        (/\b(one[- ]?arm|single[- ]?arm)\b/.test(ctx.name) && /\b(clean and jerk|snatch|clean and press)\b/.test(ctx.name))),
+    compile: (ctx) => {
+      const n = ctx.name;
+      if (/\b(one[- ]?arm|single[- ]?arm)\b/.test(n) && /\b(clean and jerk|snatch|clean and press)\b/.test(n)) {
+        return {
+          archetypeKey: 'clean_and_press',
+          equipmentKind: 'kettlebellDouble',
+          params: { isSnatch: /\bsnatch\b/.test(n), oneArm: true },
+        };
+      }
+      if (/\brenegade row\b/.test(n)) {
+        return {
+          archetypeKey: 'kettlebell_work',
+          equipmentKind: 'kettlebellDouble',
+          params: { variant: 'renegade_row', alternating: true },
+          cameraOverride: { pos: [2.05, 0.96, 1.98], target: [0.0, 0.36, -0.02] },
+        };
+      }
+      if (/\b(hang clean|two arm clean|clean from the hang)\b/.test(n)) {
+        return {
+          archetypeKey: 'kettlebell_work',
+          equipmentKind: 'kettlebellDouble',
+          params: { variant: 'hang_clean', alternating: ctx.alternating },
+        };
+      }
+      if (/\barnold press\b/.test(n)) {
+        return {
+          archetypeKey: 'kettlebell_work',
+          equipmentKind: 'kettlebellDouble',
+          params: { variant: 'arnold_press' },
+        };
+      }
+      if (/\blunge pass through\b/.test(n)) {
+        return {
+          archetypeKey: 'kettlebell_work',
+          equipmentKind: 'kettlebellDouble',
+          params: { variant: 'lunge_pass' },
+        };
+      }
+      return {
+        archetypeKey: 'kettlebell_work',
+        equipmentKind: 'kettlebellDouble',
+        params: { variant: 'press', alternating: true },
+      };
+    },
+  },
+
   // 11. Plyometric Box / Step-Up (priority 74)
   {
     priority: 74,
@@ -343,14 +548,22 @@ export const FUNCTIONAL_PROPS_RULES = [
     },
   },
 
-  // 12. Handheld Weight Plate & Weighted Plank (`weighted`, priority 73)
+  // 12. Handheld Weight Plate, Weighted Cossack & Weighted Plank (`weighted`, priority 73)
   {
     priority: 73,
     test: (ctx) =>
       ctx.isWeighted &&
-      /\b(front plank|russian twist|svend press|front raise|round arm|halo|standing curl|hand squeeze|otis up)\b/.test(ctx.name),
+      /\b(front plank|russian twist|svend press|front raise|round arm|halo|standing curl|hand squeeze|otis up|cossack)\b/.test(ctx.name),
     compile: (ctx) => {
       const n = ctx.name;
+      if (/\bcossack\b/.test(n)) {
+        return {
+          archetypeKey: 'weight_plate_exercise',
+          equipmentKind: 'weightPlate',
+          params: { variant: 'cossack_squat' },
+          cameraOverride: { pos: [1.95, 1.38, 2.75], target: [0.0, 0.88, 0.0] },
+        };
+      }
       if (/\bfront plank\b/.test(n)) {
         return { archetypeKey: 'weight_plate_exercise', equipmentKind: 'weightPlateMat', params: { variant: 'weighted_plank' } };
       }
@@ -359,7 +572,7 @@ export const FUNCTIONAL_PROPS_RULES = [
           archetypeKey: 'weight_plate_exercise',
           equipmentKind: 'weightPlate',
           params: { variant: 'russian_twist' },
-          cameraOverride: { pos: [2.45, 1.48, 0.75], target: [0.0, 0.42, 0.04] },
+          cameraOverride: { pos: [2.25, 1.32, 1.78], target: [0.0, 0.36, 0.06] },
         };
       }
       if (/\bsvend press\b/.test(n)) {
@@ -369,6 +582,50 @@ export const FUNCTIONAL_PROPS_RULES = [
         return { archetypeKey: 'weight_plate_exercise', equipmentKind: 'weightPlate', params: { variant: 'halo' } };
       }
       return { archetypeKey: 'weight_plate_exercise', equipmentKind: 'weightPlate', params: { variant: 'front_raise' } };
+    },
+  },
+
+  // 13. Dedicated Floor Mat Core & Mobility Distinctions (priority 73 — cleanly above generic 62/68 floor fallbacks!)
+  {
+    priority: 73,
+    test: (ctx) =>
+      (ctx.eq === 'body weight' &&
+        /\b(air bike|bicycle crunch|elbow-to-knee|cross body crunch|heel touch|glute bridge march|butterfly yoga|all fours.*stretch|side bridge hip abduction|side lying hip adduction|side plank hip adduction)\b/.test(ctx.name)) ||
+      (ctx.eq === 'body weight' && /\bsit-?up\b/.test(ctx.name) && !/\b(janda|decline|incline|hanging|bench|stability|ball)\b/.test(ctx.name)) ||
+      (ctx.eq === 'assisted' && /\b(lying calves? stretch|prone hamstring|behind head chest stretch)\b/.test(ctx.name)),
+    compile: (ctx) => {
+      const n = ctx.name;
+      if (/\bheel touch\b/.test(n)) {
+        return { archetypeKey: 'core_crunch', equipmentKind: 'floorMat', params: { variant: 'heel_touch' } };
+      }
+      if (/\b(air bike|bicycle crunch|elbow-to-knee|cross body crunch)\b/.test(n)) {
+        return { archetypeKey: 'core_crunch', equipmentKind: 'floorMat', params: { variant: 'air_bike' } };
+      }
+      if (/\bglute bridge march\b/.test(n)) {
+        return { archetypeKey: 'glute_bridge_march', equipmentKind: 'floorMat', params: {} };
+      }
+      if (/\bsit-?up\b/.test(n)) {
+        return { archetypeKey: 'core_crunch', equipmentKind: 'floorMat', params: { variant: 'situp' } };
+      }
+      if (/\bside bridge hip abduction\b/.test(n)) {
+        return { archetypeKey: 'floor_mobility_exercise', equipmentKind: 'floorMatWide', params: { variant: 'side_hip_abduction' } };
+      }
+      if (/\b(side lying hip adduction|side plank hip adduction)\b/.test(n)) {
+        return { archetypeKey: 'floor_mobility_exercise', equipmentKind: 'floorMatWide', params: { variant: 'side_hip_adduction' } };
+      }
+      if (/\bbutterfly yoga\b/.test(n)) {
+        return { archetypeKey: 'floor_mobility_exercise', equipmentKind: 'floorMat', params: { variant: 'butterfly' } };
+      }
+      if (/\blying calves? stretch\b/.test(n)) {
+        return { archetypeKey: 'floor_mobility_exercise', equipmentKind: 'floorMat', params: { variant: 'lying_calf_stretch' } };
+      }
+      if (/\bprone hamstring\b/.test(n)) {
+        return { archetypeKey: 'floor_mobility_exercise', equipmentKind: 'floorMat', params: { variant: 'prone_hamstring' } };
+      }
+      if (/\bbehind head chest stretch\b/.test(n)) {
+        return { archetypeKey: 'floor_mobility_exercise', equipmentKind: 'floorMat', params: { variant: 'behind_head_chest' } };
+      }
+      return { archetypeKey: 'floor_mobility_exercise', equipmentKind: 'floorMat', params: { variant: 'all_fours_stretch' } };
     },
   },
 ];

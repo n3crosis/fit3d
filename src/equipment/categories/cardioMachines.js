@@ -48,7 +48,7 @@ export const CARDIO_METRICS = {
     crankCenter: [0, 0.297, -0.184],
     crankRadius: 0.1683,
     pedalX: 0.157,
-    pedalSoleOffsetY: 0.015,
+    pedalSoleOffsetY: 0.020,
     handlebarGripL: [0.252, 1.195, 0.315],
     handlebarGripR: [-0.252, 1.195, 0.315],
     handlebarTopGripL: [0.252, 1.21, 0.315],
@@ -56,12 +56,12 @@ export const CARDIO_METRICS = {
   },
   ellipticalMachine: {
     armPivotWorld: [0, 0.985, 0.65],
-    armGripLocalL: [0.262, 0.420, -0.155],
-    armGripLocalR: [-0.262, 0.420, -0.155],
-    armNeutralGripWorldL: [0.262, 1.405, 0.495],
-    armNeutralGripWorldR: [-0.262, 1.405, 0.495],
-    armLowerLocalL: [0.21, -0.76, 0.04],
-    armLowerLocalR: [-0.21, -0.76, 0.04],
+    armGripLocalL: [0.2651, 0.4469, -0.1278],
+    armGripLocalR: [-0.2651, 0.4469, -0.1278],
+    armNeutralGripWorldL: [0.2651, 1.4319, 0.5222],
+    armNeutralGripWorldR: [-0.2651, 1.4319, 0.5222],
+    armLowerLocalL: [0.21, -0.7936, 0.1794],
+    armLowerLocalR: [-0.21, -0.7936, 0.1794],
     armSwingMaxRad: 0.16,
     pedalX: 0.126,
     pedalEllipseCenter: [0, 0.285, 0.04],
@@ -85,6 +85,7 @@ export const CARDIO_METRICS = {
   },
   treadmillMachine: {
     deckTopY: 0.1604,
+    inclinePivotZ: -0.380,
     beltMinX: -0.2575,
     beltMaxX: 0.2575,
     beltMinZ: -0.6816,
@@ -108,8 +109,8 @@ export const CARDIO_METRICS = {
     crankCenter: [0, 1.032, 0.0375],
     crankRadius: 0.1603,
     handleX: 0.266,
-    footFloorX: 0.24,
-    footFloorZ: 0.05,
+    footFloorX: 0.27,
+    footFloorZ: 0.09,
   },
   rowErgMachine: {
     railMinZ: -0.96,
@@ -194,13 +195,15 @@ function buildStationaryBike() {
     pedalL,
     pedalR,
     metrics: M,
+    resetExplicit() {
+      explicitDriven = false;
+    },
     setCrankAngle(thetaRad) {
       explicitDriven = true;
       applyCrankAngle(thetaRad);
     },
     sync(rig) {
       if (explicitDriven) {
-        explicitDriven = false;
         return;
       }
       if (!rig) return;
@@ -265,10 +268,10 @@ function buildEllipticalMachine(m) {
   pedalR.name = 'EllipticalPedalR';
   mountGlbLazy(pedalR, 'cm_elliptical_pedal_r.glb');
 
-  // Sleek dark mechanical stride linkage rods connecting each moving pedal tray
-  // to the rear flywheel crank pin AND the lower front swing-arm clevis!
-  const rodBackGeom = new THREE.CylinderGeometry(0.0155, 0.0155, 1, 12);
-  const rodFrontGeom = new THREE.CylinderGeometry(0.0125, 0.0125, 1, 10);
+  // Sleek matte-steel elliptical stride rails connecting each lower swing-arm clevis directly
+  // straight back into its horizontal footplate chassis (zero crossing X-rods or shroud pokes!)
+  const rodBackGeom = new THREE.CylinderGeometry(0.016, 0.016, 1, 12);
+  const rodFrontGeom = new THREE.CylinderGeometry(0.015, 0.015, 1, 12);
   const linkBackL = new THREE.Mesh(rodBackGeom, m.frameDark);
   linkBackL.name = 'EllipticalLinkBackL';
   const linkBackR = new THREE.Mesh(rodBackGeom, m.frameDark);
@@ -295,30 +298,25 @@ function buildEllipticalMachine(m) {
   let lastPhi = 0;
 
   function updateLinkages(phi, rotArmL, rotArmR) {
-    const [, fwY, fwZ] = M.flywheelHubWorld;
-    const fwR = M.flywheelCrankR;
-    const sinP = Math.sin(phi);
-    const cosP = Math.cos(phi);
-
-    // Front-drive Technogym Elliptical crank pins (180° opposed) connecting forward from pedal outer rails
-    _vA.set(0.185, fwY + fwR * sinP, fwZ + fwR * cosP);
-    _vB.set(-0.185, fwY - fwR * sinP, fwZ - fwR * cosP);
-    _vC.set(pedalL.position.x + 0.07, pedalL.position.y - 0.045, pedalL.position.z - 0.14);
-    _vD.set(pedalR.position.x - 0.07, pedalR.position.y - 0.045, pedalR.position.z - 0.14);
-    orientSegmentMesh(linkBackL, _vC, _vA);
-    orientSegmentMesh(linkBackR, _vD, _vB);
-
-    // Lower front swing-arm clevis positions rotated by armL/armR around armPivotWorld
+    // Exact lower swing-arm clevis positions rotated by armL/armR around armPivotWorld
     const [, pivY, pivZ] = M.armPivotWorld;
     const [lx, ly, lz] = M.armLowerLocalL;
     const cL = Math.cos(rotArmL), sL = Math.sin(rotArmL);
     const cR = Math.cos(rotArmR), sR = Math.sin(rotArmR);
     _vE.set(lx, pivY + ly * cL - lz * sL, pivZ + ly * sL + lz * cL);
     _vF.set(-lx, pivY + ly * cR - lz * sR, pivZ + ly * sR + lz * cR);
-    _vG.set(pedalL.position.x + 0.07, pedalL.position.y - 0.045, pedalL.position.z + 0.16);
-    _vH.set(pedalR.position.x - 0.07, pedalR.position.y - 0.045, pedalR.position.z + 0.16);
+
+    // Front stride beam segment: real lower swing-arm clevis -> front underside of pedal rail
+    _vG.set(pedalL.position.x + 0.072, pedalL.position.y - 0.044, pedalL.position.z + 0.15);
+    _vH.set(pedalR.position.x - 0.072, pedalR.position.y - 0.044, pedalR.position.z + 0.15);
     orientSegmentMesh(linkFrontL, _vG, _vE);
     orientSegmentMesh(linkFrontR, _vH, _vF);
+
+    // Rear stride beam segment: pedal outer rail supporting footplate smoothly front-to-back
+    _vC.set(pedalL.position.x + 0.072, pedalL.position.y - 0.044, pedalL.position.z - 0.17);
+    _vD.set(pedalR.position.x - 0.072, pedalR.position.y - 0.044, pedalR.position.z - 0.17);
+    orientSegmentMesh(linkBackL, _vC, _vG);
+    orientSegmentMesh(linkBackR, _vD, _vH);
   }
 
   function applyState(phi, rotL, rotR) {
@@ -332,7 +330,7 @@ function buildEllipticalMachine(m) {
     armR.rotation.set(rotR, 0, 0);
     updateLinkages(phi, rotL, rotR);
   }
-  applyState(0, M.armSwingMaxRad * 0.9, -M.armSwingMaxRad * 0.9);
+  applyState(0, -M.armSwingMaxRad, M.armSwingMaxRad);
 
   return {
     group,
@@ -346,18 +344,20 @@ function buildEllipticalMachine(m) {
     linkFrontL,
     linkFrontR,
     metrics: M,
+    resetExplicit() {
+      explicitDriven = false;
+    },
     /** Directly sets elliptical stride phase `cycle01 in [0, 1)` (counter-phased arms & orbiting pedals). */
     setPhase(cycle01) {
       explicitDriven = true;
       const phi = cycle01 * Math.PI * 2;
-      // Opposite arm & leg move together (when Left foot is forward +Z, Right arm is back & Left arm is forward!)
+      // Opposite arm & leg move together (when Left foot is forward +Z, Left arm is back & Right arm is forward!)
       const rotL = -Math.cos(phi) * M.armSwingMaxRad;
       const rotR = Math.cos(phi) * M.armSwingMaxRad;
       applyState(phi, rotL, rotR);
     },
     sync(rig) {
       if (explicitDriven) {
-        explicitDriven = false;
         return;
       }
       if (!rig) return;
@@ -453,6 +453,9 @@ function buildStepmillMachine() {
     stepsGroup,
     stepSlots,
     metrics: M,
+    resetExplicit() {
+      explicitDriven = false;
+    },
     /** Advances the moving stair treads smoothly downward (`u01 in [0, 1)` = 1 full step descent). */
     setStepOffset(u01) {
       explicitDriven = true;
@@ -460,7 +463,6 @@ function buildStepmillMachine() {
     },
     sync(rig) {
       if (explicitDriven) {
-        explicitDriven = false;
         return;
       }
       if (!rig) return;
@@ -476,16 +478,22 @@ function buildStepmillMachine() {
 }
 
 // ============================================================================
-// 4. TREADMILL (`treadmillMachine`)
+// 4. TREADMILL (`treadmillMachine` — supports real motorized incline elevation!)
 // ============================================================================
 function buildTreadmillMachine(m) {
   const M = CARDIO_METRICS.treadmillMachine;
   const group = new THREE.Group();
   group.name = 'TechnogymTreadmillMachine';
 
+  // Motorized incline pivot anchored cleanly at rear floor roller (`Z = -0.58 m, Y = 0.000 m`)
+  const deckPivot = new THREE.Group();
+  deckPivot.name = 'TreadmillDeckPivot';
+  deckPivot.position.set(0, 0, M.inclinePivotZ);
+
   let beltMap = null;
   const frameGroup = new THREE.Group();
   frameGroup.name = 'TreadmillFrame';
+  frameGroup.position.set(0, 0, -M.inclinePivotZ);
   mountGlbLazy(frameGroup, 'cm_treadmill_frame.glb', {
     onMounted(clone) {
       // Grab textured running belt map if present so UV offset scrolls seamlessly with slats
@@ -494,7 +502,6 @@ function buildTreadmillMachine(m) {
         const matsArr = Array.isArray(obj.material) ? obj.material : [obj.material];
         for (const mat of matsArr) {
           if (mat?.map && obj.geometry?.boundingBox) {
-            // Pick wide flat belt texture if wrap is repeatable
             mat.map.wrapS = THREE.RepeatWrapping;
             mat.map.wrapT = THREE.RepeatWrapping;
             beltMap = mat.map;
@@ -505,9 +512,10 @@ function buildTreadmillMachine(m) {
   });
 
   // Crisp, subtle commercial moving belt motion markers (10 dark-titanium tread slats + center alignment ticks)
-  // resting flush at Y = deckTopY + 0.001 m so running motion reads unmistakably without loud hazard stripes!
+  // resting flush at Y = deckTopY so running/walking motion reads unmistakably at ANY incline angle!
   const beltGroup = new THREE.Group();
   beltGroup.name = 'TreadmillBelt';
+  beltGroup.position.set(0, 0, -M.inclinePivotZ);
   const slatMat = new THREE.MeshStandardMaterial({
     color: 0x323946,
     roughness: 0.62,
@@ -535,11 +543,50 @@ function buildTreadmillMachine(m) {
     beltSlats.push(slat);
   }
 
-  group.add(frameGroup, beltGroup);
+  deckPivot.add(frameGroup, beltGroup);
+
+  // Sturdy commercial front incline lift jack struts grounding the raised front deck cleanly to Y = 0.000 m!
+  const inclineJackGroup = new THREE.Group();
+  inclineJackGroup.name = 'TreadmillInclineLiftJacks';
+  inclineJackGroup.visible = false;
+  const jackFootGeom = new THREE.BoxGeometry(0.68, 0.024, 0.14);
+  const jackFoot = new THREE.Mesh(jackFootGeom, m.frameDark);
+  jackFoot.position.set(0, 0.012, 0.64);
+  const jackStrutGeom = new THREE.CylinderGeometry(0.020, 0.024, 1, 14);
+  const jackStrutL = new THREE.Mesh(jackStrutGeom, m.chrome);
+  const jackStrutR = new THREE.Mesh(jackStrutGeom, m.chrome);
+  inclineJackGroup.add(jackFoot, jackStrutL, jackStrutR);
+
+  group.add(deckPivot, inclineJackGroup);
 
   let explicitDriven = false;
   let lastBeltU = 0;
   let lastFootDiff = null;
+  let currentInclineDeg = 0;
+
+  function applyIncline(deg) {
+    const clamped = THREE.MathUtils.clamp(deg || 0, 0, 15);
+    currentInclineDeg = clamped;
+    const rad = clamped * (Math.PI / 180);
+    // Negative X rotation lifts front (+Z) end UP while rear rubber feet at Z = -0.380 stay grounded at Y = 0.000!
+    deckPivot.position.y = clamped > 0.5 ? -0.0055 * (clamped / 9) : 0;
+    deckPivot.rotation.set(-rad, 0, 0);
+    if (clamped > 0.5) {
+      inclineJackGroup.visible = true;
+      const jackZ = 0.64;
+      const deckBottomAtJack = (jackZ - M.inclinePivotZ) * Math.sin(rad) + deckPivot.position.y + 0.055;
+      orientSegmentMesh(jackStrutL, _vA.set(0.28, 0.018, jackZ), _vB.set(0.28, deckBottomAtJack, jackZ));
+      orientSegmentMesh(jackStrutR, _vA.set(-0.28, 0.018, jackZ), _vB.set(-0.28, deckBottomAtJack, jackZ));
+    } else {
+      inclineJackGroup.visible = false;
+    }
+  }
+
+  function getDeckSurfaceY(worldZ) {
+    const rad = currentInclineDeg * (Math.PI / 180);
+    // Exact world Y of a point originally at (0, M.deckTopY, worldZ) rotated by -rad around (0, deckPivot.y, inclinePivotZ)
+    return deckPivot.position.y + M.deckTopY * Math.cos(rad) + (worldZ - M.inclinePivotZ) * Math.sin(rad);
+  }
 
   function applyBeltPhase(uRaw) {
     const u = ((uRaw % 1) + 1) % 1;
@@ -554,14 +601,27 @@ function buildTreadmillMachine(m) {
       beltMap.offset.y = u;
     }
   }
+  applyIncline(0);
   applyBeltPhase(0);
 
   return {
     group,
+    deckPivot,
     frameGroup,
     beltGroup,
     beltSlats,
+    inclineJackGroup,
     metrics: M,
+    getInclineDeg: () => currentInclineDeg,
+    getDeckSurfaceY,
+    resetExplicit() {
+      explicitDriven = false;
+      applyIncline(0);
+    },
+    /** Elevates the treadmill deck smoothly around its rear floor hinge (`deg in [0..15]`). */
+    setInclineDeg(deg) {
+      applyIncline(deg);
+    },
     /** Directly advances belt motion phase (`u01 in [0, 1)` scrolls belt backward -Z). */
     setBeltPhase(u01) {
       explicitDriven = true;
@@ -569,7 +629,6 @@ function buildTreadmillMachine(m) {
     },
     sync(rig) {
       if (explicitDriven) {
-        explicitDriven = false;
         return;
       }
       if (!rig) return;
@@ -700,13 +759,15 @@ function buildUpperBodyErg() {
     frameGroup,
     crankGroup,
     metrics: M,
+    resetExplicit() {
+      explicitDriven = false;
+    },
     setCrankAngle(thetaRad) {
       explicitDriven = true;
       applyCrankAngle(thetaRad);
     },
     sync(rig) {
       if (explicitDriven) {
-        explicitDriven = false;
         return;
       }
       if (!rig) return;
@@ -864,6 +925,9 @@ export function createCardioMachinesModule(mats) {
       for (const [k, sub] of Object.entries(byKind)) {
         const show = k === kind;
         sub.group.visible = show;
+        if (typeof sub.resetExplicit === 'function') {
+          sub.resetExplicit();
+        }
         if (show) activeSub = sub.group;
       }
       group.visible = Boolean(activeSub);
@@ -920,13 +984,15 @@ export function createCardioMachinesModule(mats) {
         };
       }
       if (kind === 'treadmillMachine') {
-        const deckTop = CARDIO_METRICS.treadmillMachine.deckTopY;
+        const incDeg = treadmillMachine.getInclineDeg();
+        const incRad = incDeg * (Math.PI / 180);
+        const consoleLiftY = Math.sin(incRad) * (0.78 - CARDIO_METRICS.treadmillMachine.inclinePivotZ);
         return {
           boxes: [
             {
               name: 'treadmillConsole',
-              min: new THREE.Vector3(-0.36, 0.88, 0.64),
-              max: new THREE.Vector3(0.36, 1.24, 0.96),
+              min: new THREE.Vector3(-0.36, 0.88 + consoleLiftY, 0.64),
+              max: new THREE.Vector3(0.36, 1.24 + consoleLiftY, 0.96),
               checkKeys: ['head', 'neck', 'chest', 'midTorso', 'pelvis', 'kneeL', 'kneeR'],
             },
           ],
@@ -937,11 +1003,13 @@ export function createCardioMachinesModule(mats) {
                 if (body[k]) check(`${body[k].name} vs ${box.name}`, capsuleBoxClearance(body[k], box));
               }
             }
-            // Feet must stay on/above running belt deck (Y >= deckTopY; toes bone sits 0.018m above real sole)
+            // Feet must stay on/above running belt deck (supports both flat 0° and motorized incline!)
             for (const k of ['footL', 'footR']) {
               const cap = body[k];
+              const footZ = (cap.a.z + cap.b.z) * 0.5;
+              const deckY = treadmillMachine.getDeckSurfaceY(footZ);
               const lowY = Math.min(cap.a.y, cap.b.y) - 0.018;
-              check(`${cap.name} vs treadmillDeck`, lowY - deckTop);
+              check(`${cap.name} vs treadmillDeck`, lowY - deckY);
             }
           },
         };
@@ -990,6 +1058,20 @@ export function createCardioMachinesModule(mats) {
 
     getPhysicsProfile(kind) {
       if (kind === 'treadmillMachine') {
+        const incDeg = treadmillMachine.getInclineDeg();
+        if (incDeg > 0.5) {
+          const rad = incDeg * (Math.PI / 180);
+          return {
+            supportPlane: {
+              type: 'inclined',
+              origin: [0, treadmillMachine.getDeckSurfaceY(0), 0],
+              normal: [0, Math.cos(rad), -Math.sin(rad)],
+              bodyKeys: ['footL', 'footR'],
+              margin: 0.022,
+              pushPad: 0.002,
+            },
+          };
+        }
         return {
           supportPlane: {
             type: 'flat',
@@ -1070,11 +1152,11 @@ export function createCardioMachinesModule(mats) {
         const slatNames = treadmillMachine.beltSlats.map((s) => s.name);
         return {
           groundedParts: ['TreadmillFrame'],
-          footplateParts: ['TreadmillBelt', ...slatNames],
+          footplateParts: ['TreadmillBelt', 'TreadmillFrame::mat_9', ...slatNames],
           nonBlockingParts: ['TreadmillBelt', ...slatNames],
           contactTargets: [
-            { body: 'foot.L', targetParts: ['TreadmillBelt', ...slatNames], maxDistMm: 24, phases: [0.0, 0.25, 0.5], label: 'left stance foot on belt' },
-            { body: 'foot.R', targetParts: ['TreadmillBelt', ...slatNames], maxDistMm: 24, phases: [0.0, 0.5, 0.75], label: 'right stance foot on belt' },
+            { body: 'foot.L', targetParts: ['TreadmillBelt', 'TreadmillFrame::mat_9', ...slatNames], maxDistMm: 24, phases: [0.0, 0.25, 0.5], label: 'left stance foot on belt' },
+            { body: 'foot.R', targetParts: ['TreadmillBelt', 'TreadmillFrame::mat_9', ...slatNames], maxDistMm: 24, phases: [0.0, 0.5, 0.75], label: 'right stance foot on belt' },
           ],
           movingParts: [
             { name: 'BeltSlat_0', ref: treadmillMachine.beltSlats[0], expectedAxis: 'pos', minDelta: 0.02 },
@@ -1101,11 +1183,14 @@ export function createCardioMachinesModule(mats) {
         return {
           groundedParts: ['UpperErgFrame'],
           cushionMeshes: ['UpperErgFrame::mat_6'],
-          gripParts: ['UpperErgCrank::mat_11'],
+          gripParts: ['UpperErgCrank::mat_11', 'UpperErgCrank::mat_4'],
+          footplateParts: ['UpperErgFrame::mat_0'],
           contactTargets: [
             { body: 'hand.L', targetParts: ['UpperErgCrank::mat_11'], maxDistMm: 20, label: 'left revolving crank grip' },
             { body: 'hand.R', targetParts: ['UpperErgCrank::mat_11'], maxDistMm: 20, label: 'right revolving crank grip' },
             { body: 'pelvis', targetParts: ['UpperErgFrame::mat_6'], maxDistMm: 25, label: 'UBE seat cushion' },
+            { body: 'foot.L', targetParts: ['UpperErgFrame::mat_0'], maxDistMm: 24, label: 'left angled UBE footrest' },
+            { body: 'foot.R', targetParts: ['UpperErgFrame::mat_0'], maxDistMm: 24, label: 'right angled UBE footrest' },
           ],
           movingParts: [
             { name: 'UpperErgCrank', ref: upperBodyErg.crankGroup, expectedAxis: 'rot', minDelta: 0.08 },

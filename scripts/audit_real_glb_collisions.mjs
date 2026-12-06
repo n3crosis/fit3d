@@ -768,6 +768,7 @@ function buildBrowserAuditExpression(exercises, phases) {
       'TechnogymPureFlatBench::node_5',
       'TechnogymAdjustableInclineBench::node_0',
       'TechnogymPureDeclineBench::mat_0',
+      'TechnogymPureDeclineBench::mat_6',
       'TechnogymOlympicFlatBench::mat_8',
       'TechnogymOlympicInclineBench::mat_7',
       'TechnogymOlympicDeclineBench::mat_7',
@@ -1045,6 +1046,10 @@ function buildBrowserAuditExpression(exercises, phases) {
         if (part === 'TechnogymPullUpRig') {
           if (hy > 2.10 && hy < 2.26 && hz > 0.06 && hz < 0.28) return 'ignore';
         }
+        if (
+          (part === 'LegPressFrame' && m.meshName === 'mat_0') ||
+          (part === 'LegExtensionFrame' && m.meshName === 'mat_4')
+        ) return 'ignore';
         if (part === 'LegExtensionFrame' || part === 'LegCurlFrame' || part === 'LegPressFrame') return 'pad_contact';
       }
       if (part === 'TechnogymAnkleCuff' && (capKey === 'shinR' || capKey === 'footR')) return 'ignore';
@@ -1484,11 +1489,27 @@ function buildBrowserAuditExpression(exercises, phases) {
     const floorIssues = [];
     const collisionFindings = [];
     const linkageFindings = [];
+    const anchorResidualFindings = [];
+    const seatHoverFindings = [];
+    const syncLagFindings = [];
     const padContactNotes = [];
     const cameraOcclusions = [];
     const articulationErrors = [];
     const articulationData = {};
     const tmpTriPt = [0, 0, 0];
+
+    const NON_SEAT_HOVER_KINDS = new Set([
+      'none', 'floorMat', 'floorMatWide', 'floorMatBarbell',
+      'assistedPullupMachine', 'assistedDipMachine', 'tbarRowMachine',
+      'romanChair', 'ghdBench', 'standingCalfMachine', 'rearKickMachine',
+      'leverageDeadliftMachine', 'hackSquatMachine', 'bosuBall', 'bosuBallDumbbells',
+      'foamRoller', 'plyoBox', 'plyoBoxDumbbells', 'abWheel', 'dipTower', 'pullupRig',
+      'squatRack', 'deadliftPlatform', 'freeBarbell', 'dumbbells', 'kettlebellSingle', 'kettlebellDouble',
+      'cableFly', 'cablePushdown', 'cableRopePushdown', 'cableOverheadRope', 'cableCrunch', 'cableAnkle', 'cableAnkleOut',
+    ]);
+    const INCREMENTAL_SYNC_KINDS = new Set([
+      'stepmillMachine', 'treadmillMachine', 'stationaryBike', 'upperBodyErg', 'abCrunchMachine',
+    ]);
 
     for (const ex of exerciseList) {
       const exId = ex.id;
@@ -1844,6 +1865,185 @@ function buildBrowserAuditExpression(exercises, phases) {
           }
         }
 
+        // Strict IK Hand-Anchor Residual Check (<= 12 mm — catches maxBendDeg / overstretch grip detachments!)
+        if (rig.anchors && rig.anchors.size > 0) {
+          for (const [aKey, anchor] of rig.anchors.entries()) {
+            if (!anchor || anchor.type !== 'hand' || !anchor.anchorPos) continue;
+            const liveGrip = rig.getGripWorldPosition(anchor.side, new Vec3());
+            const resMm = Math.round(liveGrip.distanceTo(anchor.anchorPos) * 1000);
+            if (resMm > 12) {
+              anchorResidualFindings.push({
+                id: exId, title: ex.title, phase, kind: exKind,
+                hand: aKey, residualMm: resMm, maxResidualMm: 12,
+                gripPos: [Number(liveGrip.x.toFixed(3)), Number(liveGrip.y.toFixed(3)), Number(liveGrip.z.toFixed(3))],
+                targetPos: [Number(anchor.anchorPos.x.toFixed(3)), Number(anchor.anchorPos.y.toFixed(3)), Number(anchor.anchorPos.z.toFixed(3))],
+              });
+            }
+          }
+        }
+
+        // Strict Seated / Lying Vertical Seat-Hover Check (<= 20 mm above cushion top directly under glutes!)
+        const pelvPosNow = rig.getBoneWorldPosition('pelvis', new Vec3());
+        const hasPelvisCT = Boolean(modSets?.contactTargets?.some((ct) => normalizeBodyKey(ct.body) === 'pelvis'));
+        const isStandingBenchSquat = spec?.archetype === 'squat' && /bench/i.test(exKind);
+        const torsoBoneNow = rig.bones.get('spine_02') || rig.bones.get('pelvis');
+        const torsoFrontY = torsoBoneNow
+          ? new Vec3(0, 0, 1).applyQuaternion(torsoBoneNow.getWorldQuaternion(new Quat())).y
+          : 0;
+        const isProneBenchPosture = /bench|ezBarIncline|ezBarDecline/i.test(exKind) && torsoFrontY < -0.35;
+        if (!NON_SEAT_HOVER_KINDS.has(exKind) && !isStandingBenchSquat && !isProneBenchPosture && pelvPosNow.y < 0.80) {
+          const cushionMeshes = visibleMeshes.filter((m) => {
+            const mk = `${m.partGroup}::${m.meshName}`;
+            return (modSets && (modSets.cushionMeshes.has(mk) || modSets.cushionMeshes.has(m.partGroup))) || LEGACY_CUSHION_SET.has(mk);
+          });
+          const pelvProbes = skinProbeData.byRegion.pelvis || [];
+          if (cushionMeshes.length > 0 && pelvProbes.length > 0) {
+            let minGluteY = Infinity;
+            for (let i = 0; i < pelvProbes.length; i++) {
+              if (pelvProbes[i].wy < minGluteY) minGluteY = pelvProbes[i].wy;
+            }
+            let bestGapM = Infinity;
+            let matchedSeatY = null;
+            let matchedMeshKey = null;
+            let directHits = 0;
+            for (let i = 0; i < pelvProbes.length; i++) {
+              const p = pelvProbes[i];
+              if (p.wy > minGluteY + 0.050) continue;
+              const vx = p.wx, vy = p.wy, vz = p.wz;
+              let topY = -Infinity;
+              let hitKey = null;
+              for (let mi = 0; mi < cushionMeshes.length; mi++) {
+                const m = cushionMeshes[mi];
+                const b = m.aabb;
+                if (vx < b[0] - 0.005 || vx > b[3] + 0.005 || vz < b[2] - 0.005 || vz > b[5] + 0.005) continue;
+                const wt = m.worldTris, tb = m.triBounds, tc = m.triCount;
+                for (let ti = 0; ti < tc; ti++) {
+                  const bi = ti * 6;
+                  if (vx < tb[bi] - 1e-4 || vx > tb[bi + 3] + 1e-4 || vz < tb[bi + 2] - 1e-4 || vz > tb[bi + 5] + 1e-4) continue;
+                  const o = ti * 9;
+                  const ax = wt[o], ay = wt[o + 1], az = wt[o + 2];
+                  const bx = wt[o + 3], by = wt[o + 4], bz = wt[o + 5];
+                  const cx = wt[o + 6], cy = wt[o + 7], cz = wt[o + 8];
+                  const nx = (by - ay) * (cz - az) - (bz - az) * (cy - ay);
+                  const ny = (bz - az) * (cx - ax) - (bx - ax) * (cz - az);
+                  const nz = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+                  const nLen = Math.hypot(nx, ny, nz);
+                  if (nLen < 1e-9 || ny / nLen < 0.35) continue;
+                  const v0x = cx - ax, v0z = cz - az, v1x = bx - ax, v1z = bz - az, v2x = vx - ax, v2z = vz - az;
+                  const det = v0x * v1z - v1x * v0z;
+                  if (Math.abs(det) < 1e-12) continue;
+                  const inv = 1 / det;
+                  const u = (v2x * v1z - v1x * v2z) * inv;
+                  const v = (v0x * v2z - v2x * v0z) * inv;
+                  if (u >= -1e-4 && v >= -1e-4 && u + v <= 1 + 1e-4) {
+                    const yHit = ay + u * (cy - ay) + v * (by - ay);
+                    if (yHit < vy + 0.12 && yHit > topY) {
+                      topY = yHit;
+                      hitKey = `${m.partGroup}::${m.meshName}`;
+                    }
+                  }
+                }
+              }
+              if (topY > -Infinity) {
+                directHits++;
+                const gap = vy - topY;
+                if (gap < bestGapM) {
+                  bestGapM = gap;
+                  matchedSeatY = topY;
+                  matchedMeshKey = hitKey;
+                }
+              }
+            }
+            if (directHits > 0 && Number.isFinite(bestGapM)) {
+              const gapMm = Math.round(bestGapM * 1000);
+              if (gapMm > 20) {
+                seatHoverFindings.push({
+                  id: exId, title: ex.title, phase, kind: exKind,
+                  gapMm, maxHoverMm: 20,
+                  minGluteY: Number(minGluteY.toFixed(4)),
+                  seatTopY: Number(matchedSeatY.toFixed(4)),
+                  meshKey: matchedMeshKey,
+                });
+              }
+            } else if (hasPelvisCT && directHits === 0) {
+              let bestD = Infinity, nearKey = null, nearY = null;
+              for (const m of cushionMeshes) {
+                const wt = m.worldTris, tc = m.triCount;
+                for (let ti = 0; ti < tc; ti++) {
+                  const o = ti * 9;
+                  const dSq = closestPointOnTriSq(pelvPosNow.x, minGluteY, pelvPosNow.z, wt[o], wt[o+1], wt[o+2], wt[o+3], wt[o+4], wt[o+5], wt[o+6], wt[o+7], wt[o+8], tmpTriPt);
+                  if (dSq < bestD) { bestD = dSq; nearKey = `${m.partGroup}::${m.meshName}`; nearY = tmpTriPt[1]; }
+                }
+              }
+              const gapMm = bestD < Infinity ? Math.round(Math.sqrt(bestD) * 1000) : 9999;
+              if (gapMm > 20) {
+                seatHoverFindings.push({
+                  id: exId, title: ex.title, phase, kind: exKind,
+                  gapMm, maxHoverMm: 20,
+                  minGluteY: Number(minGluteY.toFixed(4)),
+                  seatTopY: nearY !== null ? Number(nearY.toFixed(4)) : null,
+                  meshKey: nearKey,
+                });
+              }
+            }
+          }
+        }
+
+        // Strict 1-Frame Moving-Part Synchronization Lag Check (live main.js order vs clean reference order)
+        if (pi === 1 && spec && S.physics && !INCREMENTAL_SYNC_KINDS.has(exKind)) {
+          const syncBones = ['pelvis', 'hand.L', 'hand.R', 'foot.L', 'foot.R'];
+          const snapLiveBones = syncBones.map((bn) => rig.getBoneWorldPosition(bn, new Vec3()));
+          const snapLiveParts = movingTrack.map((mt) => ({
+            name: mt.name,
+            pos: mt.ref.getWorldPosition(new Vec3()),
+            quat: mt.ref.getWorldQuaternion(new Quat()),
+          }));
+
+          rig.resetPose();
+          spec.evaluate(rig, eq, phase);
+          S.scene.updateMatrixWorld(true);
+          eq.syncDynamicProps(rig, exKind);
+          S.scene.updateMatrixWorld(true);
+          S.physics.resolveAndAudit(rig, eq, exKind, { enforce: true, audit: false });
+          eq.syncDynamicProps(rig, exKind);
+          S.scene.updateMatrixWorld(true);
+
+          let maxBoneDriftMm = 0, worstBone = null;
+          for (let bi = 0; bi < syncBones.length; bi++) {
+            const pRef = rig.getBoneWorldPosition(syncBones[bi], new Vec3());
+            const dMm = pRef.distanceTo(snapLiveBones[bi]) * 1000;
+            if (dMm > maxBoneDriftMm) { maxBoneDriftMm = dMm; worstBone = syncBones[bi]; }
+          }
+          let maxPartPosMm = 0, maxPartRotDeg = 0, worstPart = null;
+          for (let mi = 0; mi < snapLiveParts.length; mi++) {
+            const mt = movingTrack[mi];
+            const lp = snapLiveParts[mi];
+            const pRef = mt.ref.getWorldPosition(new Vec3());
+            const qRef = mt.ref.getWorldQuaternion(new Quat());
+            const dMm = pRef.distanceTo(lp.pos) * 1000;
+            const dot = Math.min(1, Math.abs(qRef.dot(lp.quat)));
+            const rDeg = (2 * Math.acos(dot) * 180) / Math.PI;
+            if (dMm > maxPartPosMm || rDeg > maxPartRotDeg) {
+              if (dMm > maxPartPosMm) maxPartPosMm = dMm;
+              if (rDeg > maxPartRotDeg) maxPartRotDeg = rDeg;
+              worstPart = lp.name;
+            }
+          }
+          if (maxBoneDriftMm > 5.0 || maxPartPosMm > 5.0 || maxPartRotDeg > 2.0) {
+            syncLagFindings.push({
+              id: exId, title: ex.title, phase, kind: exKind,
+              bone: worstBone, boneDriftMm: Number(maxBoneDriftMm.toFixed(1)),
+              part: worstPart, partPosDriftMm: Number(maxPartPosMm.toFixed(1)),
+              partRotDriftDeg: Number(maxPartRotDeg.toFixed(1)),
+            });
+          }
+
+          // Restore exact live frame state for remaining checks
+          S.setPhase(phase);
+          eq.root.updateMatrixWorld(true);
+          rig.root.updateMatrixWorld(true);
+        }
+
         // Barbell vs Static Bench/Rack Frame Check
         const isBenchBar = exKind === 'benchPress' || exKind === 'benchInclinePress' || exKind === 'benchDeclinePress';
         if (isBenchBar) {
@@ -1907,6 +2107,9 @@ function buildBrowserAuditExpression(exercises, phases) {
       floorIssues,
       collisionFindings,
       linkageFindings,
+      anchorResidualFindings,
+      seatHoverFindings,
+      syncLagFindings,
       padContactNotes,
       cameraOcclusions,
       articulationErrors,
@@ -1931,6 +2134,9 @@ async function runShard(shardIdx, totalShards, slice, port) {
     floorIssues: [],
     collisionFindings: [],
     linkageFindings: [],
+    anchorResidualFindings: [],
+    seatHoverFindings: [],
+    syncLagFindings: [],
     padContactNotes: [],
     cameraOcclusions: [],
     articulationErrors: [],
@@ -2016,6 +2222,9 @@ async function runShard(shardIdx, totalShards, slice, port) {
       merged.floorIssues.push(...part.floorIssues);
       merged.collisionFindings.push(...part.collisionFindings);
       merged.linkageFindings.push(...part.linkageFindings);
+      merged.anchorResidualFindings.push(...(part.anchorResidualFindings || []));
+      merged.seatHoverFindings.push(...(part.seatHoverFindings || []));
+      merged.syncLagFindings.push(...(part.syncLagFindings || []));
       merged.padContactNotes.push(...part.padContactNotes);
       merged.cameraOcclusions.push(...part.cameraOcclusions);
       merged.articulationErrors.push(...part.articulationErrors);
@@ -2069,6 +2278,9 @@ async function main() {
     floorIssues: [],
     collisionFindings: [],
     linkageFindings: [],
+    anchorResidualFindings: [],
+    seatHoverFindings: [],
+    syncLagFindings: [],
     padContactNotes: [],
     cameraOcclusions: [],
     articulationErrors: [],
@@ -2086,6 +2298,9 @@ async function main() {
     merged.floorIssues.push(...r.merged.floorIssues);
     merged.collisionFindings.push(...r.merged.collisionFindings);
     merged.linkageFindings.push(...r.merged.linkageFindings);
+    merged.anchorResidualFindings.push(...(r.merged.anchorResidualFindings || []));
+    merged.seatHoverFindings.push(...(r.merged.seatHoverFindings || []));
+    merged.syncLagFindings.push(...(r.merged.syncLagFindings || []));
     merged.padContactNotes.push(...r.merged.padContactNotes);
     merged.cameraOcclusions.push(...r.merged.cameraOcclusions);
     merged.articulationErrors.push(...r.merged.articulationErrors);
@@ -2134,6 +2349,9 @@ async function main() {
     articulationErrors: merged.articulationErrors,
     collisionFindings: merged.collisionFindings,
     linkageFindings: merged.linkageFindings,
+    anchorResidualFindings: merged.anchorResidualFindings,
+    seatHoverFindings: merged.seatHoverFindings,
+    syncLagFindings: merged.syncLagFindings,
     padContactNotes: merged.padContactNotes,
     cameraOcclusions: merged.cameraOcclusions,
     articulationData: merged.articulationData,
@@ -2153,6 +2371,9 @@ async function main() {
   console.log(`Articulation errors:     ${merged.articulationErrors.length}`);
   console.log(`Collision / deep sink:   ${merged.collisionFindings.length}`);
   console.log(`Physical linkage fails:  ${merged.linkageFindings.length}`);
+  console.log(`Anchor residual (>12mm): ${merged.anchorResidualFindings.length}`);
+  console.log(`Seat hover (>20mm):      ${merged.seatHoverFindings.length}`);
+  console.log(`1-frame sync lag:        ${merged.syncLagFindings.length}`);
   console.log(`Camera occlusions:       ${merged.cameraOcclusions.length}`);
   console.log(`Full JSON saved to:      ${OUT_JSON}`);
 
@@ -2180,6 +2401,27 @@ async function main() {
     }
   }
 
+  if (merged.anchorResidualFindings.length > 0) {
+    console.log('\n  Top IK Anchor Residual Failures (>12mm):');
+    for (const f of merged.anchorResidualFindings.slice(0, 12)) {
+      console.log(`    - [${f.id} p=${f.phase}] ${f.kind} | ${f.hand} residual=${f.residualMm}mm > 12mm`);
+    }
+  }
+
+  if (merged.seatHoverFindings.length > 0) {
+    console.log('\n  Top Seated / Lying Seat-Hover Failures (>20mm):');
+    for (const f of merged.seatHoverFindings.slice(0, 12)) {
+      console.log(`    - [${f.id} p=${f.phase}] ${f.kind} | gluteY=${f.minGluteY} vs seatY=${f.seatTopY} hover=+${f.gapMm}mm (${f.meshKey})`);
+    }
+  }
+
+  if (merged.syncLagFindings.length > 0) {
+    console.log('\n  Top 1-Frame Sync-Lag Failures:');
+    for (const f of merged.syncLagFindings.slice(0, 12)) {
+      console.log(`    - [${f.id} p=${f.phase}] ${f.kind} | bone=${f.bone}:${f.boneDriftMm}mm part=${f.part}:${f.partPosDriftMm}mm/${f.partRotDriftDeg}deg`);
+    }
+  }
+
   const totalHardIssues =
     badGlbRequests.length +
     consoleErrors.length +
@@ -2192,6 +2434,9 @@ async function main() {
     merged.articulationErrors.length +
     merged.collisionFindings.length +
     merged.linkageFindings.length +
+    merged.anchorResidualFindings.length +
+    merged.seatHoverFindings.length +
+    merged.syncLagFindings.length +
     merged.cameraOcclusions.length;
 
   console.log(totalHardIssues === 0 ? '\nRESULT: PASS — ZERO REAL-GLB ISSUES!' : `\nRESULT: FAIL — ${totalHardIssues} issue(s) found.`);

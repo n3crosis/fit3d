@@ -9,7 +9,7 @@
  *     preacher curls yield cleanly to `armCurlMachine`.
  */
 
-const CAM_PREACHER = { pos: [2.35, 1.52, -0.22], target: [0.0, 0.84, 0.14] };
+const CAM_PREACHER = { pos: [2.45, 1.62, -0.95], target: [0.0, 0.84, 0.16] };
 const CAM_ROMAN = { pos: [2.78, 1.50, 1.78], target: [0.0, 0.86, 0.16] };
 const CAM_GHD = { pos: [3.22, 1.68, 2.08], target: [0.0, 1.18, 0.08] };
 const CAM_AB_CRUNCH = { pos: [2.25, 1.40, 1.98], target: [0.0, 0.94, 0.02] };
@@ -139,12 +139,14 @@ export const CORE_STATIONS_RULES = [
           : ctx.eq === 'barbell' || ctx.isOlympicBar
             ? 'preacherBenchBarbell'
             : 'preacherBenchDumbbells';
+      const isOneArm = /\b(one arm|single arm)\b/.test(ctx.name) && equipmentKind === 'preacherBenchDumbbells';
       return {
         archetypeKey: 'preacher_curl',
         equipmentKind,
         params: {
           equipmentKind,
-          alternating: ctx.alternating,
+          oneArm: isOneArm,
+          alternating: isOneArm ? false : ctx.alternating,
           pronation: ctx.pronation || (/zottman/.test(ctx.name) ? 'supinated' : null),
           gripWidth: ctx.gripWidth,
         },
@@ -211,7 +213,7 @@ export const CORE_STATIONS_RULES = [
       if (!isSeatedUpper) return false;
 
       return (
-        /\b(press|shoulder|curl|raise|triceps?|extension|kickback|wrist|rotate|shrug)\b/.test(n) ||
+        /\b(press|shoulder|curls?|raise|triceps?|extension|kickback|wrist|rotate|shrug)\b/.test(n) ||
         ctx.bodyPart === 'shoulders' ||
         ctx.bodyPart === 'upper arms' ||
         ctx.bodyPart === 'lower arms'
@@ -225,15 +227,20 @@ export const CORE_STATIONS_RULES = [
           ? 'utilityBenchBarbell'
           : 'utilityBenchDumbbells';
 
+      const isOneArm =
+        equipmentKind === 'utilityBenchDumbbells' &&
+        (/\b(one arm|single arm)\b/.test(n) || /\bconcentration curl\b/.test(n));
+
       let variant = 'shoulder_press';
       const params = {
         equipmentKind,
-        alternating: ctx.alternating,
+        oneArm: isOneArm,
+        alternating: isOneArm ? false : ctx.alternating,
         pronation: ctx.pronation,
         gripWidth: ctx.gripWidth,
       };
 
-      if (/\b(wrist curl|one arm rotate)\b/.test(n)) {
+      if (/\b(wrist curls?|one arm rotate)\b/.test(n)) {
         variant = 'wrist_curl';
         if (/palms down|revers/.test(n)) params.pronation = 'pronated';
         else if (/neutral/.test(n)) params.pronation = 'neutral';
@@ -246,12 +253,12 @@ export const CORE_STATIONS_RULES = [
         if (/behind neck|behind head/.test(n)) params.behindNeck = true;
       } else if (/\barnold press\b/.test(n)) {
         variant = 'arnold_press';
-      } else if (/\bcurl to shoulder press\b/.test(n)) {
+      } else if (/\bcurls? to shoulder press\b/.test(n)) {
         variant = 'biceps_curl';
         params.curlToPress = true;
-      } else if (/\bconcentration curl\b/.test(n)) {
+      } else if (/\bconcentration curls?\b/.test(n)) {
         variant = 'concentration_curl';
-      } else if (/\bcurl\b/.test(n)) {
+      } else if (/\bcurls?\b/.test(n)) {
         variant = 'biceps_curl';
       } else if (/\blateral raise\b/.test(n)) {
         variant = 'lateral_raise';

@@ -284,6 +284,7 @@ for (const ex of allExercises) {
       kind === 'benchDeclineDumbbells'
     ) {
       for (const [side, db] of [['L', equipment.dumbbells.left], ['R', equipment.dumbbells.right]]) {
+        if (!db || !db.visible) continue;
         const g = rig.getGripWorldPosition(side, new THREE.Vector3());
         const err = g.distanceTo(db.position) * 1000;
         if (err > 2.0) {

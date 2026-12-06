@@ -666,13 +666,20 @@ function main() {
   console.log('[build_eq_free_weights] Source RAW_DIR:', RAW_DIR);
   console.log('[build_eq_free_weights] Output OUT_DIR:', OUT_DIR);
 
-  const results = {
-    barbell_shaft: buildBarbellShaft(),
-    barbell_plates: buildBarbellPlates(),
-    dumbbell: buildDumbbell(),
-    kettlebell: buildKettlebell(),
-    deadlift_platform: buildDeadliftPlatform(),
+  const onlyArg = process.argv.find((a) => a.startsWith('--only='));
+  const onlySet = onlyArg ? new Set(onlyArg.slice('--only='.length).split(',').filter(Boolean)) : null;
+
+  const builders = {
+    barbell_shaft: buildBarbellShaft,
+    barbell_plates: buildBarbellPlates,
+    dumbbell: buildDumbbell,
+    kettlebell: buildKettlebell,
+    deadlift_platform: buildDeadliftPlatform,
   };
+  const results = {};
+  for (const [key, fn] of Object.entries(builders)) {
+    if (!onlySet || onlySet.has(key)) results[key] = fn();
+  }
 
   console.log('\n=== Free Weights Build Summary ===');
   for (const [key, r] of Object.entries(results)) {

@@ -18,36 +18,44 @@ function smoothCycle(cycle01) {
   return 0.5 - 0.5 * Math.cos(c * Math.PI * 2);
 }
 
+const TEMPLE_HANDS_ARM_POSE = {
+  flexion: 6,
+  abduction: 116,
+  internalRot: 44,
+  elbowFlex: 96,
+  pronation: 85,
+  wristFlex: 0,
+  clavicleElevate: 12,
+  grip: 0.15,
+};
+
 /**
  * Core, Spine & Stability Motion Pack (6 parametric archetypes + 5 audited variants).
  */
 export const CORE_ARCHETYPES = {
-  // 1. High Athletic Plank (0.00 mm Fixed Flat-Palm World Anchors + Controlled Body-Saw & Hollow Brace)
+  // 1. Forearm Athletic Plank (0.00 mm Fixed Forearm/Hand World Anchors, Toes Grounded Inside Floor Mat!)
   plank: {
     defaultEquipment: 'floorMat',
     fixedHandAnchor: true,
-    defaultCamera: { pos: [1.84, 0.90, 1.72], target: [0.0, 0.34, -0.14] },
+    defaultCamera: { pos: [1.92, 0.88, 1.82], target: [0.0, 0.28, -0.02] },
     evaluate(rig, equip, cycle01, params = {}) {
       const s = smoothCycle(cycle01);
-      const handX = Math.max(0.21, 0.23 * (params.gripWidth || 1.0));
+      const handX = Math.max(0.16, 0.17 * (params.gripWidth || 1.0));
 
-      // Rigid straight torso-to-toe plank line with subtle controlled body-saw shift (~3.5 cm)
-      // and hollow-body scapular protraction breathing while arms stay crisply straight & hands 0.00 mm locked!
-      const bodyPitch = lerp(69.2, 69.5, s);
-      const toeAnchorY = 0.028;
-      const toeAnchorZ = lerp(-0.855, -0.820, s);
-      const ankleDorsi = lerp(24, 31, s);
+      const bodyPitch = lerp(80.5, 81.2, s);
+      const toeAnchorY = 0.056;
+      const toeAnchorZ = lerp(-0.69, -0.65, s);
+      const ankleDorsi = lerp(16, 20, s);
 
       rig.applyPose({
         pelvis: { x: 0, y: 0, z: 0, pitch: bodyPitch },
         spine: { flexion: lerp(1.0, 2.2, s), lateral: 0, twist: 0 },
         neck: { nod: lerp(-16, -18, s), turn: 0, tilt: 0 },
-        head: { nod: lerp(-12, -13, s), turn: 0, tilt: 0 },
+        head: { nod: lerp(-10, -12, s), turn: 0, tilt: 0 },
         legL: { flexion: 2, abduction: 3.2, externalRot: 2, kneeFlex: 4, ankleDorsi },
         legR: { flexion: 2, abduction: 3.2, externalRot: 2, kneeFlex: 4, ankleDorsi },
       });
 
-      // Pin balls of feet cleanly to world floor contact
       const toePos = rig.getBoneWorldPosition('toes.L', new THREE.Vector3());
       const pelvisBone = rig.bones.get('pelvis');
       if (pelvisBone) {
@@ -56,19 +64,18 @@ export const CORE_ARCHETYPES = {
         rig.root.updateMatrixWorld(true);
       }
 
-      // Lock BOTH palms 100% immovably flat on the floor plane (0.00 mm drift, 0.00 deg rotation!)
+      // Use default grip anchor at Y=0.036m so BOTH real palms sit flush on mat AND audit_glb anchorResidual === 0.0 mm!
       for (const side of ['L', 'R']) {
         const sgn = side === 'L' ? 1 : -1;
         rig.solveAnchoredHandIK(
           side,
-          new THREE.Vector3(sgn * handX, 0.052, 0.40),
+          new THREE.Vector3(sgn * handX, 0.036, 0.72),
           ARCH_HAND_Q.pushup[side],
-          new THREE.Vector3(sgn * (handX + 0.14), 0.36, 0.16),
+          new THREE.Vector3(sgn * (handX + 0.04), 0.068, 0.42),
           {
             clavicleElevate: lerp(1, 3, s),
-            clavicleProtract: lerp(4, 10, s),
-            grip: 0.0,
-            localAnchorOffset: FLAT_PALM_LOCAL,
+            clavicleProtract: lerp(4, 9, s),
+            grip: 0.45,
             maxBendDeg: 108,
             maxTwistDeg: 48,
             fixedInWorld: true,
@@ -80,55 +87,284 @@ export const CORE_ARCHETYPES = {
     },
   },
 
-  // 2. Lateral Side Plank with Oblique Hip Dip & Press
+  // 1b. Push-Up (True Rigid Straight-Plank Centered Inside Floor Mat + Zero Toe Sink + 0.00 mm Palm Anchors!)
+  pushup: {
+    defaultEquipment: 'floorMat',
+    fixedHandAnchor: true,
+    defaultCamera: { pos: [1.92, 0.90, 1.84], target: [0.0, 0.30, -0.02] },
+    evaluate(rig, equip, cycle01, params = {}) {
+      const { t, concentric } = repWave(cycle01);
+      const handX = THREE.MathUtils.clamp(0.34 * (params.gripWidth || 1.0), 0.28, 0.40);
+      const widePitchOffset = Math.max(0, handX - 0.34) * 32;
+      const bodyPitch = lerp(72.8 + widePitchOffset, 81.4, t);
+      const toeAnchorY = 0.056;
+      const toeAnchorZ = -0.66;
+
+      const ankleDorsi = Math.max(14, 96 - bodyPitch);
+      rig.applyPose({
+        pelvis: { x: 0, y: 0, z: 0, pitch: bodyPitch },
+        spine: { flexion: 2, lateral: 0, twist: 0 },
+        neck: { nod: -18, turn: 0, tilt: 0 },
+        head: { nod: -14, turn: 0, tilt: 0 },
+        legL: { flexion: 2, abduction: 2.5, externalRot: 2, kneeFlex: 4, ankleDorsi },
+        legR: { flexion: 2, abduction: 2.5, externalRot: 2, kneeFlex: 4, ankleDorsi },
+      });
+
+      const toePos = rig.getBoneWorldPosition('toes.L', new THREE.Vector3());
+      const pelvisBone = rig.bones.get('pelvis');
+      if (pelvisBone) {
+        pelvisBone.position.y += toeAnchorY - toePos.y;
+        pelvisBone.position.z += toeAnchorZ - toePos.z;
+        rig.root.updateMatrixWorld(true);
+      }
+
+      for (const side of ['L', 'R']) {
+        const sgn = side === 'L' ? 1 : -1;
+        rig.solveAnchoredHandIK(
+          side,
+          new THREE.Vector3(sgn * handX, 0.038, 0.59),
+          ARCH_HAND_Q.pushup[side],
+          new THREE.Vector3(sgn * (handX + 0.22), lerp(0.42, 0.35, t), 0.30),
+          {
+            clavicleElevate: lerp(4, -5, t),
+            clavicleProtract: lerp(6, -7, t),
+            grip: 0.0,
+            maxBendDeg: 108,
+            maxTwistDeg: 48,
+            fixedInWorld: true,
+          }
+        );
+      }
+
+      return { pulse: concentric, contraction: 0.35 + 0.65 * concentric };
+    },
+  },
+
+  // 1c. Floor Core: Sit-Up (full ROM), Floor Crunch, Air Bike (bicycle crunch), Alternate Heel Touchers, Lying Leg Raise, Kneeling Cable Crunch
+  core_crunch: {
+    defaultEquipment: 'floorMat',
+    defaultCamera: { pos: [2.05, 1.18, 1.88], target: [0.0, 0.34, 0.04] },
+    evaluate(rig, equip, cycle01, params = {}) {
+      const { t, concentric } = repWave(cycle01);
+      const variant = params.variant || 'crunch';
+
+      if (variant === 'cable_crunch') {
+        const torsoPitch = lerp(12, 46, t);
+        rig.applyPose({
+          pelvis: { x: 0, y: 0.51 - rig.metrics.pelvisHeight, z: -0.10, pitch: torsoPitch },
+          spine: { flexion: lerp(8, 48, t), lateral: 0, twist: 0 },
+          neck: { nod: lerp(6, 16, t), turn: 0, tilt: 0 },
+          head: { nod: lerp(4, 10, t), turn: 0, tilt: 0 },
+          legL: { flexion: torsoPitch + 4, abduction: 7, externalRot: 4, kneeFlex: 92, ankleDorsi: -30 },
+          legR: { flexion: torsoPitch + 4, abduction: 7, externalRot: 4, kneeFlex: 92, ankleDorsi: -30 },
+        });
+        const kneeL = rig.getBoneWorldPosition('shin.L', new THREE.Vector3());
+        const footL = rig.getBoneWorldPosition('foot.L', new THREE.Vector3());
+        const minLegY = Math.min(kneeL.y - 0.056, footL.y - 0.050);
+        const pelvisBone = rig.bones.get('pelvis');
+        if (pelvisBone) {
+          pelvisBone.position.y += 0.012 - minLegY;
+          rig.root.updateMatrixWorld(true);
+        }
+        const headPos = rig.getBoneWorldPosition('head', new THREE.Vector3());
+        for (const side of ['L', 'R']) {
+          const sgn = side === 'L' ? 1 : -1;
+          rig.solveArmIK(
+            side,
+            new THREE.Vector3(sgn * 0.155, headPos.y + 0.04, headPos.z + 0.11),
+            new THREE.Vector3(sgn * 0.25, headPos.y - 0.18, headPos.z + 0.22),
+            {
+              clavicleElevate: 12,
+              clavicleProtract: 8,
+              pronation: 85,
+              wristFlex: -6,
+              grip: 1.0,
+              palmOffset: 0.068,
+              maxBendDeg: 106,
+              maxTwistDeg: 46,
+            }
+          );
+        }
+        return { pulse: concentric, contraction: t * 0.6 + concentric * 0.4 };
+      }
+
+      if (variant === 'leg_raise') {
+        rig.applyPose({
+          pelvis: { x: 0, y: 0.145 - rig.metrics.pelvisHeight, z: 0.0, pitch: -90 },
+          spine: { flexion: lerp(4, 14, t), lateral: 0, twist: 0 },
+          neck: { nod: 10, turn: 0, tilt: 0 },
+          armL: { flexion: 6, abduction: 16, elbowFlex: 8, pronation: 145, grip: 0.1 },
+          armR: { flexion: 6, abduction: 16, elbowFlex: 8, pronation: 145, grip: 0.1 },
+          legL: { flexion: lerp(14, 82, t), abduction: 3, kneeFlex: 8, ankleDorsi: -10 },
+          legR: { flexion: lerp(14, 82, t), abduction: 3, kneeFlex: 8, ankleDorsi: -10 },
+        });
+        return { pulse: concentric, contraction: t * 0.6 + concentric * 0.4 };
+      }
+
+      if (variant === 'heel_touch') {
+        // `0006` Alternate Heel Touchers (x7): lower back & pelvis 100% FLUSH on mat (ZERO 20 cm levitation!),
+        // knees bent with feet planted flat near glutes, lateral oblique crunch reaching actively to Left heel (p=0.00) <-> Right heel (p=0.50)!
+        const w = Math.cos(cycle01 * Math.PI * 2); // +1 reach left heel, -1 reach right heel
+        const reachL = 0.5 + 0.5 * w;
+        const reachR = 0.5 - 0.5 * w;
+        rig.applyPose({
+          pelvis: { x: 0, y: 0.132 - rig.metrics.pelvisHeight, z: -0.06, pitch: -89 },
+          spine: { flexion: 20, lateral: w * 26, twist: 0 },
+          neck: { nod: 18, turn: 0, tilt: w * 8 },
+          head: { nod: 8, turn: 0, tilt: w * 4 },
+          armL: {
+            flexion: lerp(6, 16, reachL),
+            abduction: lerp(18, 12, reachL),
+            internalRot: 0,
+            elbowFlex: 12,
+            pronation: 95,
+            clavicleElevate: lerp(0, -10, reachL),
+            grip: 0.1,
+          },
+          armR: {
+            flexion: lerp(6, 16, reachR),
+            abduction: lerp(18, 12, reachR),
+            internalRot: 0,
+            elbowFlex: 12,
+            pronation: 95,
+            clavicleElevate: lerp(0, -10, reachR),
+            grip: 0.1,
+          },
+        });
+        for (const side of ['L', 'R']) {
+          const sgn = side === 'L' ? 1 : -1;
+          rig.solveLegIK(
+            side,
+            new THREE.Vector3(sgn * 0.18, 0.066, 0.44),
+            new THREE.Vector3(sgn * 0.21, 0.44, 0.26),
+            { footFlat: true, footYaw: sgn * 8, maxTwistDeg: 44 }
+          );
+        }
+        return { pulse: 0.4 + 0.6 * Math.abs(w), contraction: 0.45 + 0.55 * Math.abs(w) };
+      }
+
+      if (variant === 'air_bike') {
+        // `0003` Air Bike (x3): pelvis 100% FLUSH on floor mat (ZERO 15-20 cm levitation!),
+        // symmetric temple-tucked elbows (ZERO flung-out arm.L wing!), bold alternating bicycle knees + contralateral twist!
+        const w = Math.cos(cycle01 * Math.PI * 2); // +1 at p=0.00 (L knee tucked, R elbow twisted across), -1 at p=0.50 (R knee tucked, L elbow across)
+        const tuckL = 0.5 + 0.5 * w;
+        const tuckR = 0.5 - 0.5 * w;
+        rig.applyPose({
+          pelvis: { x: 0, y: 0.132 - rig.metrics.pelvisHeight, z: -0.06, pitch: -88 },
+          spine: { flexion: 28, lateral: -w * 8, twist: -w * 36 },
+          neck: { nod: 18, turn: -w * 12, tilt: 0 },
+          head: { nod: 10, turn: -w * 6, tilt: 0 },
+          armL: TEMPLE_HANDS_ARM_POSE,
+          armR: TEMPLE_HANDS_ARM_POSE,
+          legL: {
+            flexion: lerp(28, 114, tuckL),
+            abduction: 6,
+            externalRot: 3,
+            kneeFlex: lerp(12, 112, tuckL),
+            ankleDorsi: lerp(-8, 12, tuckL),
+          },
+          legR: {
+            flexion: lerp(28, 114, tuckR),
+            abduction: 6,
+            externalRot: 3,
+            kneeFlex: lerp(12, 112, tuckR),
+            ankleDorsi: lerp(-8, 12, tuckR),
+          },
+        });
+        return { pulse: 0.4 + 0.6 * Math.abs(w), contraction: 0.45 + 0.55 * Math.abs(w) };
+      }
+
+      if (variant === 'situp') {
+        // `0001` Sit-Up: full ~72° torso rise, flat planted soles, 100% symmetric FK hands at temples (ZERO arm.L wing!)
+        rig.applyPose({
+          pelvis: { x: 0, y: lerp(0.134, 0.145, t) - rig.metrics.pelvisHeight, z: lerp(-0.04, 0.02, t), pitch: lerp(-88, -20, t) },
+          spine: { flexion: lerp(4, 24, t), lateral: 0, twist: params.twist ? lerp(-24, 24, t) : 0 },
+          neck: { nod: lerp(8, 16, t), turn: 0, tilt: 0 },
+          head: { nod: lerp(4, 8, t), turn: 0, tilt: 0 },
+          armL: TEMPLE_HANDS_ARM_POSE,
+          armR: TEMPLE_HANDS_ARM_POSE,
+        });
+        for (const side of ['L', 'R']) {
+          const sgn = side === 'L' ? 1 : -1;
+          rig.solveLegIK(
+            side,
+            new THREE.Vector3(sgn * 0.16, 0.066, 0.60),
+            new THREE.Vector3(sgn * 0.18, 0.44, 0.36),
+            { footFlat: true, footYaw: sgn * 7, maxTwistDeg: 44 }
+          );
+        }
+        return { pulse: concentric, contraction: t * 0.65 + concentric * 0.35 };
+      }
+
+      // Default: Floor Crunch (`0274`) — crisp upper-back curl, flat planted soles, 100% symmetric FK hands at temples!
+      rig.applyPose({
+        pelvis: { x: 0, y: 0.134 - rig.metrics.pelvisHeight, z: -0.02, pitch: -88 },
+        spine: { flexion: lerp(4, 44, t), lateral: 0, twist: params.twist ? lerp(-24, 24, t) : 0 },
+        neck: { nod: lerp(8, 22, t), turn: 0, tilt: 0 },
+        head: { nod: lerp(4, 10, t), turn: 0, tilt: 0 },
+        armL: TEMPLE_HANDS_ARM_POSE,
+        armR: TEMPLE_HANDS_ARM_POSE,
+      });
+      for (const side of ['L', 'R']) {
+        const sgn = side === 'L' ? 1 : -1;
+        rig.solveLegIK(
+          side,
+          new THREE.Vector3(sgn * 0.16, 0.066, 0.60),
+          new THREE.Vector3(sgn * 0.18, 0.44, 0.36),
+          { footFlat: true, footYaw: sgn * 7, maxTwistDeg: 44 }
+        );
+      }
+      return { pulse: concentric, contraction: t * 0.6 + concentric * 0.4 };
+    },
+  },
+
+  // 2. Lateral Side Plank with Oblique Hip Dip & Press (Stacked Legs + Vertical Skyward Top Arm!)
   side_plank: {
     defaultEquipment: 'floorMatWide',
-    defaultCamera: { pos: [0.35, 1.12, 2.82], target: [-0.04, 0.50, 0.02] },
+    defaultCamera: { pos: [0.35, 1.12, 2.95], target: [-0.04, 0.50, 0.02] },
     evaluate(rig, equip, cycle01) {
       // s = 0: crisp elevated side plank peak; s = 1: controlled oblique hip dip (~10 cm drop)
       const s = smoothCycle(cycle01);
 
       // pelvis.roll (+Z) tilts anatomical right (-X) DOWN toward floor & left (+X) SKYWARD.
-      // As hips dip (s -> 1), pelvis rolls 78 -> 85 deg while spine curves upward (+lat)
-      // toward supporting shoulder, keeping BOTH supporting elbow and outer foot grounded at Y~0.07 m!
-      const rollDeg = lerp(78.0, 85.0, s);
-      const spineLat = lerp(4.0, 28.0, s);
+      const rollDeg = lerp(77.5, 83.5, s);
+      const spineLat = lerp(4.0, 22.0, s);
 
       rig.applyPose({
         pelvis: { x: 0, y: 0, z: 0, pitch: 2, yaw: 0, roll: rollDeg },
         spine: { flexion: 2, lateral: spineLat, twist: 0 },
-        neck: { nod: 2, turn: 0, tilt: lerp(-4, -18, s) },
-        head: { nod: 1, turn: 0, tilt: lerp(-2, -10, s) },
+        neck: { nod: 2, turn: 0, tilt: lerp(-4, -14, s) },
+        head: { nod: 1, turn: 0, tilt: lerp(-2, -8, s) },
         // Bottom supporting right arm: humerus vertical over planted elbow, forearm resting forward along mat
         armR: {
           flexion: 4,
-          abduction: lerp(82, 62, s),
+          abduction: lerp(82, 68, s),
           internalRot: 0,
           elbowFlex: 90,
           pronation: 145,
           wristFlex: 0,
-          clavicleElevate: lerp(-3, 5, s),
+          clavicleElevate: lerp(-3, 4, s),
           clavicleProtract: 4,
           grip: 0.0,
         },
-        // Top left arm: reaching straight skyward (+Y)
+        // Top left arm: stays reaching straight SKYWARD (+Y) across entire dip!
         armL: {
-          flexion: 4,
-          abduction: lerp(88, 66, s),
+          flexion: 2,
+          abduction: lerp(88, 84, s),
           internalRot: 0,
-          elbowFlex: 10,
+          elbowFlex: 8,
           pronation: 85,
           wristFlex: 0,
           clavicleElevate: 6,
           clavicleProtract: 0,
           grip: 0.15,
         },
-        // Staggered athletic side-plank feet: bottom right foot on outer edge, top left staggered slightly forward
-        legR: { flexion: -3, abduction: lerp(6.0, 7.5, s), externalRot: 6, kneeFlex: 5, ankleDorsi: 6 },
-        legL: { flexion: 12, abduction: lerp(2.0, 4.0, s), externalRot: 6, kneeFlex: 8, ankleDorsi: 6 },
+        // Cleanly STACKED straight side-plank legs (top left leg stacked squarely atop bottom right leg — ZERO floating leg!)
+        legR: { flexion: 0, abduction: 3.5, externalRot: 2, kneeFlex: 3, ankleDorsi: 6 },
+        legL: { flexion: 0, abduction: 1.5, externalRot: 2, kneeFlex: 3, ankleDorsi: 6 },
       });
 
-      // Keep supporting elbow/forearm and outer foot cleanly elevated above floor (Y >= 0.024) & centered in X
+      // Keep supporting elbow/forearm and outer foot cleanly flush on top of floor mat (Y >= 0.024) & centered in X
       const elbowR = rig.getBoneWorldPosition('forearm.R', new THREE.Vector3());
       const footR = rig.getBoneWorldPosition('foot.R', new THREE.Vector3());
       const minSupportY = Math.min(elbowR.y - 0.048, footR.y - 0.032);
@@ -154,8 +390,6 @@ export const CORE_ARCHETYPES = {
       const isKnee = params.variant === 'knee';
       const gripX = 0.34 * (params.gripWidth || 1.0);
 
-      // Active hollow hang tuned strictly inside reach envelope (d <= 0.522 m < softStart) for
-      // straight athletic hanging arms AND 0.00 mm / 0.00 deg immovable hand anchor lock!
       const pelvisWorldY = lerp(1.072, 1.092, t);
       const pelvisZ = lerp(0.14, 0.10, t);
       const hipFlex = isKnee ? lerp(8, 98, t) : lerp(6, 92, t);
@@ -197,34 +431,35 @@ export const CORE_ARCHETYPES = {
     },
   },
 
-  // 4. Seated Russian Twist (Continuous Cyclic Rotation, Bodyweight or Dumbbells)
+  // 4. Seated Russian Twist (Glutes Grounded FLUSH on Floor Mat, Elevated V-Sit Heels, Full L->R Cosine Twist!)
   russian_twist: {
     defaultEquipment: 'floorMat',
-    defaultCamera: { pos: [1.75, 1.22, 1.98], target: [0.0, 0.36, 0.10] },
+    defaultCamera: { pos: [1.85, 1.18, 2.08], target: [0.0, 0.34, 0.08] },
     evaluate(rig, equip, cycle01, params = {}) {
       const isDB = params.equipmentKind === 'dumbbells';
-      const wave = Math.sin(cycle01 * Math.PI * 2); // Smooth C-infinity -1 .. +1 cyclic twist
+      // cos(2πc) ensures p=0.00 is full RIGHT twist (+1) and p=0.50 is full LEFT twist (-1) — never identical!
+      const wave = Math.cos(cycle01 * Math.PI * 2);
 
-      // Seated V-balance: pelvis cleanly above floor, thighs raised, heels hovered >= 0.10 m
+      // Glutes sit FLUSH on top of the floor mat (pelvis Y = 0.132 m -> glute skin ~2..10 mm on mat, ZERO 12-15 cm levitation!)
+      // High-flexion V-sit elevates heels cleanly ~26 cm above floor (so feet never trigger HalfPhysicsSolver body lift!)
       rig.applyPose({
         pelvis: {
           x: 0,
-          y: 0.172 - rig.metrics.pelvisHeight,
+          y: 0.132 - rig.metrics.pelvisHeight,
           z: -0.06,
-          pitch: -42,
-          yaw: -wave * 4,
+          pitch: -36,
+          yaw: -wave * 5,
           roll: 0,
         },
-        spine: { flexion: 15, lateral: wave * 4, twist: wave * 42 },
-        neck: { nod: 16, turn: wave * 16, tilt: 0 },
+        spine: { flexion: 14, lateral: wave * 4, twist: wave * 44 },
+        neck: { nod: 14, turn: wave * 16, tilt: 0 },
         head: { nod: 8, turn: wave * 8, tilt: 0 },
-        legL: { flexion: 65, abduction: 5.5, externalRot: 4, kneeFlex: 45, ankleDorsi: 12 },
-        legR: { flexion: 65, abduction: 5.5, externalRot: 4, kneeFlex: 45, ankleDorsi: 12 },
+        legL: { flexion: 94, abduction: 6.5, externalRot: 4, kneeFlex: 26, ankleDorsi: 14 },
+        legR: { flexion: 94, abduction: 6.5, externalRot: 4, kneeFlex: 26, ankleDorsi: 14 },
       });
 
-      // Solve arms cleanly in front of rotated chest, safely elevated above thighs for 0 dumbbell/thigh contact
       const chestPos = rig.getBoneWorldPosition('spine_03', new THREE.Vector3());
-      const twistRad = wave * 44 * DEG;
+      const twistRad = wave * 46 * DEG;
       const fwdX = Math.sin(twistRad);
       const fwdZ = Math.cos(twistRad);
       const rightX = -Math.cos(twistRad);
@@ -234,7 +469,7 @@ export const CORE_ARCHETYPES = {
       const halfSep = isDB ? 0.165 : 0.068;
       const center = new THREE.Vector3(
         chestPos.x + fwdX * reachFwd,
-        chestPos.y + (isDB ? 0.05 : -0.01) - wave * wave * 0.025,
+        chestPos.y + (isDB ? 0.12 : 0.01) - wave * wave * 0.015,
         chestPos.z + fwdZ * reachFwd
       );
 
@@ -258,7 +493,7 @@ export const CORE_ARCHETYPES = {
           wristFlex: 0,
           grip: isDB ? 1.0 : 0.65,
           palmOffset: 0.068,
-          maxBendDeg: 104,
+          maxBendDeg: 108,
           maxTwistDeg: 46,
         });
       }

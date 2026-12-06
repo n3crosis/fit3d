@@ -401,16 +401,12 @@ export class HalfPhysicsSolver {
           this._relockAnchors(rig);
         }
       } else {
-        // 2. Legacy Bench pad support projection
+        // 2. Legacy Bench & Non-Modular Seat Pad Support Projection
         const isFlatBench =
           kind === 'benchPress' ||
           kind === 'benchFlatBarbell' ||
           kind === 'benchDumbbells' ||
-          kind === 'benchOnly' ||
-          kind === 'legExtensionMachine' ||
-          kind === 'legCurlMachine' ||
-          kind === 'legPressMachine' ||
-          kind === 'cableRow';
+          kind === 'benchOnly';
         const isBenchBar =
           kind === 'benchPress' ||
           kind === 'benchFlatBarbell' ||
@@ -422,14 +418,36 @@ export class HalfPhysicsSolver {
           let maxSink = 0;
           for (const k of ['head', 'chest', 'midTorso', 'pelvis']) {
             const cap = caps[k];
-            const lowY = Math.min(cap.a.y, cap.b.y) - cap.r;
-            const sink = (benchTopY - 0.010) - lowY;
+            // Anterior chest capsule radius (0.118 m) exceeds posterior scapula depth by ~22 mm;
+            // using posterior-calibrated radius allows supine flat-bench athletes to rest flush (<= 10 mm)
+            // without being shoved +23 mm into mid-air.
+            const effR = k === 'chest' ? cap.r - 0.022 : cap.r;
+            const lowY = Math.min(cap.a.y, cap.b.y) - effR;
+            const sink = (benchTopY - 0.012) - lowY;
             if (sink > maxSink) maxSink = sink;
           }
           if (maxSink > 0.001) {
             const pelvis = rig.bones.get('pelvis');
             if (pelvis) {
-              pelvis.position.y += maxSink + 0.004;
+              pelvis.position.y += maxSink + 0.003;
+              rig.root.updateMatrixWorld(true);
+              pelvisMoved = true;
+              corrections++;
+            }
+          }
+        } else if (kind === 'cableRow' || kind === 'legPressMachine') {
+          // Real GLB seat heights: pulley_row_machine::mat_1 = 0.462 m, leg_press_frame::mat_7 = 0.296 m.
+          // Seated pelvis capsule bottom sits ~8 mm below real glute skin, so margin=0.018 prevents
+          // sinking > 10 mm into cushion while allowing flush 0..10 mm seated contact.
+          const realSeatTopY = kind === 'cableRow' ? 0.462 : 0.296;
+          const caps = buildBodyCapsules(rig);
+          const cap = caps.pelvis;
+          const lowY = Math.min(cap.a.y, cap.b.y) - cap.r;
+          const sink = (realSeatTopY - 0.018) - lowY;
+          if (sink > 0.001) {
+            const pelvis = rig.bones.get('pelvis');
+            if (pelvis) {
+              pelvis.position.y += sink + 0.002;
               rig.root.updateMatrixWorld(true);
               pelvisMoved = true;
               corrections++;

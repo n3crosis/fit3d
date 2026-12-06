@@ -113,6 +113,7 @@ export const ATHLETIC_ARCHETYPES = {
       }
 
       if (isKB) {
+        if (equip?.kettlebells?.single) equip.kettlebells.single.userData.hangMode = 'swing';
         // Two-hand competition kettlebell swing: both hands grip side-by-side at X = ±0.064 m on the handle!
         const shL = rig.getBoneWorldPosition('upperarm.L');
         const shR = rig.getBoneWorldPosition('upperarm.R');
@@ -157,7 +158,7 @@ export const ATHLETIC_ARCHETYPES = {
   // 2. Clean & Press / Thruster / Snatch (Barbell, Dumbbell, or Double Kettlebell)
   clean_and_press: {
     defaultEquipment: 'freeBarbell',
-    defaultCamera: { pos: [2.08, 1.50, 2.95], target: [0.0, 1.08, 0.02] },
+    defaultCamera: { pos: [2.28, 1.50, 3.24], target: [0.0, 1.08, 0.02] },
     evaluate(rig, equip, cycle01, params = {}) {
       const c = ((cycle01 % 1) + 1) % 1;
       const isKB = params.equipmentKind === 'kettlebellDouble';
@@ -172,10 +173,8 @@ export const ATHLETIC_ARCHETYPES = {
       const u = 0.5 - 0.5 * Math.cos(TWO_PI * c);
       const liftDrive = Math.max(0, Math.sin(TWO_PI * c));
 
-      // Smooth C-infinity sub-phase polynomials so legs drive upright first,
-      // then momentum transfers continuously into overhead press lockout.
-      const lowAmt = (1 - u) * (1 - u); // 1 at bottom, 0.25 at mid, 0 at lockout
-      const pressAmt = u * u;           // 0 at bottom, 0.25 at mid, 1 at lockout
+      const lowAmt = (1 - u) * (1 - u);
+      const pressAmt = u * u;
 
       let hipDrop;
       let hipBack;
@@ -208,7 +207,6 @@ export const ATHLETIC_ARCHETYPES = {
         toeOut = 15;
         kneeZ = lerp(0.34, 0.36, lowAmt);
       } else {
-        // Classic athletic Hang Clean & Press
         hipDrop = lerp(-0.014, -0.235, lowAmt);
         hipBack = lerp(-0.01, -0.195, lowAmt);
         torsoPitch = lerp(-1, 38, lowAmt);
@@ -220,11 +218,30 @@ export const ATHLETIC_ARCHETYPES = {
         kneeZ = lerp(0.35, 0.38, lowAmt);
       }
 
+      if (isKB && equip?.kettlebells) {
+        if (equip.kettlebells.left) equip.kettlebells.left.userData.hidden = Boolean(params.oneArm);
+        if (equip.kettlebells.right) equip.kettlebells.right.userData.hidden = false;
+      }
+
+      const isOneArmKB = isKB && Boolean(params.oneArm);
       rig.applyPose({
         pelvis: { x: 0, y: hipDrop, z: hipBack, pitch: torsoPitch },
         spine: { flexion: spineFlex, lateral: 0, twist: 0 },
         neck: { nod: neckNod, turn: 0, tilt: 0 },
         head: { nod: headNod, turn: 0, tilt: 0 },
+        ...(isOneArmKB
+          ? {
+              armL: {
+                flexion: 6,
+                abduction: lerp(22, 28, u),
+                internalRot: 0,
+                elbowFlex: 18,
+                pronation: 85,
+                wristFlex: 0,
+                grip: 0.15,
+              },
+            }
+          : {}),
       });
 
       for (const side of ['L', 'R']) {
@@ -237,8 +254,7 @@ export const ATHLETIC_ARCHETYPES = {
         );
       }
 
-      // Compute smooth barbell / dumbbell trajectory well clear of legs, torso, chest, and head
-      const midArc = Math.sin(u * Math.PI); // peaks smoothly at u = 0.5 (front rack / mid-pull)
+      const midArc = Math.sin(u * Math.PI);
       const shL = rig.getBoneWorldPosition('upperarm.L', new THREE.Vector3());
       let barY;
       let barZ;
@@ -254,25 +270,30 @@ export const ATHLETIC_ARCHETYPES = {
         handTheta = lerp(188, 214, pressAmt);
         polePhiDeg = lerp(-76, -24, pressAmt);
         poleOutX = 0.26;
+      } else if (isSnatch && isKB) {
+        barY = lerp(0.68, 1.90, u) + 0.04 * midArc;
+        barZ = lerp(0.32, 0.10, pressAmt) + 0.14 * midArc;
+        gripX = lerp(0.29, 0.24, u);
+        handTheta = lerp(112, 206, u);
+        polePhiDeg = lerp(-102, -22, u);
+        poleOutX = 0.16;
       } else if (isSnatch) {
-        // Wide-grip snatch: low athletic hinge -> smooth continuous vertical sweep overhead
         barY = lerp(0.64, 1.86, u) + 0.05 * midArc;
         barZ = lerp(0.29, 0.11, pressAmt) + 0.07 * midArc;
-        gripX = isDB ? lerp(0.36, 0.40, u) : 0.51 * (params.gripWidth || 1.0);
+        gripX = isDB ? lerp(0.34, 0.32, u) : 0.51 * (params.gripWidth || 1.0);
         handTheta = lerp(64, 208, u);
         polePhiDeg = lerp(-122, -20, u);
         poleOutX = 0.34;
       } else {
-        // Hang Clean & Press: mid-thigh hang -> smooth front rack -> full overhead lockout
         barY = lerp(0.70, 1.88, u) + 0.08 * midArc;
         barZ = lerp(0.29, 0.11, pressAmt) + 0.09 * midArc;
-        gripX = isDB ? lerp(0.35, 0.31, pressAmt) : 0.43 * (params.gripWidth || 1.0);
+        gripX = isDB ? lerp(0.35, 0.31, pressAmt) : isKB ? lerp(0.28, 0.24, pressAmt) : 0.43 * (params.gripWidth || 1.0);
         handTheta = lerp(74, 212, u);
         polePhiDeg = lerp(-118, -18, u);
-        poleOutX = 0.28;
+        poleOutX = isKB ? 0.18 : 0.28;
       }
 
-      if (!isDB) {
+      if (!isDB && !isKB) {
         equip.powerRig.barbell.position.set(0, barY, barZ);
       }
 
@@ -280,7 +301,8 @@ export const ATHLETIC_ARCHETYPES = {
       const poleY = shL.y + 0.46 * Math.sin(poleRad);
       const poleZ = shL.z + 0.46 * Math.cos(poleRad);
 
-      for (const side of ['L', 'R']) {
+      const activeSides = isOneArmKB ? ['R'] : ['L', 'R'];
+      for (const side of activeSides) {
         const sgn = side === 'L' ? 1 : -1;
         const handQ = isDB ? makeDBTurnoverQuat(side, handTheta) : makeBarTurnoverQuat(side, handTheta);
         rig.solveAnchoredHandIK(
@@ -292,7 +314,7 @@ export const ATHLETIC_ARCHETYPES = {
             clavicleElevate: lerp(-2, 22, u),
             clavicleProtract: lerp(4, 0, u),
             grip: 1.0,
-            maxBendDeg: 106,
+            maxBendDeg: 112,
             maxTwistDeg: 46,
             fixedInWorld: false,
           }
@@ -311,10 +333,10 @@ export const ATHLETIC_ARCHETYPES = {
     },
   },
 
-  // 3. Jumping Jack / Star Jump (Rhythmic Double-Hop Cardio)
+  // 3. Jumping Jack / Star Jump (Pure Lateral Arm Abduction + Full-Body Framed Camera!)
   jumping_jack: {
     defaultEquipment: 'none',
-    defaultCamera: { pos: [0.95, 1.42, 3.18], target: [0.0, 1.04, 0.0] },
+    defaultCamera: { pos: [1.15, 1.38, 3.68], target: [0.0, 0.96, 0.0] },
     evaluate(rig, equip, cycle01) {
       const c = ((cycle01 % 1) + 1) % 1;
 
@@ -330,26 +352,29 @@ export const ATHLETIC_ARCHETYPES = {
       const footPitch = 13 * air;
 
       rig.applyPose({
-        pelvis: { x: 0, y: pelvisY, z: 0, pitch: lerp(3, 1, air) },
-        spine: { flexion: lerp(2, -1, open), lateral: 0, twist: 0 },
+        pelvis: { x: 0, y: pelvisY, z: 0, pitch: lerp(2, 0, air) },
+        spine: { flexion: lerp(1, -1, open), lateral: 0, twist: 0 },
         neck: { nod: -2, turn: 0, tilt: 0 },
         head: { nod: -1, turn: 0, tilt: 0 },
+        // Pure lateral plane abduction (flexion ~2 deg -> zero 35-40° anterior lean, straight athletic wrists!)
         armL: {
-          flexion: lerp(8, 12, open),
-          abduction: lerp(12, 152, open),
+          flexion: lerp(2, 3, open),
+          abduction: lerp(10, 152, open),
           internalRot: 0,
-          elbowFlex: lerp(16, 22, open),
-          pronation: lerp(85, 65, open),
+          elbowFlex: lerp(12, 14, open),
+          pronation: lerp(85, 22, open),
+          wristFlex: 0,
           clavicleElevate: lerp(0, 20, open),
           clavicleProtract: 0,
           grip: 0.15,
         },
         armR: {
-          flexion: lerp(8, 12, open),
-          abduction: lerp(12, 152, open),
+          flexion: lerp(2, 3, open),
+          abduction: lerp(10, 152, open),
           internalRot: 0,
-          elbowFlex: lerp(16, 22, open),
-          pronation: lerp(85, 65, open),
+          elbowFlex: lerp(12, 14, open),
+          pronation: lerp(85, 22, open),
+          wristFlex: 0,
           clavicleElevate: lerp(0, 20, open),
           clavicleProtract: 0,
           grip: 0.15,
@@ -373,35 +398,32 @@ export const ATHLETIC_ARCHETYPES = {
     },
   },
 
-  // 4. Mountain Climber (High-Plank Alternating Knee Drive with 0.00 mm Fixed Floor Palms!)
+  // 4. Mountain Climber (High-Plank Alternating Knee Drive — cos(2πc) so p=0.00 & p=0.50 show FULL Opposite Strides!)
   mountain_climber: {
     defaultEquipment: 'floorMat',
     fixedHandAnchor: true,
-    defaultCamera: { pos: [1.92, 0.94, 1.78], target: [0.0, 0.34, -0.10] },
+    defaultCamera: { pos: [1.98, 0.94, 1.88], target: [0.0, 0.34, 0.02] },
     evaluate(rig, equip, cycle01) {
       const c = ((cycle01 % 1) + 1) % 1;
 
-      // Continuous alternating sinusoidal sprint rhythm
-      const s = Math.sin(TWO_PI * c);
+      // cos(2πc): c=0.00 -> Left knee fully tucked, Right leg straight back; c=0.50 -> Right knee fully tucked, Left straight back!
+      const s = Math.cos(TWO_PI * c);
       const driveL = 0.5 + 0.5 * s;
       const driveR = 0.5 - 0.5 * s;
 
-      // Early-tuck knee flexion curve (1 - (1-d)^2) lifts toes cleanly during mid-stride
-      // so neither knee nor foot ever grazes the floor!
       const tuckL = 1 - (1 - driveL) * (1 - driveL);
       const tuckR = 1 - (1 - driveR) * (1 - driveR);
 
-      // Stable athletic high-plank posture (shoulders comfortably inside arm reach -> 0.00 mm hand drift)
-      const bodyPitch = 79.0;
-      const pelvisY = 0.466 - rig.metrics.pelvisHeight; // pelvis world Y = 0.466 m
-      const pelvisZ = -0.055;
+      const bodyPitch = 78.5;
+      const pelvisY = 0.478 - rig.metrics.pelvisHeight;
+      const pelvisZ = 0.04;
 
       const legPose = (drive, tuck) => ({
-        flexion: lerp(19.5, 118, drive),
+        flexion: lerp(16, 114, drive),
         abduction: lerp(3.5, 6.5, drive),
         externalRot: 2,
-        kneeFlex: lerp(8, 130, tuck),
-        ankleDorsi: lerp(24, -56, tuck),
+        kneeFlex: lerp(6, 128, tuck),
+        ankleDorsi: lerp(18, -48, tuck),
       });
 
       rig.applyPose({
@@ -413,20 +435,18 @@ export const ATHLETIC_ARCHETYPES = {
         legR: legPose(driveR, tuckR),
       });
 
-      // Lock BOTH palms flat on the floor plane with exact 0.00 mm / 0.00 deg anchor stability
       const handX = 0.28;
       for (const side of ['L', 'R']) {
         const sgn = side === 'L' ? 1 : -1;
         rig.solveAnchoredHandIK(
           side,
-          new THREE.Vector3(sgn * handX, 0.052, 0.45),
+          new THREE.Vector3(sgn * handX, 0.038, 0.54),
           ARCH_HAND_Q.pushup[side],
-          new THREE.Vector3(sgn * (handX + 0.16), 0.36, 0.20),
+          new THREE.Vector3(sgn * (handX + 0.16), 0.36, 0.28),
           {
             clavicleElevate: 2,
             clavicleProtract: 6,
             grip: 0.0,
-            localAnchorOffset: FLAT_PALM_LOCAL,
             maxBendDeg: 106,
             maxTwistDeg: 46,
             fixedInWorld: true,
@@ -441,56 +461,62 @@ export const ATHLETIC_ARCHETYPES = {
     },
   },
 
-  // 5. Burpee (Athletic Squat-Thrust Crouch & Vertical Reach / Hop, Bodyweight or Dumbbell)
+  // 5. Burpee (True 3-Stage Athletic Burpee: Vertical Jump Reach -> Squat-Thrust -> Floor Push-Up Plank!)
   burpee: {
     defaultEquipment: 'none',
-    defaultCamera: { pos: [2.25, 1.46, 3.15], target: [0.0, 1.00, 0.04] },
+    defaultCamera: { pos: [2.56, 1.48, 3.58], target: [0.0, 0.94, 0.02] },
     evaluate(rig, equip, cycle01, params = {}) {
       const c = ((cycle01 % 1) + 1) % 1;
       const isDB = params.equipmentKind === 'dumbbells';
 
-      // Smooth C-infinity cycle:
-      // c = 0.0 -> standing tall overhead reach / hop (crouch = 0)
-      // c = 0.5 -> deep athletic squat-thrust crouch with hands reaching toward floor (crouch = 1)
-      const crouch = 0.5 - 0.5 * Math.cos(TWO_PI * c);
-      const stand = 1 - crouch;
-      const hop = stand * stand * stand; // smooth C-infinity airborne lift near top apex
+      // Smooth C-infinity phase u in [0, 1]:
+      //   u = 0.0 (c = 0.00) -> standing vertical jump reach (arms overhead cleanly inside frame!)
+      //   u = 0.5 (c = 0.25 / 0.75) -> athletic squat-thrust crouch placing hands toward floor
+      //   u = 1.0 (c = 0.50) -> REAL horizontal floor plank / push-up phase (legs extended straight back!)
+      const u = 0.5 - 0.5 * Math.cos(TWO_PI * c);
+      const stand = 1 - u;
+      const hop = stand * stand; // gentle C-infinity hop -> 0 shin jump/stutter near c=0.95!
+      const plankAmt = u * u * (3 - 2 * u) * u;
+      const crouchBell = Math.sin(u * Math.PI);
       const explode = Math.max(0, -Math.sin(TWO_PI * c));
 
-      const stanceX = lerp(0.16, 0.23, crouch);
-      const pelvisY = lerp(0.005, -0.415, crouch) + (isDB ? 0.055 : 0.095) * hop;
-      const pelvisZ = lerp(0.0, -0.215, crouch);
-      const pelvisPitch = lerp(-2, 46, crouch);
-      const ankleY = 0.066 + (isDB ? 0.055 : 0.095) * hop;
+      const pelvisY = lerp(-0.032, -0.455, u) - 0.08 * crouchBell + (isDB ? 0.035 : 0.055) * hop;
+      const pelvisZ = lerp(0.0, -0.18, u) - 0.08 * crouchBell;
+      const pelvisPitch = lerp(-2, 74, u * u) + 14 * crouchBell;
 
-      // Overhead reach via wide scapular abduction (never crosses midline!) transitioning smoothly
-      // into anterior downward reach toward floor at deep crouch.
-      const crouchSq = crouch * crouch;
-      const armFlex = lerp(14, 54, crouchSq);
-      const armAbd = lerp(isDB ? 142 : 148, isDB ? 18 : 15, crouch);
+      const stanceX = lerp(0.16, 0.19, u);
+      const footZ = lerp(0.02, -0.74, plankAmt);
+      const ankleY = lerp(0.066, 0.136, plankAmt) + (isDB ? 0.035 : 0.055) * hop + 0.03 * crouchBell;
+      const footPitch = lerp(0, 32, plankAmt) + 10 * hop;
+
+      const armFlex = lerp(8, 80, u * u) + 18 * crouchBell;
+      const armAbd = lerp(isDB ? 132 : 138, isDB ? 16 : 14, u);
+      const elbowFlex = lerp(24, 34, u) + 10 * crouchBell;
 
       rig.applyPose({
         pelvis: { x: 0, y: pelvisY, z: pelvisZ, pitch: pelvisPitch },
-        spine: { flexion: lerp(-2, 11, crouch), lateral: 0, twist: 0 },
-        neck: { nod: lerp(-4, -26, crouch), turn: 0, tilt: 0 },
-        head: { nod: lerp(-2, -14, crouch), turn: 0, tilt: 0 },
+        spine: { flexion: lerp(-1, 2, u) + 7 * crouchBell, lateral: 0, twist: 0 },
+        neck: { nod: lerp(-3, -18, u), turn: 0, tilt: 0 },
+        head: { nod: lerp(-2, -10, u), turn: 0, tilt: 0 },
         armL: {
           flexion: armFlex,
           abduction: armAbd,
-          elbowFlex: lerp(16, 18, crouch),
-          pronation: isDB ? lerp(85, 140, crouch) : lerp(75, 120, crouch),
-          clavicleElevate: lerp(20, 2, crouch),
-          clavicleProtract: lerp(0, 8, crouch),
-          grip: isDB ? 1.0 : 0.15,
+          elbowFlex,
+          pronation: isDB ? lerp(85, 130, u) : lerp(75, 140, u),
+          wristFlex: lerp(0, isDB ? 0 : -58, plankAmt),
+          clavicleElevate: lerp(14, 2, u),
+          clavicleProtract: lerp(0, 6, u),
+          grip: isDB ? 1.0 : lerp(0.15, 0.0, plankAmt),
         },
         armR: {
           flexion: armFlex,
           abduction: armAbd,
-          elbowFlex: lerp(16, 18, crouch),
-          pronation: isDB ? lerp(85, 140, crouch) : lerp(75, 120, crouch),
-          clavicleElevate: lerp(20, 2, crouch),
-          clavicleProtract: lerp(0, 8, crouch),
-          grip: isDB ? 1.0 : 0.15,
+          elbowFlex,
+          pronation: isDB ? lerp(85, 130, u) : lerp(75, 140, u),
+          wristFlex: lerp(0, isDB ? 0 : -58, plankAmt),
+          clavicleElevate: lerp(14, 2, u),
+          clavicleProtract: lerp(0, 6, u),
+          grip: isDB ? 1.0 : lerp(0.15, 0.0, plankAmt),
         },
       });
 
@@ -498,12 +524,16 @@ export const ATHLETIC_ARCHETYPES = {
         const sgn = side === 'L' ? 1 : -1;
         rig.solveLegIK(
           side,
-          new THREE.Vector3(sgn * stanceX, ankleY, 0.02),
-          new THREE.Vector3(sgn * lerp(stanceX + 0.03, stanceX + 0.13, crouch), lerp(0.47, 0.44, crouch) + 0.06 * hop, lerp(0.34, 0.54, crouch)),
+          new THREE.Vector3(sgn * stanceX, ankleY, footZ),
+          new THREE.Vector3(
+            sgn * (stanceX + 0.04 + 0.06 * crouchBell),
+            lerp(0.47, 0.24, plankAmt) + 0.06 * hop,
+            lerp(0.36, -0.42, plankAmt) + 0.16 * crouchBell
+          ),
           {
             footFlat: true,
-            footPitch: 14 * hop,
-            footYaw: sgn * lerp(8, 18, crouch),
+            footPitch,
+            footYaw: sgn * lerp(8, 6, plankAmt),
             maxTwistDeg: 44,
           }
         );

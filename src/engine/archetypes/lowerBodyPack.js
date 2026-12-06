@@ -101,8 +101,8 @@ export const LOWER_BODY_ARCHETYPES = {
       if (isBar) {
         // Place barbell cleanly across upper hip crease ABOVE pelvis & thigh capsules (barY >= 0.225 always)
         const pelvisPos = rig.getBoneWorldPosition('pelvis', new THREE.Vector3());
-        const barY = Math.max(0.24, pelvisPos.y + 0.168);
-        const barZ = pelvisPos.z + 0.015;
+        const barY = Math.max(0.24, pelvisPos.y + 0.165);
+        const barZ = pelvisPos.z - 0.005;
         equip.powerRig.barbell.position.set(0, barY, barZ);
 
         const gripX = 0.35 * (params.gripWidth || 1.0);
@@ -112,12 +112,12 @@ export const LOWER_BODY_ARCHETYPES = {
             side,
             new THREE.Vector3(sgn * gripX, barY, barZ),
             LOWER_HAND_Q.hipThrustBar[side],
-            new THREE.Vector3(sgn * (gripX + 0.08), lerp(0.16, 0.24, t), barZ - 0.22),
+            new THREE.Vector3(sgn * (gripX + 0.08), lerp(0.16, 0.26, t), barZ - 0.22),
             {
-              clavicleElevate: lerp(-2, 4, t),
-              clavicleProtract: lerp(4, 10, t),
+              clavicleElevate: lerp(-2, 10, t),
+              clavicleProtract: lerp(4, 18, t),
               grip: 1.0,
-              maxBendDeg: 106,
+              maxBendDeg: 108,
               maxTwistDeg: 46,
               fixedInWorld: false,
             }
@@ -138,58 +138,53 @@ export const LOWER_BODY_ARCHETYPES = {
       const wL = phaseForSide(cycle01, 'L', params.alternating);
       const wR = phaseForSide(cycle01, 'R', params.alternating);
 
-      // Seated on genuine 1:1 elevated Pure Strength seat (Y = 0.56..0.707 m, 15 deg upward slope, Z in [-0.047, 0.481])
-      // with back resting flush against 4-bar adjusted backrest and knees aligned on cam pivot [0, 0.747, 0.501]!
+      // Seated squarely on 1:1 Pure Strength sloped seat (Y=0.56..0.707m) with full lumbar & upper back
+      // pressed flush against the 22-deg reclined 4-bar backrest (`mat_8_c1`) and knees on cam pivot!
       rig.applyPose({
         pelvis: {
           x: 0,
-          y: 0.722 - rig.metrics.pelvisHeight,
-          z: 0.142,
-          pitch: -20,
+          y: 0.728 - rig.metrics.pelvisHeight,
+          z: 0.140,
+          pitch: -21,
         },
-        spine: { flexion: -2, lateral: 0, twist: 0 },
+        spine: { flexion: 0, lateral: 0, twist: 0 },
         neck: { nod: 16, turn: 0, tilt: 0 },
         head: { nod: 8, turn: 0, tilt: 0 },
-        // Thighs follow 15 deg sloped seat flush onto front knee bolster; knees align on pivot Y=0.747m
         legL: {
-          flexion: 81.5,
+          flexion: 82,
           abduction: 6.5,
           externalRot: 2.5,
-          kneeFlex: lerp(92, 10, wL.t),
-          ankleDorsi: lerp(-24, 6, wL.t),
+          kneeFlex: lerp(92, 12, wL.t),
+          ankleDorsi: lerp(-18, 6, wL.t),
         },
         legR: {
-          flexion: 81.5,
+          flexion: 82,
           abduction: 6.5,
           externalRot: 2.5,
-          kneeFlex: lerp(92, 10, wR.t),
-          ankleDorsi: lerp(-24, 6, wR.t),
+          kneeFlex: lerp(92, 12, wR.t),
+          ankleDorsi: lerp(-18, 6, wR.t),
         },
       });
 
-      // Hands grip real 1:1 side handle (+X rubber grip `node_4_c23`) and side rail (-X `node_2_c16`) cleanly outside hips
-      for (const side of ['L', 'R']) {
-        const sgn = side === 'L' ? 1 : -1;
-        const gripTarget =
-          side === 'L'
-            ? new THREE.Vector3(0.324, 0.705, 0.236)
-            : new THREE.Vector3(-0.278, 0.582, 0.165);
-        rig.solveArmIK(
-          side,
-          gripTarget,
-          new THREE.Vector3(sgn * 0.34, 0.85, 0.02),
-          {
-            clavicleElevate: side === 'R' ? -14 : -4,
-            clavicleProtract: side === 'R' ? 9 : 2,
-            pronation: side === 'L' ? 105 : 85,
-            wristFlex: side === 'L' ? 8 : -6,
-            grip: 0.92,
-            palmOffset: 0.068,
-            maxBendDeg: 100,
-            maxTwistDeg: 44,
-          }
-        );
-      }
+      // Hands wrap cleanly onto the real +X rubber side handle (`mat_4_c16`: [0.325, 0.645, 0.180])
+      // and the -X seat support rail (`[-0.258, 0.616, 0.168]`) with <=4mm residual & zero deep handle sink!
+      const handleAxisL = new THREE.Vector3(0, 0.258, 0.966).normalize();
+      const qL = HumanBodyRig.makeHandAnchorQuat('L', handleAxisL, new THREE.Vector3(-1, 0, 0));
+      const qR = HumanBodyRig.makeHandAnchorQuat('R', new THREE.Vector3(0, 0.15, 0.988).normalize(), new THREE.Vector3(1, 0, 0));
+      rig.solveAnchoredHandIK(
+        'L',
+        new THREE.Vector3(0.343, 0.658, 0.195),
+        qL,
+        new THREE.Vector3(0.39, 0.84, -0.02),
+        { clavicleElevate: -24, clavicleProtract: 8, grip: 1.0, maxBendDeg: 112, maxTwistDeg: 44, fixedInWorld: true }
+      );
+      rig.solveAnchoredHandIK(
+        'R',
+        new THREE.Vector3(-0.258, 0.616, 0.168),
+        qR,
+        new THREE.Vector3(-0.34, 0.82, -0.02),
+        { clavicleElevate: -28, clavicleProtract: 8, grip: 1.0, maxBendDeg: 112, maxTwistDeg: 44, fixedInWorld: true }
+      );
 
       const activeT = params.alternating ? Math.max(wL.t, wR.t) : t;
       return { pulse: concentric, contraction: activeT * 0.65 + concentric * 0.35 };
@@ -205,28 +200,27 @@ export const LOWER_BODY_ARCHETYPES = {
       const wL = phaseForSide(cycle01, 'L', params.alternating);
       const wR = phaseForSide(cycle01, 'R', params.alternating);
 
-      // Prone on genuine 1:1 waist-high V-bench (hip apex Y = 0.748 at Z = -0.19; chest pad slopes -9.8 deg to +Z;
-      // thigh pad slopes -21 deg to -Z; knees sit right at cam pivot [0, 0.647, -0.629])!
+      // Prone FLUSH across the 1:1 Selection 900 V-bench (`pitch=94.5 deg` follows the -10 deg chest pad cleanly
+      // without burying midTorso/chest into `mat_9`, while keeping knees aligned on cam pivot!)
       rig.applyPose({
         pelvis: {
           x: 0,
           y: 0.858 - rig.metrics.pelvisHeight,
-          z: -0.19,
-          pitch: 99,
+          z: -0.212,
+          pitch: 94.5,
         },
-        spine: { flexion: -2, lateral: 0, twist: 0 },
-        neck: { nod: -24, turn: 0, tilt: 0 },
-        head: { nod: -12, turn: 0, tilt: 0 },
-        // Thighs conform flush along -21 deg thigh pad; shins curl smoothly under 1:1 ankle roller
+        spine: { flexion: 2, lateral: 0, twist: 0 },
+        neck: { nod: -18, turn: 0, tilt: 0 },
+        head: { nod: -8, turn: 0, tilt: 0 },
         legL: {
-          flexion: 32.5,
+          flexion: 32,
           abduction: 6.5,
           externalRot: 2,
           kneeFlex: lerp(22, 108, wL.t),
           ankleDorsi: lerp(-12, 8, wL.t),
         },
         legR: {
-          flexion: 32.5,
+          flexion: 32,
           abduction: 6.5,
           externalRot: 2,
           kneeFlex: lerp(22, 108, wR.t),
@@ -234,22 +228,24 @@ export const LOWER_BODY_ARCHETYPES = {
         },
       });
 
-      // Hands reach cleanly around chest pad to grip real 1:1 front handles (`node_3_c4/c5` at X=±0.19, Y=0.415, Z=0.556)
+      // Lock BOTH hands cleanly onto outer surface of real under-chest handles (`mat_3_c4/c5`, X=±0.215, Y=0.442, Z=0.556)
       for (const side of ['L', 'R']) {
         const sgn = side === 'L' ? 1 : -1;
-        rig.solveArmIK(
+        const barAxis = new THREE.Vector3(0, -1, 0);
+        const palmIn = new THREE.Vector3(-sgn, 0, 0);
+        const handQ = HumanBodyRig.makeHandAnchorQuat(side, barAxis, palmIn);
+        rig.solveAnchoredHandIK(
           side,
-          new THREE.Vector3(sgn * 0.215, 0.422, 0.560),
-          new THREE.Vector3(sgn * 0.37, 0.60, 0.34),
+          new THREE.Vector3(sgn * 0.215, 0.442, 0.556),
+          handQ,
+          new THREE.Vector3(sgn * 0.44, 0.68, 0.34),
           {
             clavicleElevate: 4,
-            clavicleProtract: 4,
-            pronation: 85,
-            wristFlex: 10,
-            grip: 0.92,
-            palmOffset: 0.068,
-            maxBendDeg: 108,
+            clavicleProtract: 8,
+            grip: 1.0,
+            maxBendDeg: 112,
             maxTwistDeg: 44,
+            fixedInWorld: true,
           }
         );
       }
@@ -259,71 +255,87 @@ export const LOWER_BODY_ARCHETYPES = {
     },
   },
 
-  // 4. 45-Degree Reclined Leg Press (1:1 Pure Strength Linear Leg Press, Deep Flexion to Lockout)
+  // 4. 45-Degree Reclined Leg Press (1:1 Pure Strength Linear Leg Press, Flat-Sole IK + Flush Seat/Backrest!)
   leg_press: {
     defaultEquipment: 'legPressMachine',
     defaultCamera: { pos: [3.15, 1.82, 2.05], target: [0.0, 0.78, 0.36] },
-    evaluate(rig, equip, cycle01) {
+    evaluate(rig, equip, cycle01, params = {}) {
       const { t, concentric } = repWave(cycle01);
+      const isSingle = Boolean(params.singleLeg);
+      const isAlt = Boolean(params.alternating);
+      const isCalf = Boolean(params.calfPress);
+      const stanceX = params.wide ? 0.25 : 0.165;
 
-      // Reclined supine on bench pad (pitch = -78 deg -> head elevated ~12 deg above hips, all above Y = 0.46)
+      // Seated FLUSH into the 1:1 rear seat-backrest pocket (`pelvZ=0.180`, `mat_7_c0/c1`) with gentle thoracic
+      // curve (`spine.flexion=6`) so back stays flush AND arms lock 0mm onto yellow-accented side grip handles!
       rig.applyPose({
         pelvis: {
           x: 0,
-          y: 0.588 - rig.metrics.pelvisHeight,
-          z: 0.16,
-          pitch: -78,
+          y: 0.354 - rig.metrics.pelvisHeight,
+          z: 0.180,
+          pitch: -58.5,
         },
-        spine: { flexion: 4, lateral: 0, twist: 0 },
-        neck: { nod: 8, turn: 0, tilt: 0 },
-        head: { nod: 5, turn: 0, tilt: 0 },
-        // Base ankle & knee pose; thighs refined cleanly with YXZ outward knee tracking below
-        legL: {
-          flexion: lerp(54, 104, t),
-          abduction: 0,
-          externalRot: 0,
-          kneeFlex: lerp(14, 108, t),
-          ankleDorsi: lerp(2, 18, t),
-        },
-        legR: {
-          flexion: lerp(54, 104, t),
-          abduction: 0,
-          externalRot: 0,
-          kneeFlex: lerp(14, 108, t),
-          ankleDorsi: lerp(2, 18, t),
-        },
+        spine: { flexion: 6, lateral: 0, twist: 0 },
+        neck: { nod: 14, turn: 0, tilt: 0 },
+        head: { nod: 6, turn: 0, tilt: 0 },
       });
 
-      // Apply clean YXZ hip flexion + outward horizontal abduction so knees track wide at deep 104-deg flexion!
-      const hipFlex = lerp(54, 104, t);
-      const kneeTrackOut = lerp(7, 15, t);
-      for (const side of ['L', 'R']) {
-        const sgn = side === 'L' ? 1 : -1;
-        rig.rotateBoneAnat(`thigh.${side}`, -hipFlex, sgn * kneeTrackOut, sgn * lerp(5, 2, t), 'YXZ');
-      }
-      rig.root.updateMatrixWorld(true);
+      const restFp = [0, 1.097, 0.806];
+      const railDir = [0, 0.6424, 0.7664];
+      const plateN = [0, 0.423, 0.906];
 
-      // Hands gripping bench side edges beside the hips cleanly outside legs
+      const wL = phaseForSide(cycle01, 'L', isAlt);
+      const wR = phaseForSide(cycle01, 'R', isAlt);
+
       for (const side of ['L', 'R']) {
         const sgn = side === 'L' ? 1 : -1;
-        rig.solveArmIK(
+        const w = side === 'L' ? wL : wR;
+        if (isSingle && side === 'R') {
+          rig.solveLegIK(
+            'R',
+            new THREE.Vector3(-0.14, 0.48, 0.62),
+            new THREE.Vector3(-0.18, 0.78, 0.44),
+            { footFlat: true, footPitch: -18, footYaw: -8, maxTwistDeg: 44 }
+          );
+          continue;
+        }
+        const slideU = isCalf ? lerp(-0.16, -0.06, w.t) : lerp(params.wide ? -0.105 : -0.075, -0.35, w.t);
+        const footPitch = isCalf ? lerp(-80, -42, w.t) : -65;
+        const fpY = restFp[1] + railDir[1] * slideU - (isCalf ? 0.14 : 0.04);
+        const fpZ = restFp[2] + railDir[2] * slideU - (isCalf ? 0.06 : 0.0);
+        const ankY = fpY - plateN[1] * 0.068;
+        const ankZ = fpZ - plateN[2] * 0.068;
+        rig.solveLegIK(
           side,
-          new THREE.Vector3(sgn * 0.215, 0.455, 0.14),
-          new THREE.Vector3(sgn * 0.30, 0.50, -0.14),
+          new THREE.Vector3(sgn * stanceX, ankY, ankZ),
+          new THREE.Vector3(sgn * (stanceX + lerp(0.03, 0.09, w.t)), ankY + 0.16, ankZ - 0.36),
+          { footFlat: true, footPitch, footYaw: sgn * (params.wide ? 16 : 8), maxTwistDeg: 44 }
+        );
+      }
+
+      // Lock BOTH hands DEAD-FLUSH (0mm residual!) squarely onto the yellow-accented side grip handles
+      // (`mat_0_c0/c1`: x=[±0.245..±0.285], y=[0.100..0.273], z=[0.121..0.317]) at `[±0.265, 0.198, 0.214]`!
+      const gripAxis = new THREE.Vector3(0, 0.648, 0.762).normalize();
+      for (const side of ['L', 'R']) {
+        const sgn = side === 'L' ? 1 : -1;
+        const handQ = HumanBodyRig.makeHandAnchorQuat(side, gripAxis, new THREE.Vector3(-sgn, 0, 0));
+        rig.solveAnchoredHandIK(
+          side,
+          new THREE.Vector3(sgn * 0.265, 0.198, 0.214),
+          handQ,
+          new THREE.Vector3(sgn * 0.34, 0.34, -0.08),
           {
-            clavicleElevate: -4,
-            clavicleProtract: 2,
-            pronation: 85,
-            wristFlex: -4,
-            grip: 0.92,
-            palmOffset: 0.068,
-            maxBendDeg: 100,
+            clavicleElevate: -34,
+            clavicleProtract: 30,
+            grip: 1.0,
+            maxBendDeg: 112,
             maxTwistDeg: 44,
+            fixedInWorld: true,
           }
         );
       }
 
-      return { pulse: concentric, contraction: t * 0.45 + concentric * 0.55 };
+      return { pulse: isCalf ? concentric : 1 - concentric, contraction: t * 0.55 + concentric * 0.45 };
     },
   },
 
@@ -438,19 +450,18 @@ export const LOWER_BODY_ARCHETYPES = {
         },
       });
 
-      // Plant both palms cleanly on floor beneath shoulders (0.00 mm floor penetration, zero HalfPhysics stutter)
+      // Plant both palms cleanly on floor beneath shoulders (0.00 mm residual, zero floor penetration)
       for (const side of ['L', 'R']) {
         const sgn = side === 'L' ? 1 : -1;
         rig.solveAnchoredHandIK(
           side,
-          new THREE.Vector3(0.02 + sgn * 0.21, 0.052, 0.32),
+          new THREE.Vector3(0.02 + sgn * 0.21, 0.036, 0.343),
           ARCH_HAND_Q.pushup[side],
           new THREE.Vector3(0.02 + sgn * 0.28, 0.30, 0.14),
           {
             clavicleElevate: 2,
             clavicleProtract: 4,
             grip: 0.0,
-            localAnchorOffset: FLAT_PALM_LOCAL,
             maxBendDeg: 104,
             maxTwistDeg: 44,
             fixedInWorld: false,

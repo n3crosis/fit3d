@@ -11,6 +11,7 @@
     "audit": "node scripts/audit_collisions.mjs",
     "audit:all": "node scripts/audit_all_1324.mjs",
     "audit:glb": "node scripts/audit_real_glb_collisions.mjs",
+    "audit:deep": "node scripts/audit_deep_quality.mjs",
     "qa:sheets": "node scripts/render_qa_sheets.mjs",
     "deploy:pages": "node scripts/deploy_gh_pages.mjs"
   },

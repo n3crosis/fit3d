@@ -122,6 +122,30 @@ export function buildSquatRack() {
   const group = new THREE.Group();
   group.name = 'TechnogymSquatRack';
   mountGlbInto(group, 'squat_rack.glb');
+
+  // Guard against cross-exercise barbell tilt leaks (e.g., `0096` side bend -> `0105`/`0106`/`1456`/`0109`):
+  // `GymEquipment.setActive(kind)` assigns `this.powerRig.rackGroup.visible = kind === 'squatRack'` on every
+  // exercise switch, so resetting sibling `powerBarbell.rotation` here guarantees a level bar for every new exercise!
+  let _visible = true;
+  Object.defineProperty(group, 'visible', {
+    configurable: true,
+    enumerable: true,
+    get() {
+      return _visible;
+    },
+    set(v) {
+      _visible = Boolean(v);
+      const parent = group.parent;
+      if (parent) {
+        for (const ch of parent.children) {
+          if (ch !== group && ch.rotation) {
+            ch.rotation.set(0, 0, 0);
+          }
+        }
+      }
+    },
+  });
+
   return { group };
 }
 
@@ -162,7 +186,7 @@ export function buildLegExtensionMachine() {
 
       armGroup.rotation.x = solvePivotingRollerAngleX(pivotPos, rollerRestLocal, _knMid, _ftMid, {
         anterior: true,
-        contactOffset: 0.135,
+        contactOffset: 0.128,
       });
     },
   };
@@ -205,7 +229,7 @@ export function buildLegCurlMachine() {
 
       armGroup.rotation.x = solvePivotingRollerAngleX(pivotPos, rollerRestLocal, _knMid, _ftMid, {
         anterior: false,
-        contactOffset: 0.104,
+        contactOffset: 0.098,
       });
     },
   };
@@ -247,14 +271,11 @@ export function buildLegPressMachine() {
       const toL = rig.getBoneWorldPosition('toes.L', _vC);
       const toR = rig.getBoneWorldPosition('toes.R', _vD);
 
-      const ankleMid = _knMid.addVectors(ftL, ftR).multiplyScalar(0.5);
-      const toeMid = _ftMid.addVectors(toL, toR).multiplyScalar(0.5);
-
-      const maxSoleDepth = Math.max(
-        ankleMid.dot(plateNormal) + 0.048,
-        toeMid.dot(plateNormal) + 0.032
-      );
-      const slideU = THREE.MathUtils.clamp((maxSoleDepth - restDepth) / railDotNormal, -0.35, 0.30);
+      // Track the active pressing foot (further along plateNormal) for unilateral & bilateral leg press!
+      const dL = Math.max(ftL.dot(plateNormal) + 0.072, toL.dot(plateNormal) + 0.042);
+      const dR = Math.max(ftR.dot(plateNormal) + 0.072, toR.dot(plateNormal) + 0.042);
+      const maxSoleDepth = Math.max(dL, dR);
+      const slideU = THREE.MathUtils.clamp((maxSoleDepth - restDepth) / railDotNormal, -0.44, 0.36);
       sledGroup.position.copy(restFootplate).addScaledVector(railDir, slideU);
     },
   };

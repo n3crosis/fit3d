@@ -35,8 +35,10 @@ export function repWave(cycle01) {
  * Helper to attach a dumbbell cleanly to a hand grip socket with custom orientation offset.
  */
 function syncDumbbellToHand(rig, side, dumbbellMesh, rotEuler) {
+  if (!dumbbellMesh) return;
   const sock = rig.sockets[`hand.${side}`];
   if (!sock) return;
+  dumbbellMesh.visible = true;
   sock.updateWorldMatrix(true, false);
   const pos = new THREE.Vector3();
   const quat = new THREE.Quaternion();
@@ -159,7 +161,7 @@ export const ANIMATED_EXERCISES = [
     evaluate(rig, equip, cycle01) {
       const { t, concentric } = repWave(cycle01);
       rig.applyPose({
-        pelvis: { x: 0, y: 0.605 - rig.metrics.pelvisHeight, z: 0.10, pitch: -90 },
+        pelvis: { x: 0, y: 0.585 - rig.metrics.pelvisHeight, z: 0.04, pitch: -90 },
         spine: { flexion: 2, lateral: 0, twist: 0 },
         neck: { nod: 6, turn: 0, tilt: 0 },
         head: { nod: 4, turn: 0, tilt: 0 },
@@ -170,14 +172,14 @@ export const ANIMATED_EXERCISES = [
         const sgn = side === 'L' ? 1 : -1;
         rig.solveLegIK(
           side,
-          new THREE.Vector3(sgn * 0.25, 0.066, 0.50),
-          new THREE.Vector3(sgn * 0.27, 0.64, 0.46),
+          new THREE.Vector3(sgn * 0.25, 0.066, 0.44),
+          new THREE.Vector3(sgn * 0.27, 0.63, 0.40),
           { footFlat: true, footYaw: sgn * 10 }
         );
       }
 
-      const barY = lerp(1.13, 0.80, t);
-      const barZ = lerp(-0.34, -0.27, t);
+      const barY = lerp(1.11, 0.80, t);
+      const barZ = lerp(-0.40, -0.33, t);
       equip.benchRig.barbell.position.set(0, barY, barZ);
 
       for (const side of ['L', 'R']) {
@@ -186,12 +188,12 @@ export const ANIMATED_EXERCISES = [
           side,
           new THREE.Vector3(sgn * 0.42, barY, barZ),
           BENCH_HAND_Q[side],
-          new THREE.Vector3(sgn * 0.62, lerp(0.58, 0.42, t), lerp(-0.18, -0.06, t)),
+          new THREE.Vector3(sgn * 0.62, lerp(0.56, 0.40, t), lerp(-0.24, -0.12, t)),
           {
             clavicleElevate: lerp(6, -5, t),
             clavicleProtract: lerp(4, -9, t),
             grip: 1.0,
-            maxBendDeg: 108,
+            maxBendDeg: 112,
             maxTwistDeg: 48,
             fixedInWorld: false,
           }
@@ -482,21 +484,21 @@ export const ANIMATED_EXERCISES = [
         spine: { flexion: lerp(1, -2, t), lateral: 0, twist: 0 },
         neck: { nod: 2, turn: 0, tilt: 0 },
         armL: {
-          flexion: lerp(5, 18, t),
-          abduction: 11,
-          internalRot: lerp(0, -8, t),
-          elbowFlex: lerp(10, 96, t),
+          flexion: lerp(2, 16, t),
+          abduction: 3,
+          internalRot: lerp(2, 6, t),
+          elbowFlex: lerp(8, 100, t),
           pronation: lerp(72, 8, t),
-          wristFlex: lerp(0, 6, t),
+          wristFlex: lerp(0, 5, t),
           grip: 1.0,
         },
         armR: {
-          flexion: lerp(5, 18, t),
-          abduction: 11,
-          internalRot: lerp(0, -8, t),
-          elbowFlex: lerp(10, 96, t),
+          flexion: lerp(2, 16, t),
+          abduction: 3,
+          internalRot: lerp(2, 6, t),
+          elbowFlex: lerp(8, 100, t),
           pronation: lerp(72, 8, t),
-          wristFlex: lerp(0, 6, t),
+          wristFlex: lerp(0, 5, t),
           grip: 1.0,
         },
       });
@@ -538,27 +540,27 @@ export const ANIMATED_EXERCISES = [
     evaluate(rig, equip, cycle01) {
       const { t, concentric } = repWave(cycle01);
       rig.applyPose({
-        pelvis: { x: 0, y: -0.015, z: 0, pitch: 5 },
-        spine: { flexion: 4, lateral: 0, twist: 0 },
-        neck: { nod: -3, turn: 0, tilt: 0 },
+        pelvis: { x: 0, y: -0.015, z: 0, pitch: 4 },
+        spine: { flexion: 2, lateral: 0, twist: 0 },
+        neck: { nod: -2, turn: 0, tilt: 0 },
         armL: {
-          flexion: lerp(10, 22, t),
-          abduction: lerp(12, 82, t),
+          flexion: lerp(3, 10, t),
+          abduction: lerp(3, 66, t),
           internalRot: 0,
-          elbowFlex: lerp(16, 22, t),
+          elbowFlex: lerp(8, 14, t),
           pronation: lerp(85, 108, t),
-          wristFlex: -4,
-          clavicleElevate: lerp(0, 22, t),
+          wristFlex: -2,
+          clavicleElevate: lerp(0, 12, t),
           grip: 1.0,
         },
         armR: {
-          flexion: lerp(10, 22, t),
-          abduction: lerp(12, 82, t),
+          flexion: lerp(3, 10, t),
+          abduction: lerp(3, 66, t),
           internalRot: 0,
-          elbowFlex: lerp(16, 22, t),
+          elbowFlex: lerp(8, 14, t),
           pronation: lerp(85, 108, t),
-          wristFlex: -4,
-          clavicleElevate: lerp(0, 22, t),
+          wristFlex: -2,
+          clavicleElevate: lerp(0, 12, t),
           grip: 1.0,
         },
       });

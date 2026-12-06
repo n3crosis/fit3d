@@ -79,19 +79,29 @@ export function buildClassificationContext(exRecord, curated = null) {
   }
 
   let pronation = null;
-  if (/\b(hammer|neutral|parallel|v-bar|rope)\b/.test(fullName)) {
+  if (/\b(hammer|neutral|parallel|v-bar|rope|full can)\b/.test(fullName)) {
     pronation = 'neutral';
     modifiers.push('neutral-grip');
+  } else if (
+    /\b(chin-?up|underhand|supinated|palms up)\b/.test(fullName) ||
+    (/\breverse\b/.test(fullName) &&
+      /\b(row|pulldown|pull[- ]?down|pull[- ]?up|press|pushdown|tricep|extension)\b/.test(fullName) &&
+      !/\b(curl|wrist|fly|flye|hyper|crunch|plank|lunge|calf|dip)\b/.test(fullName))
+  ) {
+    pronation = 'supinated';
+    modifiers.push('supinated');
   } else if (/\b(reverse|overhand|pronated|palms down)\b/.test(fullName)) {
     pronation = 'pronated';
     modifiers.push('overhand');
-  } else if (/\b(chin-?up|underhand|supinated|palms up)\b/.test(fullName)) {
-    pronation = 'supinated';
-    modifiers.push('supinated');
   }
 
+  const oneArm = /\b(one[- ]arm|single[- ]arm|one hand)\b/.test(name) && !/\balternat/.test(name);
   const alternating = /\b(alternate|alternating|one arm|single arm)\b/.test(name);
   if (alternating) modifiers.push('alternating');
+  if (oneArm) modifiers.push('one-arm');
+
+  const fullCan = /\bfull can\b/.test(fullName);
+  if (fullCan) modifiers.push('full-can');
 
   const sumo = /\bsumo\b/.test(name);
   if (sumo) modifiers.push('sumo');
@@ -154,6 +164,8 @@ export function buildClassificationContext(exRecord, curated = null) {
     gripWidth,
     pronation,
     alternating,
+    oneArm,
+    fullCan,
     sumo,
     seated,
     incline,
@@ -207,6 +219,7 @@ export function compileExerciseAnimation(exRecord) {
   // 1. Use studio-tuned flagship definition if present
   const flagship = FLAGSHIP_BY_ID.get(exRecord.id);
   if (flagship) {
+    const useCalibratedLatRaise = flagship.id === '0334';
     return {
       ...flagship,
       displayTitle: curated?.title || flagship.displayTitle,
@@ -228,6 +241,16 @@ export function compileExerciseAnimation(exRecord) {
           ? 'biceps_curl'
           : 'raise_delts',
       modifiers: ['studio-calibrated'],
+      ...(useCalibratedLatRaise
+        ? {
+            evaluate(rig, equip, cycle01) {
+              return MOTION_ARCHETYPES.raise_delts.evaluate(rig, equip, cycle01, {
+                plane: 'lateral',
+                equipmentKind: 'dumbbells',
+              });
+            },
+          }
+        : {}),
     };
   }
 
@@ -241,6 +264,8 @@ export function compileExerciseAnimation(exRecord) {
     gripWidth,
     pronation,
     alternating,
+    oneArm,
+    fullCan,
     sumo,
     isKB,
     isDB,
@@ -250,7 +275,14 @@ export function compileExerciseAnimation(exRecord) {
 
   let archetypeKey = null;
   let cameraOverride = null;
-  let params = { gripWidth, pronation, alternating, sumo };
+  let params = {
+    gripWidth,
+    pronation,
+    alternating,
+    oneArm,
+    sumo,
+    ...(fullCan ? { fullCan: true } : {}),
+  };
 
   // 2. Evaluate modular equipment-first rule tables (Wave 2/3 domain rules)
   for (const rule of RULE_MODULES) {
@@ -281,8 +313,10 @@ export function compileExerciseAnimation(exRecord) {
     params.equipmentKind = 'none';
   } else if (/\b(jump squat|high knee|skater|sprint|backward jump|box jump|scissor jump)\b/.test(name)) {
     archetypeKey = 'jump_squat';
-    if (/\b(high knee|sprint)\b/.test(name)) params.variant = 'high_knees';
-    else if (/\bskater\b/.test(name)) params.variant = 'skater_hop';
+    if (/\b(high knee|sprint)\b/.test(name)) {
+      params.variant = 'high_knees';
+      if (/\bagainst wall\b/.test(name)) params.againstWall = true;
+    } else if (/\bskater\b/.test(name)) params.variant = 'skater_hop';
     else params.variant = 'jump_squat';
     params.equipmentKind = isDB ? 'dumbbells' : 'none';
   } else if (/\b(clean and press|thruster|snatch|clean)\b/.test(name) && !/\bfront squat\b/.test(name)) {
@@ -291,7 +325,9 @@ export function compileExerciseAnimation(exRecord) {
       ? 'snatch'
       : /\bthruster\b/.test(name)
       ? 'thruster'
-      : 'clean_press';
+      : /\b(press|jerk)\b/.test(name)
+      ? 'clean_press'
+      : 'clean';
     params.equipmentKind = isKB ? 'kettlebellDouble' : isDB && !isBar ? 'dumbbells' : 'freeBarbell';
   } else if (/\b(kettlebell swing|pull through|swing)\b/.test(name)) {
     archetypeKey = 'kettlebell_swing';
@@ -377,10 +413,24 @@ export function compileExerciseAnimation(exRecord) {
     archetypeKey = 'pushup';
   } else if (/\b(pullover)\b/.test(name)) {
     archetypeKey = 'pullover';
-    params.equipmentKind = isBar ? 'benchFlatBarbell' : 'benchDumbbells';
+    if (ctx.decline) {
+      params.incline = 'decline';
+      params.equipmentKind = isBar ? 'benchDeclinePress' : 'benchDeclineDumbbells';
+      cameraOverride = { pos: [2.15, 1.48, 2.18], target: [0.0, 0.60, -0.18] };
+      modifiers.push('decline');
+    } else {
+      params.equipmentKind = isBar ? 'benchFlatBarbell' : 'benchDumbbells';
+    }
   } else if (/\b(skull|skullcrusher|lying.*triceps?|lying.*extension|french press)\b/.test(name)) {
     archetypeKey = 'skull_crusher';
-    params.equipmentKind = isDB && !isBar ? 'benchDumbbells' : 'benchFlatBarbell';
+    if (ctx.decline) {
+      params.incline = 'decline';
+      params.equipmentKind = isDB && !isBar ? 'benchDeclineDumbbells' : 'benchDeclinePress';
+      cameraOverride = { pos: [2.15, 1.48, 2.18], target: [0.0, 0.60, -0.18] };
+      modifiers.push('decline');
+    } else {
+      params.equipmentKind = isDB && !isBar ? 'benchDumbbells' : 'benchFlatBarbell';
+    }
   } else if (/\b(pushdown)\b/.test(name)) {
     archetypeKey = 'triceps_pushdown';
     const isRope = /\brope\b/.test(name);
@@ -436,7 +486,7 @@ export function compileExerciseAnimation(exRecord) {
       archetypeKey = 'chest_fly';
       if (isCable) {
         params.equipmentKind = 'cableFly';
-        params.cableHeight = /\blow\b/.test(name) ? 'low' : 'high';
+        params.cableHeight = /\b(low|incline|upper chest)\b/.test(name) ? 'low' : 'high';
         cameraOverride = { pos: [0.46, 1.44, 3.88], target: [0.0, 1.10, -0.06] };
       } else {
         params.equipmentKind = 'benchDumbbells';
@@ -572,6 +622,11 @@ export function compileExerciseAnimation(exRecord) {
       ? parenMatch[2].trim()
       : `(${exRecord.equipment.replace(/\b\w/g, (c) => c.toUpperCase())})`);
 
+  const muscleEx =
+    /\bwrist curl\b/.test(name) && target !== 'forearms'
+      ? { ...exRecord, target: 'forearms', body_part: 'lower arms' }
+      : exRecord;
+
   return {
     id: exRecord.id,
     displayTitle,
@@ -583,7 +638,7 @@ export function compileExerciseAnimation(exRecord) {
     source: 'compiled',
     archetype: archetypeKey,
     modifiers,
-    muscleOverride: resolveExerciseMuscles(exRecord),
+    muscleOverride: resolveExerciseMuscles(muscleEx),
     evaluate(rig, equip, cycle01) {
       return arch.evaluate(rig, equip, cycle01, params);
     },
